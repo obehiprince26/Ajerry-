@@ -20,7 +20,8 @@ public:
  static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
  float meterGR=0.0f;
 private:
- juce::dsp::IIR::Filter<float> hpFilter,lpFilter,softenFilter;
+ juce::dsp::IIR::Filter<float> hpFilter,lpFilter;
+ std::array<juce::dsp::IIR::Filter<float>, 2> softenFilters;
  juce::dsp::Compressor<float> compressor;
  juce::dsp::DelayLine<float,juce::dsp::DelayLineInterpolationTypes::Linear> delayLine{96000},doublerLine{96000};
  juce::dsp::Reverb reverb;
