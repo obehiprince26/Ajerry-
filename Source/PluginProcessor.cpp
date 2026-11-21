@@ -42,12 +42,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
 }
 void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
- hpFilter.prepare(spec);lpFilter.prepare(spec);softenFilter.prepare(spec);compressor.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
+ hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& f:softenFilters)f.prepare(spec);compressor.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
- delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();softenFilter.reset();compressor.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;
+ delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& f:softenFilters)f.reset();compressor.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,80.0f);
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,16000.0f);
- softenFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,8500.0f);
+ for(auto& f:softenFilters)f.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,8500.0f);
  compressor.setThreshold(-18.0f);compressor.setRatio(3.0f);compressor.setAttack(10.0f);compressor.setRelease(100.0f);
 }
 void AjerryVST3AudioProcessor::releaseResources(){}
@@ -66,7 +66,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  const float sr=(float)getSampleRate();
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,juce::jlimit(20.0f,500.0f,hp));
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jlimit(2000.0f,20000.0f,lp));
- softenFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jlimit(1500.0f,16000.0f,softenFreq));
+ for(auto& f:softenFilters)f.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jlimit(1500.0f,16000.0f,softenFreq));
  compressor.setThreshold(thr);compressor.setRatio(juce::jlimit(1.0f,20.0f,ratio));
  delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayMs*sr/1000.0f));
  doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerMs*sr/1000.0f));
