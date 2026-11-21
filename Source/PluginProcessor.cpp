@@ -70,7 +70,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  compressor.setThreshold(thr);compressor.setRatio(juce::jlimit(1.0f,20.0f,ratio));
  delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayMs*sr/1000.0f));
  doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerMs*sr/1000.0f));
- juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=reverbMix;rp.dryLevel=1.0f-reverbMix;rp.width=reverbWidth*100.0f;reverb.setParameters(rp);
+ juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=reverbMix;rp.dryLevel=1.0f-reverbMix;rp.width=juce::jlimit(0.0f,1.0f,reverbWidth);reverb.setParameters(rp);
  // Stage 1: sample-wise envelope gate with attack/release smoothing and adjustable attenuation.
  const float gateLin=juce::Decibels::decibelsToGain(gateDb),rangeLin=juce::Decibels::decibelsToGain(gateRangeDb);
  const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gateAttack/1000.0f))),releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,gateRelease/1000.0f)));
@@ -97,7 +97,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  if(delayMix>0.0001f){for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i){float dry=data[i],echo=delayLine.popSample(c);delayLine.pushSample(c,dry+echo*juce::jlimit(0.0f,0.85f,feedback));data[i]=dry*(1.0f-delayMix)+echo*delayMix;}}}
  b.applyGain(juce::Decibels::decibelsToGain(gain));
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
- reverb.process(b);
+ reverb.process(context);
 }
 juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
 void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
