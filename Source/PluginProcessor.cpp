@@ -90,7 +90,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Stage 4: dynamics compression.
  compressor.process(context);
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
- if(softenAmt>0.0001f&&softenMix>0.0001f){for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i){float dry=data[i],filtered=softenFilter.processSample(c,dry);float blend=softenAmt*softenMix;data[i]=dry+(filtered-dry)*blend;}}}
+ if(softenAmt>0.0001f&&softenMix>0.0001f){for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i){float dry=data[i],filtered=softenFilters[juce::jmin(c,1)].processSample(dry);float blend=softenAmt*softenMix;data[i]=dry+(filtered-dry)*blend;}}}
  // Stage 6: short cross-channel delayed doubling; mono-safe and adjustable width.
  if(doublerAmt>0.0001f){for(int i=0;i<samples;++i){float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;float dl=doublerLine.popSample(0),dr=channels>1?doublerLine.popSample(1):dl;doublerLine.pushSample(0,inL);if(channels>1)doublerLine.pushSample(1,inR);float wet=doublerAmt*0.35f;float widen=doublerWidth;float dL=channels>1?dl*(1.0f-widen)+dr*widen:dl;float dR=channels>1?dr*(1.0f-widen)+dl*widen:dr;b.setSample(0,i,inL+dL*wet);if(channels>1)b.setSample(1,i,inR+dR*wet);}}
  // Stage 7: delay with feedback, bounded to prevent runaway.
