@@ -13,6 +13,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
  l.add(std::make_unique<juce::AudioParameterFloat>("tune","SPOTON Amount",0.0f,100.0f,0.0f));
  l.add(std::make_unique<juce::AudioParameterFloat>("tuneSpeed","SPOTON Speed",1.0f,100.0f,35.0f));
  l.add(std::make_unique<juce::AudioParameterInt>("tuneKey","SPOTON Key",0,11,0));
+ l.add(std::make_unique<juce::AudioParameterChoice>("tuneScale","SPOTON Scale",juce::StringArray{"Major","Natural Minor","Chromatic"},0));
  // Stage 3 — EQ
  l.add(std::make_unique<juce::AudioParameterFloat>("hp","High Pass",20.0f,500.0f,80.0f));
  l.add(std::make_unique<juce::AudioParameterFloat>("lp","Low Pass",2000.0f,20000.0f,16000.0f));
@@ -253,11 +254,13 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
       if(std::isfinite(measuredHz)&&confidence>=0.78f&&measuredHz>=60.0f&&measuredHz<=900.0f){
        const float midi=69.0f+12.0f*std::log2(measuredHz/440.0f);
        const int nearest=(int)std::round(midi),key=((int)std::round(keyVal)%12+12)%12;
-       const int majorOffsets[7]={0,2,4,5,7,9,11};
+       const int scale=(int)parameters.getRawParameterValue("tuneScale")->load();
+       static constexpr bool major[12]={true,false,true,false,true,true,false,true,false,true,false,true};
+       static constexpr bool naturalMinor[12]={true,false,true,true,false,true,false,true,true,false,true,false};
        float targetMidi=(float)nearest,bestDistance=1000.0f;
        for(int note=nearest-12;note<=nearest+12;++note){
-        const int pc=((note-key)%12+12)%12;bool inScale=false;
-        for(int j=0;j<7;++j)if(pc==majorOffsets[j])inScale=true;
+        const int pc=((note-key)%12+12)%12;
+        const bool inScale=scale==2?true:(scale==1?naturalMinor[pc]:major[pc]);
         if(inScale){const float distance=std::abs(midi-(float)note);if(distance<bestDistance){bestDistance=distance;targetMidi=(float)note;}}
        }
        measuredTarget=440.0f*std::pow(2.0f,(targetMidi-69.0f)/12.0f);
