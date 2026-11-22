@@ -92,9 +92,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Stage 1: smoothed gate with hysteresis and click-free gain transitions.
  gateThresholdLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateDb)));gateRangeLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateRangeDb)));
  gateAttackSmoothed.setTargetValue(juce::jlimit(0.1f,100.0f,gateAttack));gateReleaseSmoothed.setTargetValue(juce::jlimit(5.0f,1000.0f,gateRelease));
- const float smoothGateAttack=gateAttackSmoothed.skip(samples),smoothGateRelease=gateReleaseSmoothed.skip(samples);
- const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,smoothGateAttack/1000.0f)));
- const float releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,smoothGateRelease/1000.0f)));
+ // Advance gate timing smoothers per sample so fast automation does not jump at block edges.
  const float gainSmoothCoef=std::exp(-1.0f/(sr*0.010f));
  // Stereo-linked detector: use the louder channel to drive one shared gate,
  // preserving the stereo image instead of independently opening/closing L and R.
@@ -103,6 +101,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   for(int i=0;i<samples;++i){
    const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
    const float x=juce::jmax(std::abs(b.getSample(0,i)),std::abs(b.getSample(1,i)));
+   const float attackMs=gateAttackSmoothed.getNextValue(),releaseMs=gateReleaseSmoothed.getNextValue();
+   const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,attackMs/1000.0f)));
+   const float releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,releaseMs/1000.0f)));
    const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
    if(!gateOpen[0]&&env>=openThreshold)gateOpen[0]=true;
    else if(gateOpen[0]&&env<closeThreshold)gateOpen[0]=false;
@@ -116,7 +117,11 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
    const int ch=juce::jmin(c,1);float env=gateEnvelope[ch],gateGain=gateGainState[ch];auto* data=b.getWritePointer(c);
    for(int i=0;i<samples;++i){
     const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
-    const float x=std::abs(data[i]);const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
+    const float x=std::abs(data[i]);
+    const float attackMs=gateAttackSmoothed.getNextValue(),releaseMs=gateReleaseSmoothed.getNextValue();
+    const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,attackMs/1000.0f)));
+    const float releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,releaseMs/1000.0f)));
+    const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
     if(!gateOpen[ch]&&env>=openThreshold)gateOpen[ch]=true;
     else if(gateOpen[ch]&&env<closeThreshold)gateOpen[ch]=false;
     const float targetGain=gateOpen[ch]?1.0f:rangeLin;
