@@ -44,7 +44,7 @@ void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
  bypassDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);meterGRSmoothed.reset(sr,0.05);meterGRSmoothed.setCurrentAndTargetValue(0.0f);reverbDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);bypassSmoothed.reset(sr,0.02);bypassSmoothed.setCurrentAndTargetValue(0.0f);hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();reverbMixSmoothed.reset(sr,0.05);reverbMixSmoothed.setCurrentAndTargetValue(0.20f);reverbRoomSmoothed.reset(sr,0.08);reverbRoomSmoothed.setCurrentAndTargetValue(0.15f);reverbWidthSmoothed.reset(sr,0.08);reverbWidthSmoothed.setCurrentAndTargetValue(1.0f);
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
- delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;spotonDetectedHz=spotonTargetHz=spotonCorrectionCents=spotonCorrectionState=0.0f;spotonWriteIndex=0;spotonPitchPhase=0.0f;for(auto& channelBuffer:spotonPitchBuffer)std::fill(std::begin(channelBuffer),std::end(channelBuffer),0.0f);gateOpen[0]=gateOpen[1]=true;gateThresholdLinSmoothed.reset(sr,0.02);gateThresholdLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-40.0f));gateRangeLinSmoothed.reset(sr,0.02);gateRangeLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-24.0f));eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayTimeSmoothed.reset(sr,0.05);delayTimeSmoothed.setCurrentAndTargetValue(300.0f);doublerAmountSmoothed.reset(sr,0.03);doublerAmountSmoothed.setCurrentAndTargetValue(0.60f);doublerWidthSmoothed.reset(sr,0.03);doublerWidthSmoothed.setCurrentAndTargetValue(0.60f);doublerDelaySmoothed.reset(sr,0.05);doublerDelaySmoothed.setCurrentAndTargetValue(18.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);softenFreqSmoothed.reset(sr,0.03);softenFreqSmoothed.setCurrentAndTargetValue(8500.0f);
+ delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;spotonDetectedHz=spotonTargetHz=spotonCorrectionCents=spotonCorrectionState=0.0f;spotonUnvoicedSamples=0;spotonWriteIndex=0;spotonPitchPhase=0.0f;for(auto& channelBuffer:spotonPitchBuffer)std::fill(std::begin(channelBuffer),std::end(channelBuffer),0.0f);gateOpen[0]=gateOpen[1]=true;gateThresholdLinSmoothed.reset(sr,0.02);gateThresholdLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-40.0f));gateRangeLinSmoothed.reset(sr,0.02);gateRangeLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-24.0f));eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayTimeSmoothed.reset(sr,0.05);delayTimeSmoothed.setCurrentAndTargetValue(300.0f);doublerAmountSmoothed.reset(sr,0.03);doublerAmountSmoothed.setCurrentAndTargetValue(0.60f);doublerWidthSmoothed.reset(sr,0.03);doublerWidthSmoothed.setCurrentAndTargetValue(0.60f);doublerDelaySmoothed.reset(sr,0.05);doublerDelaySmoothed.setCurrentAndTargetValue(18.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);softenFreqSmoothed.reset(sr,0.03);softenFreqSmoothed.setCurrentAndTargetValue(8500.0f);
  const float initialNyquistSafe=juce::jmax(1000.0f,(float)sr*0.45f);
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,juce::jmin(80.0f,initialNyquistSafe*0.5f));
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jmin(16000.0f,initialNyquistSafe));
@@ -150,12 +150,22 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   const int lagMin=juce::jmax(2,(int)(sr/500.0f/(float)stride));
   const int lagMax=juce::jmin(count/2,(int)(sr/80.0f/(float)stride));
   float best=-1.0f;int bestLag=0;
+  float corrValues[analysisSize/2+1]{};
   if(totalEnergy>1.0e-9&&lagMax>lagMin){
    for(int lag=lagMin;lag<=lagMax;++lag){
     double corr=0.0,energyA=0.0,energyB=0.0;
     for(int i=lag;i<count;++i){const float a=mono[i],bb=mono[i-lag];corr+=(double)a*bb;energyA+=(double)a*a;energyB+=(double)bb*bb;}
     const float norm=(float)(corr/std::sqrt(energyA*energyB+1.0e-18));
+    corrValues[lag]=norm;
     if(norm>best){best=norm;bestLag=lag;}
+   }
+   // Prefer the earliest strong local peak to reduce octave-down errors
+   // when a vocal's second harmonic is stronger than its fundamental.
+   const float peakFloor=best*0.88f;
+   for(int lag=lagMin+1;lag<lagMax;++lag){
+    if(corrValues[lag]>=peakFloor&&corrValues[lag]>=corrValues[lag-1]&&corrValues[lag]>=corrValues[lag+1]){
+     bestLag=lag;best=corrValues[lag];break;
+    }
    }
   }
   if(bestLag>0&&best>0.55f){
@@ -195,8 +205,17 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   const float alpha=1.0f-std::exp(-(float)samples/(juce::jmax(1.0f,sr*timeMs*0.001f)));
   spotonCorrectionState+=alpha*(measuredCorrection-spotonCorrectionState);
   spotonDetectedHz=measuredHz;spotonTargetHz=measuredTarget;
+  spotonUnvoicedSamples=0;
  }else if(tuneAmount<=0.001f){
-  spotonCorrectionState=0.0f;spotonDetectedHz=spotonTargetHz=0.0f;
+  spotonCorrectionState=0.0f;spotonDetectedHz=spotonTargetHz=0.0f;spotonUnvoicedSamples=0;
+ }else{
+  spotonUnvoicedSamples+=samples;
+  // Hold briefly across consonants, then smoothly release stale correction.
+  if(spotonUnvoicedSamples>(int)(sr*0.12f)){
+   const float releaseAlpha=1.0f-std::exp(-(float)samples/(juce::jmax(1.0f,sr*0.08f)));
+   spotonCorrectionState+=releaseAlpha*(0.0f-spotonCorrectionState);
+   if(std::abs(spotonCorrectionState)<0.05f)spotonCorrectionState=0.0f;
+  }
  }
  spotonCorrectionCents=spotonCorrectionState;
  // SPOTON V200: dual-head, crossfaded variable-delay pitch shifter.
