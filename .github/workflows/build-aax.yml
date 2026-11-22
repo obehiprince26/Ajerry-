@@ -1,0 +1,38 @@
+name: Build AJERRY AAX for Pro Tools
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-aax:
+    # AAX SDK is licensed and must be installed on a self-hosted runner.
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify AAX SDK
+        shell: powershell
+        run: |
+          if (-not $env:JUCE_AAX_SDK_PATH) {
+            throw "Set JUCE_AAX_SDK_PATH on the self-hosted runner to your installed AAX SDK directory."
+          }
+          if (-not (Test-Path $env:JUCE_AAX_SDK_PATH)) {
+            throw "AAX SDK path does not exist: $env:JUCE_AAX_SDK_PATH"
+          }
+
+      - name: Fetch JUCE 8.0.8
+        shell: bash
+        run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
+
+      - name: Configure AAX
+        shell: powershell
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
+
+      - name: Build AAX target
+        run: cmake --build build --config Release --target AJERRY_AAX --parallel
+
+      - name: Upload AAX
+        uses: actions/upload-artifact@v4
+        with:
+          name: AJERRY-AAX
+          path: build/AJERRY_artefacts/Release/AAX/
