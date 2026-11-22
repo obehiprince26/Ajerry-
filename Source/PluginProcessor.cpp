@@ -44,7 +44,7 @@ void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
  bypassDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);meterGRSmoothed.reset(sr,0.05);meterGRSmoothed.setCurrentAndTargetValue(0.0f);reverbDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);bypassSmoothed.reset(sr,0.02);bypassSmoothed.setCurrentAndTargetValue(0.0f);hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();reverbMixSmoothed.reset(sr,0.05);reverbMixSmoothed.setCurrentAndTargetValue(0.20f);reverbRoomSmoothed.reset(sr,0.08);reverbRoomSmoothed.setCurrentAndTargetValue(0.15f);reverbWidthSmoothed.reset(sr,0.08);reverbWidthSmoothed.setCurrentAndTargetValue(1.0f);
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
- delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;gateOpen[0]=gateOpen[1]=true;gateThresholdLinSmoothed.reset(sr,0.02);gateThresholdLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-40.0f));gateRangeLinSmoothed.reset(sr,0.02);gateRangeLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-24.0f));eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayTimeSmoothed.reset(sr,0.05);delayTimeSmoothed.setCurrentAndTargetValue(300.0f);doublerAmountSmoothed.reset(sr,0.03);doublerAmountSmoothed.setCurrentAndTargetValue(0.60f);doublerWidthSmoothed.reset(sr,0.03);doublerWidthSmoothed.setCurrentAndTargetValue(0.60f);doublerDelaySmoothed.reset(sr,0.05);doublerDelaySmoothed.setCurrentAndTargetValue(18.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);softenFreqSmoothed.reset(sr,0.03);softenFreqSmoothed.setCurrentAndTargetValue(8500.0f);
+ delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;spotonDetectedHz=spotonTargetHz=spotonCorrectionCents=spotonCorrectionState=0.0f;gateOpen[0]=gateOpen[1]=true;gateThresholdLinSmoothed.reset(sr,0.02);gateThresholdLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-40.0f));gateRangeLinSmoothed.reset(sr,0.02);gateRangeLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-24.0f));eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayTimeSmoothed.reset(sr,0.05);delayTimeSmoothed.setCurrentAndTargetValue(300.0f);doublerAmountSmoothed.reset(sr,0.03);doublerAmountSmoothed.setCurrentAndTargetValue(0.60f);doublerWidthSmoothed.reset(sr,0.03);doublerWidthSmoothed.setCurrentAndTargetValue(0.60f);doublerDelaySmoothed.reset(sr,0.05);doublerDelaySmoothed.setCurrentAndTargetValue(18.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);softenFreqSmoothed.reset(sr,0.03);softenFreqSmoothed.setCurrentAndTargetValue(8500.0f);
  const float initialNyquistSafe=juce::jmax(1000.0f,(float)sr*0.45f);
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,juce::jmin(80.0f,initialNyquistSafe*0.5f));
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jmin(16000.0f,initialNyquistSafe));
@@ -119,21 +119,86 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
    gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
   }
  }
- // Stage 2: SPOTON pitch analysis. Downsample the block to a bounded 256-point
- // mono buffer before autocorrelation, avoiding the previous quadratic full-block
- // audio-thread workload. This reports pitch telemetry only; no pitch shifting yet.
- spotonDetectedHz=spotonTargetHz=spotonCorrectionCents=0.0f;
- const float tuneAmount=parameters.getRawParameterValue("tune")->load()/100.0f,tuneSpeed=parameters.getRawParameterValue("tuneSpeed")->load(),keyVal=parameters.getRawParameterValue("tuneKey")->load();
+ // Stage 2: SPOTON pitch analysis and stable correction telemetry.
+ // This stage estimates the target and smooths correction data; it does NOT yet shift audio.
+ const float tuneAmount=parameters.getRawParameterValue("tune")->load()/100.0f;
+ const float tuneSpeed=parameters.getRawParameterValue("tuneSpeed")->load();
+ const float keyVal=parameters.getRawParameterValue("tuneKey")->load();
+ bool pitchValid=false;
+ float measuredHz=0.0f, measuredCorrection=0.0f, measuredTarget=0.0f;
  if(channels>0&&samples>=128&&tuneAmount>0.001f){
-  constexpr int analysisSize=256;float mono[analysisSize]{};const int stride=juce::jmax(1,samples/analysisSize);int count=0;
-  for(int i=0;i<samples&&count<analysisSize;i+=stride){float v=0.0f;for(int ch=0;ch<channels;++ch)v+=b.getSample(ch,i);mono[count++]=v/(float)juce::jmax(1,channels);}
-  // Remove DC and apply a Hann window to reduce edge leakage in pitch correlation.
-  float mean=0.0f;for(int i=0;i<count;++i)mean+=mono[i];mean/=juce::jmax(1,count);
-  for(int i=0;i<count;++i){const float window=count>1?0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*(float)i/(float)(count-1)):1.0f;mono[i]=(mono[i]-mean)*window;}
-  const int lagMin=juce::jmax(2,(int)(sr/500.0f/stride)),lagMax=juce::jmin(count/2,(int)(sr/80.0f/stride));float best=-1.0f;int bestLag=0;
-  for(int lag=lagMin;lag<=lagMax;++lag){double corr=0,energyA=0,energyB=0;for(int i=lag;i<count;++i){float a=mono[i],bb=mono[i-lag];corr+=a*bb;energyA+=a*a;energyB+=bb*bb;}float norm=(float)(corr/std::sqrt(energyA*energyB+1.0e-12));if(norm>best){best=norm;bestLag=lag;}}
-  if(bestLag>0&&best>0.35f){float hz=sr/(float)(bestLag*stride);spotonDetectedHz=hz;float midi=69.0f+12.0f*std::log2(hz/440.0f);int nearest=(int)std::round(midi);const int majorOffsets[7]={0,2,4,5,7,9,11};int key=((int)std::round(keyVal)%12+12)%12;float targetMidi=(float)nearest;float bestDist=1000.0f;for(int n=nearest-12;n<=nearest+12;++n){int pc=((n-key)%12+12)%12;bool inScale=false;for(int j=0;j<7;++j)if(pc==majorOffsets[j])inScale=true;if(inScale){float d=std::abs(midi-n);if(d<bestDist){bestDist=d;targetMidi=(float)n;}}}spotonTargetHz=440.0f*std::pow(2.0f,(targetMidi-69.0f)/12.0f);spotonCorrectionCents=(targetMidi-midi)*100.0f*tuneAmount;(void)tuneSpeed;}
+  constexpr int analysisSize=256;
+  float mono[analysisSize]{};
+  const int stride=juce::jmax(1,(samples+analysisSize-1)/analysisSize);
+  int count=0;
+  // Average each decimation bucket to reduce high-frequency aliasing.
+  for(int base=0;base<samples&&count<analysisSize;base+=stride){
+   float sum=0.0f;int n=0;
+   for(int k=base;k<juce::jmin(samples,base+stride);++k){
+    float v=0.0f;for(int ch=0;ch<channels;++ch)v+=b.getSample(ch,k);
+    sum+=v/(float)juce::jmax(1,channels);++n;
+   }
+   if(n>0)mono[count++]=sum/(float)n;
+  }
+  float mean=0.0f;for(int i=0;i<count;++i)mean+=mono[i];
+  mean/= (float)juce::jmax(1,count);
+  double totalEnergy=0.0;
+  for(int i=0;i<count;++i){
+   const float window=count>1?0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*(float)i/(float)(count-1)):1.0f;
+   mono[i]=(mono[i]-mean)*window;totalEnergy+=(double)mono[i]*mono[i];
+  }
+  const int lagMin=juce::jmax(2,(int)(sr/500.0f/(float)stride));
+  const int lagMax=juce::jmin(count/2,(int)(sr/80.0f/(float)stride));
+  float best=-1.0f;int bestLag=0;
+  if(totalEnergy>1.0e-9&&lagMax>lagMin){
+   for(int lag=lagMin;lag<=lagMax;++lag){
+    double corr=0.0,energyA=0.0,energyB=0.0;
+    for(int i=lag;i<count;++i){const float a=mono[i],bb=mono[i-lag];corr+=(double)a*bb;energyA+=(double)a*a;energyB+=(double)bb*bb;}
+    const float norm=(float)(corr/std::sqrt(energyA*energyB+1.0e-18));
+    if(norm>best){best=norm;bestLag=lag;}
+   }
+  }
+  if(bestLag>0&&best>0.55f){
+   // Parabolic interpolation around the correlation peak reduces integer-lag pitch jitter.
+   float refinedLag=(float)bestLag;
+   if(bestLag>lagMin&&bestLag<lagMax){
+    auto correlationAt=[&](int lag){
+     double corr=0.0,ea=0.0,eb=0.0;
+     for(int i=lag;i<count;++i){const double a=mono[i],bb=mono[i-lag];corr+=a*bb;ea+=a*a;eb+=bb*bb;}
+     return (float)(corr/std::sqrt(ea*eb+1.0e-18));
+    };
+    const float left=correlationAt(bestLag-1),center=best,right=correlationAt(bestLag+1);
+    const float denom=left-2.0f*center+right;
+    if(std::abs(denom)>1.0e-6f)refinedLag+=(0.5f*(left-right)/denom);
+   }
+   measuredHz=sr/(refinedLag*(float)stride);
+   if(std::isfinite(measuredHz)&&measuredHz>=80.0f&&measuredHz<=500.0f){
+    const float midi=69.0f+12.0f*std::log2(measuredHz/440.0f);
+    const int nearest=(int)std::round(midi);
+    const int majorOffsets[7]={0,2,4,5,7,9,11};
+    const int key=((int)std::round(keyVal)%12+12)%12;
+    float targetMidi=(float)nearest,bestDist=1000.0f;
+    for(int note=nearest-12;note<=nearest+12;++note){
+     const int pc=((note-key)%12+12)%12;bool inScale=false;
+     for(int j=0;j<7;++j)if(pc==majorOffsets[j])inScale=true;
+     if(inScale){const float distance=std::abs(midi-(float)note);if(distance<bestDist){bestDist=distance;targetMidi=(float)note;}}
+    }
+    measuredTarget=440.0f*std::pow(2.0f,(targetMidi-69.0f)/12.0f);
+    measuredCorrection=(targetMidi-midi)*100.0f*tuneAmount;
+    pitchValid=std::isfinite(measuredTarget)&&std::isfinite(measuredCorrection);
+   }
+  }
  }
+ // Preserve the last valid pitch through brief unvoiced blocks; use tuneSpeed for response time.
+ if(pitchValid){
+  const float timeMs=juce::jmap(juce::jlimit(1.0f,100.0f,tuneSpeed),1.0f,100.0f,350.0f,12.0f);
+  const float alpha=1.0f-std::exp(-(float)samples/(juce::jmax(1.0f,sr*timeMs*0.001f)));
+  spotonCorrectionState+=alpha*(measuredCorrection-spotonCorrectionState);
+  spotonDetectedHz=measuredHz;spotonTargetHz=measuredTarget;
+ }else if(tuneAmount<=0.001f){
+  spotonCorrectionState=0.0f;spotonDetectedHz=spotonTargetHz=0.0f;
+ }
+ spotonCorrectionCents=spotonCorrectionState;
  // Stage 3: high/low-pass filters plus output gain controlled by EQ Gain.
  juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGainSmoothed.skip(samples)));
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
