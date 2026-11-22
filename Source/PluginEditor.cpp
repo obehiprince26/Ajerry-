@@ -1,44 +1,218 @@
 #include "PluginEditor.h"
-static const juce::Colour gold{0xffd4af37}, blue{0xff123c80};
-AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor& p):AudioProcessorEditor(&p),proc(p){
- setSize(900,520);title.setText("AJERRY CHANNEL STRIP - Compact",juce::dontSendNotification);title.setColour(juce::Label::textColourId,gold);title.setFont(juce::Font(22.0f,juce::Font::bold));title.setJustificationType(juce::Justification::centred);addAndMakeVisible(title);
- const char* names[]={"1 GATE","2 SPOTON","3 EQ","4 COMP","5 SOFTEN","6 DOUBLER","7 DELAY","8 REVERB"};
- for(int i=0;i<8;++i){tabs[i].setButtonText(names[i]);tabs[i].onClick=[this,i]{changeTab(i);};addAndMakeVisible(tabs[i]);}
- for(int i=0;i<3;++i){knobs[i].setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);knobs[i].setTextBoxStyle(juce::Slider::TextBoxBelow,false,70,20);knobs[i].setColour(juce::Slider::rotarySliderFillColourId,gold);knobs[i].setColour(juce::Slider::thumbColourId,gold);addAndMakeVisible(knobs[i]);labels[i].setColour(juce::Label::textColourId,gold);labels[i].setJustificationType(juce::Justification::centred);addAndMakeVisible(labels[i]);vals[i].setColour(juce::Label::textColourId,juce::Colours::white);vals[i].setJustificationType(juce::Justification::centred);addAndMakeVisible(vals[i]);}
- footer.setColour(juce::Label::textColourId,gold);footer.setJustificationType(juce::Justification::centred);addAndMakeVisible(footer);changeTab(0);
+
+namespace
+{
+    constexpr juce::uint32 gold = 0xFFFFD700;
+    constexpr juce::uint32 black = 0xFF000000;
+    constexpr juce::uint32 green = 0xFF22CC66;
+
+    // These IDs are defined by AjerryVST3AudioProcessor::createParameterLayout().
+    // Gate, SPOTON and EQ retain the two-control locked face; later modules use three.
+    const char* const parameterIds[8][3] = {
+        {"gate", "gateRange", nullptr},
+        {"tune", "tuneSpeed", nullptr},
+        {"hp", "lp", nullptr},
+        {"threshold", "ratio", "gain"},
+        {"soften", "softenFreq", "softenMix"},
+        {"doubler", "doublerWidth", "doublerDelay"},
+        {"delayTime", "delayMix", "delayFeedback"},
+        {"reverbTime", "reverbMix", "reverbWidth"}
+    };
+
+    const char* const knobNames[8][3] = {
+        {"THRESHOLD", "RANGE", ""},
+        {"AMOUNT", "SPEED", ""},
+        {"HIGH-PASS", "LOW-PASS", ""},
+        {"THRESHOLD", "RATIO", "GAIN"},
+        {"AMOUNT", "FREQUENCY", "MIX"},
+        {"AMOUNT", "WIDTH", "DELAY"},
+        {"TIME", "MIX", "FEEDBACK"},
+        {"ROOM SIZE", "MIX", "WIDTH"}
+    };
+
+    const char* const footerText[8] = {
+        "Step 1 of 8 - Attack / Hold / Release remain automatic",
+        "AJERRY SPOTON - Formant-aware pitch analysis controls",
+        "AJERRY EQ PRO - HP removes rumble, LP reduces hiss",
+        "AJERRY COMP PRO - Serial dynamics controls - normal gain staging",
+        "AJERRY SOFTEN - High-frequency smoothing and blend",
+        "AJERRY DOUBLER - Stereo width and short-delay control",
+        "AJERRY DELAY - Time, wet mix and feedback",
+        "AJERRY REVERB - Room size, wet mix and stereo width"
+    };
 }
-void AjerryVST3AudioProcessorEditor::changeTab(int p){
- page=p; for(auto& attachment : attachments) attachment.reset(); for(int i=0;i<8;++i){tabs[i].setColour(juce::TextButton::buttonColourId,juce::Colours::black);tabs[i].setColour(juce::TextButton::textColourOffId,gold);tabs[i].setColour(juce::TextButton::buttonOnColourId,gold);tabs[i].setColour(juce::TextButton::textColourOnId,juce::Colours::black);tabs[i].setToggleState(i==p,juce::dontSendNotification);}
- juce::String a[3],v[3],f;
- switch(p){
- case 0:a[0]="THRESHOLD";a[1]="RANGE";a[2]="RELEASE";v[0]="-40 dB";v[1]="0";v[2]="120 ms";f="Gate threshold, attenuation and release control";break;
- case 1:a[0]="AMOUNT";a[1]="SPEED";a[2]="KEY";v[0]="0";v[1]="0";v[2]="A Minor";f="SPOTON pitch analysis and key-relative target selection (renderer pending)";break;
- case 2:a[0]="HIGH-PASS";a[1]="LOW-PASS";a[2]="EQ GAIN";v[0]="80 Hz";v[1]="16 kHz";v[2]="0 dB";f="High-pass, low-pass and level control";break;
- case 3:a[0]="THRESHOLD";a[1]="RATIO";a[2]="GAIN";v[0]="-18";v[1]="3";v[2]="+4 dB";f="Compressor threshold, ratio and post-compressor gain";break;
- case 4:a[0]="AMOUNT";a[1]="FREQUENCY";a[2]="MIX";v[0]="50%";v[1]="8500 Hz";v[2]="35%";f="High-frequency softening with adjustable cutoff and blend";break;
- case 5:a[0]="AMOUNT";a[1]="WIDTH";a[2]="DELAY";v[0]="60%";v[1]="60%";v[2]="18 ms";f="Delayed doubling with width and timing controls";break;
- case 6:a[0]="TIME";a[1]="MIX";a[2]="FEEDBACK";v[0]="300 ms";v[1]="10%";v[2]="20%";f="Delay time, wet mix and feedback";break;
- default:a[0]="ROOM SIZE";a[1]="MIX";a[2]="WIDTH";v[0]="300 ms";v[1]="20%";v[2]="100%";f="Reverb size, wet mix and width";break;
- }
- const char* mapped[8][3] = {
-  {"gate","gateRange","gateRelease"},
-  {"tune","tuneSpeed","tuneKey"},
-  {"hp","lp","eqGain"},
-  {"threshold","ratio","gain"},
-  {"soften","softenFreq","softenMix"},
-  {"doubler","doublerWidth","doublerDelay"},
-  {"delayTime","delayMix","delayFeedback"},
-  {"reverbTime","reverbMix","reverbWidth"}
- };
- for(int i=0;i<3;++i){
-  labels[i].setText(a[i],juce::dontSendNotification);
-  vals[i].setText(v[i],juce::dontSendNotification);
-  knobs[i].setEnabled(true);
-  knobs[i].onValueChange=[this,i]{ vals[i].setText(knobs[i].getTextFromValue(knobs[i].getValue()),juce::dontSendNotification); };
-  attachments[i]=std::make_unique<SliderAttachment>(proc.parameters,mapped[p][i],knobs[i]);
-  vals[i].setText(knobs[i].getTextFromValue(knobs[i].getValue()),juce::dontSendNotification);
- }
- footer.setText(f,juce::dontSendNotification);repaint();
+
+AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor& p)
+    : juce::AudioProcessorEditor(&p), proc(p)
+{
+    setSize(1000, 620);
+    setResizable(false, false);
+
+    addAndMakeVisible(titleLabel);
+    titleLabel.setText("AJERRY CHANNEL STRIP - Compact", juce::dontSendNotification);
+    titleLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
+    titleLabel.setJustificationType(juce::Justification::centred);
+    titleLabel.setFont(juce::Font(22.0f, juce::Font::bold));
+
+    for (int i = 0; i < 8; ++i)
+    {
+        addAndMakeVisible(tabButtons[i]);
+        tabButtons[i].setButtonText(tabNames[i]);
+        tabButtons[i].setClickingTogglesState(true);
+        tabButtons[i].setColour(juce::TextButton::textColourOnId, juce::Colour(black));
+        tabButtons[i].setColour(juce::TextButton::textColourOffId, juce::Colour(gold));
+        tabButtons[i].onClick = [this, i] { showTab(i); };
+    }
+
+    for (int i = 0; i < 3; ++i)
+    {
+        addAndMakeVisible(knobs[i]);
+        knobs[i].setSliderStyle(juce::Slider::RotaryVerticalDrag);
+        knobs[i].setTextBoxStyle(juce::Slider::TextBoxBelow, false, 76, 20);
+        knobs[i].setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(gold));
+        knobs[i].setColour(juce::Slider::thumbColourId, juce::Colour(gold));
+        knobs[i].setColour(juce::Slider::textBoxTextColourId, juce::Colour(gold));
+        knobs[i].setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(black));
+        knobs[i].setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(gold).withAlpha(0.35f));
+
+        addAndMakeVisible(knobLabels[i]);
+        knobLabels[i].setColour(juce::Label::textColourId, juce::Colour(gold));
+        knobLabels[i].setJustificationType(juce::Justification::centred);
+    }
+
+    addAndMakeVisible(subHeaderLabel);
+    subHeaderLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
+    subHeaderLabel.setJustificationType(juce::Justification::centred);
+
+    addAndMakeVisible(infoLabel);
+    infoLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
+    infoLabel.setJustificationType(juce::Justification::centred);
+
+    addAndMakeVisible(footerLabel);
+    footerLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
+    footerLabel.setJustificationType(juce::Justification::centred);
+
+    addAndMakeVisible(bypassButton);
+    bypassButton.setButtonText("BYPASS");
+    bypassButton.setClickingTogglesState(true);
+    bypassButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF8A6D1A));
+    bypassButton.setColour(juce::TextButton::textColourOnId, juce::Colour(black));
+    bypassButton.setColour(juce::TextButton::textColourOffId, juce::Colour(gold));
+    bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.parameters, "bypass", bypassButton);
+
+    showTab(0);
 }
-void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g){g.fillAll(juce::Colours::black);g.setColour(gold);g.drawRect(getLocalBounds(),2);auto area=getLocalBounds().reduced(18);area.removeFromTop(100);int w=area.getWidth()/3;for(int i=0;i<3;++i){auto box=juce::Rectangle<int>(area.getX()+i*w,area.getY(),w-10,area.getHeight()-50);g.setColour(juce::Colour(0xff242424));g.fillRoundedRectangle(box.toFloat(),8);g.setColour(gold);g.drawRoundedRectangle(box.toFloat(),8,1.5f);g.setColour(blue);g.fillRoundedRectangle(box.reduced(10).toFloat(),6);}}
-void AjerryVST3AudioProcessorEditor::resized(){auto r=getLocalBounds().reduced(18);title.setBounds(r.removeFromTop(38));r.removeFromTop(5);int tw=r.getWidth()/8;for(int i=0;i<8;++i)tabs[i].setBounds(r.getX()+i*tw,r.getY(),tw-2,36);r.removeFromTop(18);int cw=r.getWidth()/3;for(int i=0;i<3;++i){auto b=juce::Rectangle<int>(r.getX()+i*cw,r.getY(),cw-10,r.getHeight()-40);labels[i].setBounds(b.removeFromTop(32));knobs[i].setBounds(b.removeFromTop(150).reduced(28,10));vals[i].setBounds(b.removeFromTop(28));}footer.setBounds(getWidth()/2-400,getHeight()-35,800,28);}
+
+void AjerryVST3AudioProcessorEditor::hideControls()
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        knobs[i].setVisible(false);
+        knobLabels[i].setVisible(false);
+    }
+}
+
+void AjerryVST3AudioProcessorEditor::attachControls(int index)
+{
+    for (auto& attachment : attachments)
+        attachment.reset();
+
+    activeKnobCount = (index <= 2) ? 2 : 3;
+    for (int i = 0; i < activeKnobCount; ++i)
+    {
+        // All attachment IDs are checked against the processor parameter layout.
+        jassert(proc.parameters.getParameter(parameterIds[index][i]) != nullptr);
+        attachments[(size_t)i] = std::make_unique<SliderAttachment>(proc.parameters, parameterIds[index][i], knobs[i]);
+        knobLabels[i].setText(knobNames[index][i], juce::dontSendNotification);
+        knobs[i].setVisible(true);
+        knobLabels[i].setVisible(true);
+    }
+}
+
+void AjerryVST3AudioProcessorEditor::showTab(int index)
+{
+    if (index < 0 || index >= 8)
+        return;
+
+    currentTab = index;
+    for (int i = 0; i < 8; ++i)
+    {
+        const bool active = (i == currentTab);
+        tabButtons[i].setColour(juce::TextButton::buttonColourId, active ? juce::Colour(gold) : juce::Colour(black));
+        tabButtons[i].setColour(juce::TextButton::textColourOnId, juce::Colour(black));
+        tabButtons[i].setColour(juce::TextButton::textColourOffId, juce::Colour(gold));
+        tabButtons[i].setToggleState(active, juce::dontSendNotification);
+    }
+
+    hideControls();
+    attachControls(currentTab);
+
+    static const juce::String infoText[8] = {
+        "GATE - Threshold and attenuation range | Attack / Release are automatic",
+        "SPOTON - Correction amount and response speed | Key currently defaults to C",
+        "EQ - High-pass and low-pass filtering | EQ gain remains at its processor default",
+        "COMP - Threshold, ratio and output gain | Compressor processing is active",
+        "SOFTEN - Amount, cutoff frequency and wet blend",
+        "DOUBLER - Amount, stereo width and delay time",
+        "DELAY - Delay time, wet mix and feedback",
+        "REVERB - Room size, wet mix and stereo width"
+    };
+
+    subHeaderLabel.setText(currentTab == 2 ? "AJERRY EQ PRO - CLEAN + SHAPE" :
+                           currentTab == 3 ? "AJERRY COMP PRO - SERIAL DYNAMICS" :
+                           currentTab >= 4 ? "AJERRY CHANNEL STRIP - EFFECT MODULE" : "",
+                           juce::dontSendNotification);
+    infoLabel.setText(infoText[currentTab], juce::dontSendNotification);
+    footerLabel.setText(footerText[currentTab], juce::dontSendNotification);
+
+    resized();
+    repaint();
+}
+
+void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(black));
+    g.setColour(juce::Colour(gold));
+    g.drawRect(getLocalBounds(), 1);
+
+    auto boxes = getLocalBounds().reduced(10, 110).withTrimmedBottom(105);
+    const int count = activeKnobCount;
+    const int boxWidth = boxes.getWidth() / count;
+    for (int i = 0; i < count; ++i)
+    {
+        auto box = boxes.removeFromLeft(i == count - 1 ? boxes.getWidth() : boxWidth).reduced(4);
+        g.drawRect(box, 1);
+    }
+
+    // The lower strip is intentionally a simple status rail, not a fake signal meter.
+    g.setColour(juce::Colour(green).withAlpha(0.8f));
+    g.drawRect(18, getHeight() - 76, getWidth() - 36, 1);
+}
+
+void AjerryVST3AudioProcessorEditor::resized()
+{
+    auto area = getLocalBounds().reduced(8);
+    titleLabel.setBounds(area.removeFromTop(28));
+
+    auto tabs = area.removeFromTop(32);
+    const int tabWidth = tabs.getWidth() / 8;
+    for (int i = 0; i < 8; ++i)
+        tabButtons[i].setBounds(tabs.removeFromLeft(i == 7 ? tabs.getWidth() : tabWidth).reduced(2));
+
+    subHeaderLabel.setBounds(area.removeFromTop(22));
+    auto controlArea = area.withTrimmedBottom(105).reduced(12, 8);
+    const int columns = juce::jmax(1, activeKnobCount);
+    const int columnWidth = controlArea.getWidth() / columns;
+
+    for (int i = 0; i < activeKnobCount; ++i)
+    {
+        auto column = controlArea.removeFromLeft(i == activeKnobCount - 1 ? controlArea.getWidth() : columnWidth);
+        knobLabels[i].setBounds(column.removeFromTop(28));
+        auto knobBounds = column.withSizeKeepingCentre(190, 190);
+        knobs[i].setBounds(knobBounds.reduced(10));
+    }
+
+    infoLabel.setBounds(10, getHeight() - 112, getWidth() - 20, 22);
+    footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
+    bypassButton.setBounds(getWidth() / 2 - 60, getHeight() - 82, 120, 26);
+}
