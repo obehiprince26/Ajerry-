@@ -70,7 +70,10 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,eqHighPassSmoothed.skip(samples));
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,eqLowPassSmoothed.skip(samples));
  softenFreqSmoothed.setTargetValue(juce::jlimit(1500.0f,16000.0f,softenFreq));const float softenFreqBlock=softenFreqSmoothed.skip(samples);for(auto& filter : softenFilter) filter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,softenFreqBlock);
- compressorThresholdSmoothed.setTargetValue(juce::jlimit(-60.0f,0.0f,thr));compressorRatioSmoothed.setTargetValue(juce::jlimit(1.0f,20.0f,ratio));const float smoothedThreshold=compressorThresholdSmoothed.skip(samples),smoothedRatio=compressorRatioSmoothed.skip(samples);compressor.setThreshold(smoothedThreshold);compressor.setRatio(smoothedRatio);\n // Adaptive vocal timing: stronger ratios tighten the leveler; the peak catcher remains fast but adjusts its release to avoid pumping.\n const float levelerAttackMs=juce::jlimit(6.0f,24.0f,24.0f-std::min(18.0f,smoothedRatio-1.0f));const float levelerReleaseMs=juce::jlimit(70.0f,180.0f,180.0f-smoothedRatio*5.0f);compressor.setAttack(levelerAttackMs);compressor.setRelease(levelerReleaseMs);\n peakCatcher.setThreshold(juce::jlimit(-60.0f,0.0f,thr+6.0f));peakCatcher.setAttack(juce::jlimit(0.5f,3.0f,2.8f-smoothedRatio*0.1f));peakCatcher.setRelease(juce::jlimit(45.0f,100.0f,100.0f-smoothedRatio*2.5f));
+ compressorThresholdSmoothed.setTargetValue(juce::jlimit(-60.0f,0.0f,thr));compressorRatioSmoothed.setTargetValue(juce::jlimit(1.0f,20.0f,ratio));const float smoothedThreshold=compressorThresholdSmoothed.skip(samples),smoothedRatio=compressorRatioSmoothed.skip(samples);compressor.setThreshold(smoothedThreshold);compressor.setRatio(smoothedRatio);
+ // Adaptive vocal timing: stronger ratios tighten the leveler; the peak catcher remains fast but adjusts its release to avoid pumping.
+ const float levelerAttackMs=juce::jlimit(6.0f,24.0f,24.0f-std::min(18.0f,smoothedRatio-1.0f));const float levelerReleaseMs=juce::jlimit(70.0f,180.0f,180.0f-smoothedRatio*5.0f);compressor.setAttack(levelerAttackMs);compressor.setRelease(levelerReleaseMs);
+ peakCatcher.setThreshold(juce::jlimit(-60.0f,0.0f,thr+6.0f));peakCatcher.setAttack(juce::jlimit(0.5f,3.0f,2.8f-smoothedRatio*0.1f));peakCatcher.setRelease(juce::jlimit(45.0f,100.0f,100.0f-smoothedRatio*2.5f));
  delayTimeSmoothed.setTargetValue(juce::jlimit(1.0f,1000.0f,delayMs));
  doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerMs*sr/1000.0f));
  juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=1.0f;rp.dryLevel=0.0f;reverbMixSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,reverbMix));rp.width=juce::jlimit(0.0f,100.0f,reverbWidth*100.0f);rp.damping=0.45f;rp.freezeMode=0.0f;reverb.setParameters(rp);
@@ -146,6 +149,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
+ if(samples>reverbDryBuffer.getNumSamples())reverbDryBuffer.setSize(channels,samples,false,false,true);
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
  for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
