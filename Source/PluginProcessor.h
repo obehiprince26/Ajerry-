@@ -39,6 +39,8 @@ private:
  static constexpr int spotonAnalysisSize=1024;
  float spotonAnalysisBuffer[spotonAnalysisSize]{};
  int spotonAnalysisWrite=0,spotonAnalysisCount=0,spotonAnalysisHop=0,spotonDecimationPhase=0;
- float spotonDecimationSum=0.0f;
+ static constexpr int spotonDecimatorTaps=16;
+ float spotonDecimatorHistory[spotonDecimatorTaps]{};
+ int spotonDecimatorWrite=0;
  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
 };
