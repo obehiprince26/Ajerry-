@@ -12,7 +12,7 @@ public:
  bool hasEditor() const override {return true;}
  const juce::String getName() const override {return "AJERRY CHANNEL STRIP - Compact";}
  bool acceptsMidi() const override{return false;} bool producesMidi() const override{return false;} bool isMidiEffect() const override{return false;}
- double getTailLengthSeconds() const override{return 1.0;}
+ double getTailLengthSeconds() const override{return 3.0;}
  int getNumPrograms() override{return 1;} int getCurrentProgram() override{return 0;} void setCurrentProgram(int) override{}
  const juce::String getProgramName(int) override{return {};} void changeProgramName(int,const juce::String&) override{}
  void getStateInformation(juce::MemoryBlock&) override; void setStateInformation(const void*,int) override;
@@ -28,7 +28,8 @@ private:
  float gateGainState[2]{1.0f,1.0f};
  bool gateOpen[2]{true,true};
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassSmoothed;
- juce::AudioBuffer<float> bypassDryBuffer;\n juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gateThresholdLinSmoothed,gateRangeLinSmoothed,eqHighPassSmoothed,eqLowPassSmoothed,eqGainSmoothed,outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed,softenBlendSmoothed,softenFreqSmoothed,compressorThresholdSmoothed,compressorRatioSmoothed;
+ juce::AudioBuffer<float> bypassDryBuffer;
+ juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gateThresholdLinSmoothed,gateRangeLinSmoothed,eqHighPassSmoothed,eqLowPassSmoothed,eqGainSmoothed,outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed,softenBlendSmoothed,softenFreqSmoothed,compressorThresholdSmoothed,compressorRatioSmoothed;
  float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f;
  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
 };
