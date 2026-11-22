@@ -174,7 +174,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
      }
      const float analysisRate=sr*0.25f;
      const int lagMin=juce::jmax(2,(int)(analysisRate/500.0f));
-     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/80.0f));
+     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/60.0f));
      float correlations[spotonAnalysisSize/2+1]{};
      float best=-1.0f;int bestLag=0;
      if(energy>1.0e-9&&lagMax>lagMin){
@@ -202,7 +202,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
        if(std::abs(denom)>1.0e-6f)refinedLag+=juce::jlimit(-0.5f,0.5f,0.5f*(left-right)/denom);
       }
       measuredHz=analysisRate/refinedLag;
-      if(std::isfinite(measuredHz)&&measuredHz>=80.0f&&measuredHz<=500.0f){
+      if(std::isfinite(measuredHz)&&measuredHz>=60.0f&&measuredHz<=500.0f){
        const float midi=69.0f+12.0f*std::log2(measuredHz/440.0f);
        const int nearest=(int)std::round(midi),key=((int)std::round(keyVal)%12+12)%12;
        const int majorOffsets[7]={0,2,4,5,7,9,11};
