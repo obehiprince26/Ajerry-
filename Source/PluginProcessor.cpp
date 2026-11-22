@@ -130,6 +130,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  peakCatcher.process(context);
  double compOutEnergy=0.0; for(int ch=0;ch<channels;++ch){const auto* p=b.getReadPointer(ch);for(int i=0;i<samples;++i)compOutEnergy+=(double)p[i]*p[i];}
  if(compInEnergy>1.0e-12&&compOutEnergy>1.0e-12&&samples>0&&channels>0) meterGR=juce::jlimit(0.0f,60.0f,(float)(10.0*std::log10(compInEnergy/compOutEnergy))); else meterGR=0.0f;
+ if(!std::isfinite(meterGR)) meterGR=0.0f;
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,std::pow(softenAmt,1.5f)*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
