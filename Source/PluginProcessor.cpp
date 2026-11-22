@@ -86,8 +86,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // preserving the stereo image instead of independently opening/closing L and R.
  if(channels==2){
   float env=gateEnvelope[0],gateGain=gateGainState[0];
-  const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
   for(int i=0;i<samples;++i){
+   const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
    const float x=juce::jmax(std::abs(b.getSample(0,i)),std::abs(b.getSample(1,i)));
    const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
    if(!gateOpen[0]&&env>=openThreshold)gateOpen[0]=true;
@@ -100,8 +100,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  }else{
   for(int c=0;c<channels;++c){
    const int ch=juce::jmin(c,1);float env=gateEnvelope[ch],gateGain=gateGainState[ch];auto* data=b.getWritePointer(c);
-   const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
    for(int i=0;i<samples;++i){
+    const float openThreshold=gateThresholdLinSmoothed.getNextValue(),closeThreshold=openThreshold*0.70710678f;const float rangeLin=gateRangeLinSmoothed.getNextValue();
     const float x=std::abs(data[i]);const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
     if(!gateOpen[ch]&&env>=openThreshold)gateOpen[ch]=true;
     else if(gateOpen[ch]&&env<closeThreshold)gateOpen[ch]=false;
