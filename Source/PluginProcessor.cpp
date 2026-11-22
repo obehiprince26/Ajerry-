@@ -71,10 +71,25 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayMs*sr/1000.0f));
  doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerMs*sr/1000.0f));
  juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=reverbMix;rp.dryLevel=1.0f-reverbMix;rp.width=reverbWidth*100.0f;reverb.setParameters(rp);
- // Stage 1: sample-wise envelope gate with attack/release smoothing and adjustable attenuation.
- const float gateLin=juce::Decibels::decibelsToGain(gateDb),rangeLin=juce::Decibels::decibelsToGain(gateRangeDb);
- const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gateAttack/1000.0f))),releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,gateRelease/1000.0f)));
- for(int c=0;c<channels;++c){float env=gateEnvelope[juce::jmin(c,1)];auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i){float x=std::abs(data[i]);float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;float g=env>=gateLin?1.0f:rangeLin;data[i]*=g;}gateEnvelope[juce::jmin(c,1)]=env;}
+ // Stage 1: smoothed gate with hysteresis and click-free gain transitions.
+ const float gateLin=juce::Decibels::decibelsToGain(gateDb);
+ const float rangeLin=juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateRangeDb));
+ const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gateAttack/1000.0f)));
+ const float releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,gateRelease/1000.0f)));
+ const float gainSmoothCoef=std::exp(-1.0f/(sr*0.010f));
+ for(int c=0;c<channels;++c){
+  const int ch=juce::jmin(c,1);float env=gateEnvelope[ch],gateGain=gateGainState[ch];auto* data=b.getWritePointer(c);
+  const float openThreshold=gateLin,closeThreshold=gateLin*0.70710678f;
+  for(int i=0;i<samples;++i){
+   const float x=std::abs(data[i]);const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
+   if(!gateOpen[ch]&&env>=openThreshold)gateOpen[ch]=true;
+   else if(gateOpen[ch]&&env<closeThreshold)gateOpen[ch]=false;
+   const float targetGain=gateOpen[ch]?1.0f:rangeLin;
+   gateGain=gainSmoothCoef*gateGain+(1.0f-gainSmoothCoef)*targetGain;
+   data[i]*=gateGain;
+  }
+  gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
+ }
  // Stage 2: SPOTON analysis — autocorrelation estimates voiced pitch and chooses the nearest
  // major-scale target. Correction telemetry is calculated; the pitch-shifting renderer is a separate
  // unfinished component and is deliberately not falsely applied here.
