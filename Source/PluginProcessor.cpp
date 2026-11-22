@@ -177,17 +177,15 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
      const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/65.0f));
      // YIN difference function + cumulative-mean normalized difference (CMND).
      // The first convincing valley favors the fundamental over later octave-related dips.
-     float difference[spotonAnalysisSize/2+1]{};
      float cmnd[spotonAnalysisSize/2+1]{};
      double cumulativeDifference=0.0;
      if(energy>1.0e-9&&lagMax>lagMin){
-      for(int lag=lagMin;lag<=lagMax;++lag){
+      for(int lag=1;lag<=lagMax;++lag){
        double sum=0.0;
        for(int n=lag;n<spotonAnalysisSize;++n){
         const double delta=(double)frame[n]-(double)frame[n-lag];
         sum+=delta*delta;
        }
-       difference[lag]=(float)sum;
        cumulativeDifference+=sum;
        cmnd[lag]=cumulativeDifference>1.0e-18
         ? (float)((sum*(double)lag)/cumulativeDifference) : 1.0f;
