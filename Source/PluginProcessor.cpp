@@ -196,6 +196,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
     }
    }
   }
+ }else{
+  // Force a fresh analysis warm-up after SPOTON is re-enabled.
+  spotonAnalysisCount=spotonAnalysisHop=spotonDecimationPhase=0;spotonDecimationSum=0.0f;
  }
  // Preserve the last valid pitch through brief unvoiced blocks; use tuneSpeed for response time.
  if(pitchValid){
