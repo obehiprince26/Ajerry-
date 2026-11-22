@@ -55,6 +55,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  juce::ScopedNoDenormals noDenormals;
  const int channels=b.getNumChannels(),samples=b.getNumSamples();
  for(int c=getTotalNumInputChannels();c<channels;++c)b.clear(c,0,samples);
+ // Sanitize non-finite host input before it reaches filters, detectors, or effect buffers.
+ for(int ch=0;ch<channels;++ch){auto* data=b.getWritePointer(ch);for(int i=0;i<samples;++i)if(!std::isfinite(data[i]))data[i]=0.0f;}
  const bool bypassTarget=parameters.getRawParameterValue("bypass")->load()>0.5f;bypassSmoothed.setTargetValue(bypassTarget?1.0f:0.0f);if(samples>bypassDryBuffer.getNumSamples())bypassDryBuffer.setSize(channels,samples,false,false,true);for(int ch=0;ch<juce::jmin(channels,bypassDryBuffer.getNumChannels());++ch)bypassDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  const float gateDb=parameters.getRawParameterValue("gate")->load(),gateRangeDb=parameters.getRawParameterValue("gateRange")->load(),gateAttack=parameters.getRawParameterValue("gateAttack")->load(),gateRelease=parameters.getRawParameterValue("gateRelease")->load();
  const float hp=parameters.getRawParameterValue("hp")->load(),lp=parameters.getRawParameterValue("lp")->load(),eqGain=parameters.getRawParameterValue("eqGain")->load();
