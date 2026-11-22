@@ -120,6 +120,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  if(channels>0&&samples>=128&&tuneAmount>0.001f){
   constexpr int analysisSize=256;float mono[analysisSize]{};const int stride=juce::jmax(1,samples/analysisSize);int count=0;
   for(int i=0;i<samples&&count<analysisSize;i+=stride){float v=0.0f;for(int ch=0;ch<channels;++ch)v+=b.getSample(ch,i);mono[count++]=v/(float)juce::jmax(1,channels);}
+  // Remove DC and apply a Hann window to reduce edge leakage in pitch correlation.
+  float mean=0.0f;for(int i=0;i<count;++i)mean+=mono[i];mean/=juce::jmax(1,count);
+  for(int i=0;i<count;++i){const float window=count>1?0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*(float)i/(float)(count-1)):1.0f;mono[i]=(mono[i]-mean)*window;}
   const int lagMin=juce::jmax(2,(int)(sr/500.0f/stride)),lagMax=juce::jmin(count/2,(int)(sr/80.0f/stride));float best=-1.0f;int bestLag=0;
   for(int lag=lagMin;lag<=lagMax;++lag){double corr=0,energyA=0,energyB=0;for(int i=lag;i<count;++i){float a=mono[i],bb=mono[i-lag];corr+=a*bb;energyA+=a*a;energyB+=bb*bb;}float norm=(float)(corr/std::sqrt(energyA*energyB+1.0e-12));if(norm>best){best=norm;bestLag=lag;}}
   if(bestLag>0&&best>0.35f){float hz=sr/(float)(bestLag*stride);spotonDetectedHz=hz;float midi=69.0f+12.0f*std::log2(hz/440.0f);int nearest=(int)std::round(midi);const int majorOffsets[7]={0,2,4,5,7,9,11};int key=((int)std::round(keyVal)%12+12)%12;float targetMidi=(float)nearest;float bestDist=1000.0f;for(int n=nearest-12;n<=nearest+12;++n){int pc=((n-key)%12+12)%12;bool inScale=false;for(int j=0;j<7;++j)if(((pc-key+12)%12)==majorOffsets[j])inScale=true;if(inScale){float d=std::abs(midi-n);if(d<bestDist){bestDist=d;targetMidi=(float)n;}}}spotonTargetHz=440.0f*std::pow(2.0f,(targetMidi-69.0f)/12.0f);spotonCorrectionCents=(targetMidi-midi)*100.0f*tuneAmount;(void)tuneSpeed;}
