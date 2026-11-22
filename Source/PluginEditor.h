@@ -1,21 +1,38 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <memory>
 #include "PluginProcessor.h"
+
+// AJERRY 2027 PRO 200 - locked black/gold editor.
+// The processor and its parameter IDs remain the source of truth.
 class AjerryVST3AudioProcessorEditor : public juce::AudioProcessorEditor
 {
 public:
- explicit AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor&);
- void paint(juce::Graphics&) override;
- void resized() override;
+    explicit AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor&);
+    ~AjerryVST3AudioProcessorEditor() override = default;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
 private:
- void changeTab(int);
- AjerryVST3AudioProcessor& proc;
- juce::TextButton tabs[8];
- juce::Slider knobs[3];
- juce::Label labels[3], vals[3], title, footer;
- using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
- std::array<std::unique_ptr<SliderAttachment>, 3> attachments;
- int page=0;
- JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessorEditor)
+    void showTab(int index);
+    void hideControls();
+    void attachControls(int index);
+
+    AjerryVST3AudioProcessor& proc;
+    juce::Label titleLabel, subHeaderLabel, infoLabel, footerLabel;
+    juce::TextButton tabButtons[8];
+    juce::String tabNames[8] = {"1 GATE", "2 SPOTON", "3 EQ", "4 COMP", "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"};
+    juce::Slider knobs[3];
+    juce::Label knobLabels[3];
+    juce::TextButton bypassButton;
+
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    std::array<std::unique_ptr<SliderAttachment>, 3> attachments;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+    int currentTab = 0;
+    int activeKnobCount = 2;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessorEditor)
 };
