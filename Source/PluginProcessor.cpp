@@ -200,17 +200,17 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Preserve the last valid pitch through brief unvoiced blocks; use tuneSpeed for response time.
  if(pitchValid){
   const float timeMs=juce::jmap(juce::jlimit(1.0f,100.0f,tuneSpeed),1.0f,100.0f,350.0f,12.0f);
-  const float alpha=1.0f-std::exp(-(float)samples/(juce::jmax(1.0f,sr*timeMs*0.001f)));
+  const float alpha=1.0f-std::exp(-512.0f/(juce::jmax(1.0f,sr*timeMs*0.001f)));
   spotonCorrectionState+=alpha*(measuredCorrection-spotonCorrectionState);
   spotonDetectedHz=measuredHz;spotonTargetHz=measuredTarget;
   spotonUnvoicedSamples=0;
  }else if(tuneAmount<=0.001f){
   spotonCorrectionState=0.0f;spotonDetectedHz=spotonTargetHz=0.0f;spotonUnvoicedSamples=0;
- }else{
-  spotonUnvoicedSamples+=samples;
+ }else if(analysisUpdated){
+  spotonUnvoicedSamples+=512;
   // Hold briefly across consonants, then smoothly release stale correction.
   if(spotonUnvoicedSamples>(int)(sr*0.12f)){
-   const float releaseAlpha=1.0f-std::exp(-(float)samples/(juce::jmax(1.0f,sr*0.08f)));
+   const float releaseAlpha=1.0f-std::exp(-512.0f/(juce::jmax(1.0f,sr*0.08f)));
    spotonCorrectionState+=releaseAlpha*(0.0f-spotonCorrectionState);
    if(std::abs(spotonCorrectionState)<0.05f)spotonCorrectionState=0.0f;
   }
