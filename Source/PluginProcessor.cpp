@@ -149,9 +149,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
  for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
- // Final peak guard: soft-knee saturation only above 0.95 full scale, preventing harsh hard clipping.
+ // Final stereo-linked soft peak guard: one gain value per sample preserves the stereo image.
  // Smooth bypass blends processed output to the untouched input without an abrupt switch.
- for(int i=0;i<samples;++i){const float bypass=bypassSmoothed.getNextValue();for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);const float x=p[i],a=std::abs(x);const float guarded=a>0.95f?std::copysign(0.95f+0.05f*std::tanh((a-0.95f)/0.05f),x):x;const float dry=ch<bypassDryBuffer.getNumChannels()?bypassDryBuffer.getSample(ch,i):0.0f;p[i]=guarded+(dry-guarded)*bypass;}}
+ for(int i=0;i<samples;++i){const float bypass=bypassSmoothed.getNextValue();float peak=0.0f;for(int ch=0;ch<channels;++ch)peak=juce::jmax(peak,std::abs(b.getSample(ch,i)));const float limitedPeak=peak>0.95f?0.95f+0.05f*std::tanh((peak-0.95f)/0.05f):peak;const float linkedGain=peak>1.0e-9f?limitedPeak/peak:1.0f;for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);const float guarded=p[i]*linkedGain;const float dry=ch<bypassDryBuffer.getNumChannels()?bypassDryBuffer.getSample(ch,i):0.0f;p[i]=guarded+(dry-guarded)*bypass;}}
 }
 juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
 void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
