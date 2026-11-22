@@ -44,7 +44,7 @@ void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
  hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
- delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;
+ delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;gateOpen[0]=gateOpen[1]=true;outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,80.0f);
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,16000.0f);
  for(auto& filter : softenFilter) filter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,8500.0f);
@@ -110,7 +110,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  if(doublerAmt>0.0001f){for(int i=0;i<samples;++i){float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;float dl=doublerLine.popSample(0),dr=channels>1?doublerLine.popSample(1):dl;doublerLine.pushSample(0,inL);if(channels>1)doublerLine.pushSample(1,inR);float wet=doublerAmt*0.35f;float widen=doublerWidth;float dL=channels>1?dl*(1.0f-widen)+dr*widen:dl;float dR=channels>1?dr*(1.0f-widen)+dl*widen:dr;b.setSample(0,i,inL+dL*wet);if(channels>1)b.setSample(1,i,inR+dR*wet);}}
  // Stage 7: delay with feedback, bounded to prevent runaway.
  if(delayMix>0.0001f){for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i){float dry=data[i],echo=delayLine.popSample(c);delayLine.pushSample(c,dry+echo*juce::jlimit(0.0f,0.85f,feedback));data[i]=dry*(1.0f-delayMix)+echo*delayMix;}}}
- b.applyGain(juce::Decibels::decibelsToGain(gain));
+ outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));\n for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);for(int i=0;i<samples;++i)data[i]*=outputGainSmoothed.getNextValue();}
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
  reverb.process(b);
 }
