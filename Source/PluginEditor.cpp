@@ -92,6 +92,20 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
     footerLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
     footerLabel.setJustificationType(juce::Justification::centred);
 
+    addAndMakeVisible(keyBox);
+    keyBox.addItemList(juce::StringArray{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},1);
+    keyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.parameters,"tuneKey",keyBox);
+    addAndMakeVisible(scaleBox);
+    scaleBox.addItemList(juce::StringArray{"Major","Natural Minor","Chromatic"},1);
+    scaleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.parameters,"tuneScale",scaleBox);
+    keyBox.setColour(juce::ComboBox::textColourId,juce::Colour(gold));
+    keyBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(black));
+    keyBox.setColour(juce::ComboBox::outlineColourId,juce::Colour(gold).withAlpha(0.5f));
+    scaleBox.setColour(juce::ComboBox::textColourId,juce::Colour(gold));
+    scaleBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(black));
+    scaleBox.setColour(juce::ComboBox::outlineColourId,juce::Colour(gold).withAlpha(0.5f));
+    keyBox.setVisible(false); scaleBox.setVisible(false);
+
     addAndMakeVisible(bypassButton);
     bypassButton.setButtonText("BYPASS");
     bypassButton.setClickingTogglesState(true);
@@ -146,10 +160,12 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
 
     hideControls();
     attachControls(currentTab);
+    keyBox.setVisible(currentTab==1);
+    scaleBox.setVisible(currentTab==1);
 
     static const juce::String infoText[8] = {
         "GATE - Threshold and attenuation range | Attack / Release are automatic",
-        "SPOTON - Correction amount and response speed | Key currently defaults to C",
+        "SPOTON - Amount, speed, musical key and scale selection",
         "EQ - High-pass and low-pass filtering | EQ gain remains at its processor default",
         "COMP - Threshold, ratio and output gain | Compressor processing is active",
         "SOFTEN - Amount, cutoff frequency and wet blend",
@@ -212,7 +228,9 @@ void AjerryVST3AudioProcessorEditor::resized()
         knobs[i].setBounds(knobBounds.reduced(10));
     }
 
-    infoLabel.setBounds(10, getHeight() - 112, getWidth() - 20, 22);
+    infoLabel.setBounds(10, getHeight() - 140, getWidth() - 20, 22);
+    keyBox.setBounds(getWidth()/2-180,getHeight()-112,110,26);
+    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,235,26);
     footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
     bypassButton.setBounds(getWidth() / 2 - 60, getHeight() - 82, 120, 26);
 }
