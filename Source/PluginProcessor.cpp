@@ -71,7 +71,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  compressorThresholdSmoothed.setTargetValue(juce::jlimit(-60.0f,0.0f,thr));compressorRatioSmoothed.setTargetValue(juce::jlimit(1.0f,20.0f,ratio));compressor.setThreshold(compressorThresholdSmoothed.skip(samples));compressor.setRatio(compressorRatioSmoothed.skip(samples));peakCatcher.setThreshold(juce::jlimit(-60.0f,0.0f,thr+6.0f));
  delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayMs*sr/1000.0f));
  doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerMs*sr/1000.0f));
- juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=reverbMix;rp.dryLevel=1.0f-reverbMix;rp.width=reverbWidth*100.0f;reverb.setParameters(rp);
+ juce::dsp::Reverb::Parameters rp;rp.roomSize=juce::jlimit(0.05f,1.0f,reverbMs/2000.0f);rp.wetLevel=juce::jlimit(0.0f,1.0f,reverbMix);rp.dryLevel=1.0f-rp.wetLevel;rp.width=juce::jlimit(0.0f,100.0f,reverbWidth*100.0f);rp.damping=0.45f;rp.freezeMode=0.0f;reverb.setParameters(rp);
  // Stage 1: smoothed gate with hysteresis and click-free gain transitions.
  const float gateLin=juce::Decibels::decibelsToGain(gateDb);
  const float rangeLin=juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateRangeDb));
