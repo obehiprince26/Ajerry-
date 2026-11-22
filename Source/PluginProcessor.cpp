@@ -300,7 +300,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
- if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
+ if(channels==2||channels==1)reverb.process(context);
  for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
  // Final stereo-linked soft peak guard: one gain value per sample preserves the stereo image.
  // Smooth bypass blends processed output to the untouched input without an abrupt switch.
