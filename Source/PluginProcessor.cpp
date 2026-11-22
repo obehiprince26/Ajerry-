@@ -58,7 +58,10 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int c=getTotalNumInputChannels();c<channels;++c)b.clear(c,0,samples);
  // Sanitize non-finite host input before it reaches filters, detectors, or effect buffers.
  for(int ch=0;ch<channels;++ch){auto* data=b.getWritePointer(ch);for(int i=0;i<samples;++i)if(!std::isfinite(data[i]))data[i]=0.0f;}
- const bool bypassTarget=parameters.getRawParameterValue("bypass")->load()>0.5f;bypassSmoothed.setTargetValue(bypassTarget?1.0f:0.0f);if(samples>bypassDryBuffer.getNumSamples())bypassDryBuffer.setSize(channels,samples,false,false,true);for(int ch=0;ch<juce::jmin(channels,bypassDryBuffer.getNumChannels());++ch)bypassDryBuffer.copyFrom(ch,0,b,ch,0,samples);
+ // Keep the audio callback allocation-free. If a host sends a block larger than the
+ // capacity announced in prepareToPlay(), fail safely to sanitized dry passthrough.
+ if(samples>bypassDryBuffer.getNumSamples()||samples>reverbDryBuffer.getNumSamples()||channels>bypassDryBuffer.getNumChannels()||channels>reverbDryBuffer.getNumChannels()){meterGR=0.0f;return;}
+ const bool bypassTarget=parameters.getRawParameterValue("bypass")->load()>0.5f;bypassSmoothed.setTargetValue(bypassTarget?1.0f:0.0f);for(int ch=0;ch<channels;++ch)bypassDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  const float gateDb=parameters.getRawParameterValue("gate")->load(),gateRangeDb=parameters.getRawParameterValue("gateRange")->load(),gateAttack=parameters.getRawParameterValue("gateAttack")->load(),gateRelease=parameters.getRawParameterValue("gateRelease")->load();
  const float hp=parameters.getRawParameterValue("hp")->load(),lp=parameters.getRawParameterValue("lp")->load(),eqGain=parameters.getRawParameterValue("eqGain")->load();
  const float thr=parameters.getRawParameterValue("threshold")->load(),ratio=parameters.getRawParameterValue("ratio")->load(),gain=parameters.getRawParameterValue("gain")->load();
@@ -124,7 +127,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   }
  }
  // Stage 2: SPOTON V600 persistent pitch analysis.
- // Four-sample box decimation provides basic anti-alias attenuation; a rolling 1024-sample
+ // A normalized 16-tap FIR low-pass precedes 4:1 decimation; rolling 1024-sample
  // history gives the detector enough context for low vocal fundamentals and small host blocks.
  const float tuneAmount=parameters.getRawParameterValue("tune")->load()/100.0f;
  const float tuneSpeed=parameters.getRawParameterValue("tuneSpeed")->load();
@@ -151,7 +154,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
     spotonAnalysisBuffer[spotonAnalysisWrite]=filteredMono;
     spotonAnalysisWrite=(spotonAnalysisWrite+1)%spotonAnalysisSize;
     spotonAnalysisCount=juce::jmin(spotonAnalysisSize,spotonAnalysisCount+1);
-    spotonDecimationPhase=0;spotonDecimationSum=0.0f;
+    spotonDecimationPhase=0;
     if(++spotonAnalysisHop>=128&&spotonAnalysisCount>=spotonAnalysisSize){
      spotonAnalysisHop=0;analysisUpdated=true;
      float frame[spotonAnalysisSize];double mean=0.0;
@@ -296,7 +299,6 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
- if(samples>reverbDryBuffer.getNumSamples())reverbDryBuffer.setSize(channels,samples,false,false,true);
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
  for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
