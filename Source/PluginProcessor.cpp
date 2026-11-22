@@ -131,7 +131,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
    gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
   }
  }
- // Stage 2: SPOTON V600 persistent pitch analysis.
+ // Stage 2: SPOTON V700 persistent YIN pitch analysis.
  // A normalized 16-tap FIR low-pass precedes 4:1 decimation; rolling 1024-sample
  // history gives the detector enough context for low vocal fundamentals and small host blocks.
  const float tuneAmount=parameters.getRawParameterValue("tune")->load()/100.0f;
@@ -173,36 +173,56 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
       frame[n]=(frame[n]-(float)mean)*window;energy+=(double)frame[n]*frame[n];
      }
      const float analysisRate=sr*0.25f;
-     const int lagMin=juce::jmax(2,(int)(analysisRate/500.0f));
-     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/60.0f));
-     float correlations[spotonAnalysisSize/2+1]{};
-     float best=-1.0f;int bestLag=0;
+     const int lagMin=juce::jmax(2,(int)(analysisRate/900.0f));
+     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/65.0f));
+     // YIN difference function + cumulative-mean normalized difference (CMND).
+     // The first convincing valley favors the fundamental over later octave-related dips.
+     float difference[spotonAnalysisSize/2+1]{};
+     float cmnd[spotonAnalysisSize/2+1]{};
+     double cumulativeDifference=0.0;
      if(energy>1.0e-9&&lagMax>lagMin){
       for(int lag=lagMin;lag<=lagMax;++lag){
-       double corr=0.0,ea=0.0,eb=0.0;
+       double sum=0.0;
        for(int n=lag;n<spotonAnalysisSize;++n){
-        const double a=frame[n],bb=frame[n-lag];corr+=a*bb;ea+=a*a;eb+=bb*bb;
+        const double delta=(double)frame[n]-(double)frame[n-lag];
+        sum+=delta*delta;
        }
-       const float norm=(float)(corr/std::sqrt(ea*eb+1.0e-18));
-       correlations[lag]=norm;if(norm>best){best=norm;bestLag=lag;}
-      }
-      // Prefer an early strong local peak to reduce octave-down errors on bright vocals.
-      const float floor=best*0.90f;
-      for(int lag=lagMin+1;lag<lagMax;++lag){
-       if(correlations[lag]>=floor&&correlations[lag]>=correlations[lag-1]&&correlations[lag]>=correlations[lag+1]){
-        bestLag=lag;best=correlations[lag];break;
-       }
+       difference[lag]=(float)sum;
+       cumulativeDifference+=sum;
+       cmnd[lag]=cumulativeDifference>1.0e-18
+        ? (float)((sum*(double)lag)/cumulativeDifference) : 1.0f;
       }
      }
-     if(bestLag>0&&best>0.58f){
+     int bestLag=0;
+     float bestCmnd=1.0f;
+     // Select the first local minimum below the YIN confidence threshold.
+     for(int lag=lagMin+1;lag<lagMax;++lag){
+      if(cmnd[lag]<0.18f&&cmnd[lag]<=cmnd[lag-1]&&cmnd[lag]<=cmnd[lag+1]){
+       bestLag=lag;
+       while(bestLag+1<lagMax&&cmnd[bestLag+1]<cmnd[bestLag])++bestLag;
+       bestCmnd=cmnd[bestLag];
+       break;
+      }
+     }
+     // No clear threshold crossing: accept only a strong global minimum.
+     if(bestLag==0){
+      for(int lag=lagMin;lag<=lagMax;++lag){
+       if(cmnd[lag]<bestCmnd){bestCmnd=cmnd[lag];bestLag=lag;}
+      }
+      if(bestCmnd>0.22f)bestLag=0;
+     }
+     if(bestLag>0&&bestCmnd<=0.22f){
       float refinedLag=(float)bestLag;
       if(bestLag>lagMin&&bestLag<lagMax){
-       const float left=correlations[bestLag-1],center=correlations[bestLag],right=correlations[bestLag+1];
+       const float left=cmnd[bestLag-1],center=cmnd[bestLag],right=cmnd[bestLag+1];
        const float denom=left-2.0f*center+right;
-       if(std::abs(denom)>1.0e-6f)refinedLag+=juce::jlimit(-0.5f,0.5f,0.5f*(left-right)/denom);
+       if(std::abs(denom)>1.0e-6f)
+        refinedLag+=juce::jlimit(-0.5f,0.5f,0.5f*(left-right)/denom);
       }
       measuredHz=analysisRate/refinedLag;
-      if(std::isfinite(measuredHz)&&measuredHz>=60.0f&&measuredHz<=500.0f){
+      // Reject weak/noisy frames and pitches outside the configured analysis band.
+      const float confidence=1.0f-bestCmnd;
+      if(std::isfinite(measuredHz)&&confidence>=0.78f&&measuredHz>=65.0f&&measuredHz<=900.0f){
        const float midi=69.0f+12.0f*std::log2(measuredHz/440.0f);
        const int nearest=(int)std::round(midi),key=((int)std::round(keyVal)%12+12)%12;
        const int majorOffsets[7]={0,2,4,5,7,9,11};
