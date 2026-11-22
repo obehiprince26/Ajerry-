@@ -115,7 +115,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
- reverb.process(b);
+ if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
 }
 juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
 void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
