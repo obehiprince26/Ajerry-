@@ -28,6 +28,7 @@ private:
  float gateGainState[2]{1.0f,1.0f};
  bool gateOpen[2]{true,true};
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassSmoothed;
+ juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> meterGRSmoothed;
  juce::AudioBuffer<float> bypassDryBuffer,reverbDryBuffer;
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayTimeSmoothed,reverbMixSmoothed,reverbRoomSmoothed,reverbWidthSmoothed,doublerAmountSmoothed,doublerWidthSmoothed,doublerDelaySmoothed,gateThresholdLinSmoothed,gateRangeLinSmoothed,eqHighPassSmoothed,eqLowPassSmoothed,eqGainSmoothed,outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed,softenBlendSmoothed,softenFreqSmoothed,compressorThresholdSmoothed,compressorRatioSmoothed;
  float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f;
