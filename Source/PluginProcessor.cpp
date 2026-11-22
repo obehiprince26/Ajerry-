@@ -42,7 +42,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
 }
 void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
- hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
+ bypassDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);bypassSmoothed.reset(sr,0.02);bypassSmoothed.setCurrentAndTargetValue(0.0f);hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
  delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;gateOpen[0]=gateOpen[1]=true;gateThresholdLinSmoothed.reset(sr,0.02);gateThresholdLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-40.0f));gateRangeLinSmoothed.reset(sr,0.02);gateRangeLinSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(-24.0f));eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);softenFreqSmoothed.reset(sr,0.03);softenFreqSmoothed.setCurrentAndTargetValue(8500.0f);
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,80.0f);
@@ -55,7 +55,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  juce::ScopedNoDenormals noDenormals;
  const int channels=b.getNumChannels(),samples=b.getNumSamples();
  for(int c=getTotalNumInputChannels();c<channels;++c)b.clear(c,0,samples);
- if(parameters.getRawParameterValue("bypass")->load()>0.5f)return;
+ const bool bypassTarget=parameters.getRawParameterValue("bypass")->load()>0.5f;bypassSmoothed.setTargetValue(bypassTarget?1.0f:0.0f);if(samples>bypassDryBuffer.getNumSamples())bypassDryBuffer.setSize(channels,samples,false,false,true);for(int ch=0;ch<juce::jmin(channels,bypassDryBuffer.getNumChannels());++ch)bypassDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  const float gateDb=parameters.getRawParameterValue("gate")->load(),gateRangeDb=parameters.getRawParameterValue("gateRange")->load(),gateAttack=parameters.getRawParameterValue("gateAttack")->load(),gateRelease=parameters.getRawParameterValue("gateRelease")->load();
  const float hp=parameters.getRawParameterValue("hp")->load(),lp=parameters.getRawParameterValue("lp")->load(),eqGain=parameters.getRawParameterValue("eqGain")->load();
  const float thr=parameters.getRawParameterValue("threshold")->load(),ratio=parameters.getRawParameterValue("ratio")->load(),gain=parameters.getRawParameterValue("gain")->load();
@@ -144,7 +144,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
  if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
  // Final peak guard: soft-knee saturation only above 0.95 full scale, preventing harsh hard clipping.
- for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);for(int i=0;i<samples;++i){const float x=p[i];const float a=std::abs(x);if(a>0.95f)p[i]=std::copysign(0.95f+0.05f*std::tanh((a-0.95f)/0.05f),x);}}
+ // Smooth bypass blends processed output to the untouched input without an abrupt switch.
+ for(int i=0;i<samples;++i){const float bypass=bypassSmoothed.getNextValue();for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);const float x=p[i],a=std::abs(x);const float guarded=a>0.95f?std::copysign(0.95f+0.05f*std::tanh((a-0.95f)/0.05f),x):x;const float dry=ch<bypassDryBuffer.getNumChannels()?bypassDryBuffer.getSample(ch,i):0.0f;p[i]=guarded+(dry-guarded)*bypass;}}
 }
 juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
 void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
