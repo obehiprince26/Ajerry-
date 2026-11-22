@@ -25,6 +25,8 @@ private:
  juce::dsp::DelayLine<float,juce::dsp::DelayLineInterpolationTypes::Linear> delayLine{96000},doublerLine{96000};
  juce::dsp::Reverb reverb;
  float gateEnvelope[2]{0.0f,0.0f};
+ float gateGainState[2]{1.0f,1.0f};
+ bool gateOpen[2]{true,true};
  float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f;
  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
 };
