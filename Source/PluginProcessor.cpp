@@ -77,18 +77,35 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  const float attackCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gateAttack/1000.0f)));
  const float releaseCoef=std::exp(-1.0f/(sr*juce::jmax(0.005f,gateRelease/1000.0f)));
  const float gainSmoothCoef=std::exp(-1.0f/(sr*0.010f));
- for(int c=0;c<channels;++c){
-  const int ch=juce::jmin(c,1);float env=gateEnvelope[ch],gateGain=gateGainState[ch];auto* data=b.getWritePointer(c);
+ // Stereo-linked detector: use the louder channel to drive one shared gate,
+ // preserving the stereo image instead of independently opening/closing L and R.
+ if(channels==2){
+  float env=gateEnvelope[0],gateGain=gateGainState[0];
   const float openThreshold=gateLin,closeThreshold=gateLin*0.70710678f;
   for(int i=0;i<samples;++i){
-   const float x=std::abs(data[i]);const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
-   if(!gateOpen[ch]&&env>=openThreshold)gateOpen[ch]=true;
-   else if(gateOpen[ch]&&env<closeThreshold)gateOpen[ch]=false;
-   const float targetGain=gateOpen[ch]?1.0f:rangeLin;
+   const float x=juce::jmax(std::abs(b.getSample(0,i)),std::abs(b.getSample(1,i)));
+   const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
+   if(!gateOpen[0]&&env>=openThreshold)gateOpen[0]=true;
+   else if(gateOpen[0]&&env<closeThreshold)gateOpen[0]=false;
+   const float targetGain=gateOpen[0]?1.0f:rangeLin;
    gateGain=gainSmoothCoef*gateGain+(1.0f-gainSmoothCoef)*targetGain;
-   data[i]*=gateGain;
+   b.getWritePointer(0)[i]*=gateGain;b.getWritePointer(1)[i]*=gateGain;
   }
-  gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
+  gateEnvelope[0]=gateEnvelope[1]=env;gateGainState[0]=gateGainState[1]=gateGain;gateOpen[1]=gateOpen[0];
+ }else{
+  for(int c=0;c<channels;++c){
+   const int ch=juce::jmin(c,1);float env=gateEnvelope[ch],gateGain=gateGainState[ch];auto* data=b.getWritePointer(c);
+   const float openThreshold=gateLin,closeThreshold=gateLin*0.70710678f;
+   for(int i=0;i<samples;++i){
+    const float x=std::abs(data[i]);const float coef=x>env?attackCoef:releaseCoef;env=coef*env+(1.0f-coef)*x;
+    if(!gateOpen[ch]&&env>=openThreshold)gateOpen[ch]=true;
+    else if(gateOpen[ch]&&env<closeThreshold)gateOpen[ch]=false;
+    const float targetGain=gateOpen[ch]?1.0f:rangeLin;
+    gateGain=gainSmoothCoef*gateGain+(1.0f-gainSmoothCoef)*targetGain;
+    data[i]*=gateGain;
+   }
+   gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
+  }
  }
  // Stage 2: SPOTON analysis — autocorrelation estimates voiced pitch and chooses the nearest
  // major-scale target. Correction telemetry is calculated; the pitch-shifting renderer is a separate
