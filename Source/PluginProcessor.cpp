@@ -174,7 +174,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
      }
      const float analysisRate=sr*0.25f;
      const int lagMin=juce::jmax(2,(int)(analysisRate/900.0f));
-     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/65.0f));
+     const int lagMax=juce::jmin(spotonAnalysisSize/2,(int)(analysisRate/60.0f));
      // YIN difference function + cumulative-mean normalized difference (CMND).
      // The first convincing valley favors the fundamental over later octave-related dips.
      float cmnd[spotonAnalysisSize/2+1];
@@ -221,7 +221,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
       measuredHz=analysisRate/refinedLag;
       // Reject weak/noisy frames and pitches outside the configured analysis band.
       const float confidence=1.0f-bestCmnd;
-      if(std::isfinite(measuredHz)&&confidence>=0.78f&&measuredHz>=65.0f&&measuredHz<=900.0f){
+      if(std::isfinite(measuredHz)&&confidence>=0.78f&&measuredHz>=60.0f&&measuredHz<=900.0f){
        const float midi=69.0f+12.0f*std::log2(measuredHz/440.0f);
        const int nearest=(int)std::round(midi),key=((int)std::round(keyVal)%12+12)%12;
        const int majorOffsets[7]={0,2,4,5,7,9,11};
