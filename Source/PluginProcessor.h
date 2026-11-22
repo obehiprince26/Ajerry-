@@ -27,7 +27,7 @@ private:
  float gateEnvelope[2]{0.0f,0.0f};
  float gateGainState[2]{1.0f,1.0f};
  bool gateOpen[2]{true,true};
- juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed;
+ juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed;
  float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f;
  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
 };
