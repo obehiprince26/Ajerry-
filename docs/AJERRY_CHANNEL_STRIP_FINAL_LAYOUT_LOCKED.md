@@ -72,3 +72,9 @@
 `1 GATE → 2 SPOTON → 3 EQ → 4 COMP → 5 SOFTEN → 6 DOUBLER → 7 DELAY → 8 REVERB`
 
 **COMP meter requirements:** Numbers `0 -3 -6 -12 -18` on the meter, plus BYPASS.
+
+
+## GUI LOCK — APPROVED REFERENCE
+- This full 1–8 layout is the locked GUI reference. Preserve panel structure, control placement, tab order, sizes, spacing, and styling.
+- The confirmed COMP drawing matches the locked COMP specification: Threshold, Ratio with Listen pill and serial-chain box, Gain Normal, suggested values, numbered Gain Reduction Meter, Bypass, and footer.
+- No GUI rearrangement, redesign, removal, or relocation is allowed unless the user explicitly authorizes it. DSP/code upgrades must preserve this GUI.
