@@ -132,7 +132,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  if(doublerAmt>0.0001f){for(int i=0;i<samples;++i){float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;float dl=doublerLine.popSample(0),dr=channels>1?doublerLine.popSample(1):dl;doublerLine.pushSample(0,inL);if(channels>1)doublerLine.pushSample(1,inR);float wet=juce::jlimit(0.0f,0.35f,doublerAmt*0.35f);float widen=juce::jlimit(0.0f,1.0f,doublerWidth);float dL=channels>1?dl*(1.0f-widen)+dr*widen:dl;float dR=channels>1?dr*(1.0f-widen)+dl*widen:dr;b.setSample(0,i,inL+dL*wet);if(channels>1)b.setSample(1,i,inR+dR*wet);}}
  // Stage 7: delay with feedback, bounded to prevent runaway.
  delayMixSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,delayMix));delayFeedbackSmoothed.setTargetValue(juce::jlimit(0.0f,0.85f,feedback));
- for(int i=0;i<samples;++i){const float mix=delayMixSmoothed.getNextValue(),fb=delayFeedbackSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],echo=delayLine.popSample(c);delayLine.pushSample(c,dry+echo*fb);data[i]=dry*(1.0f-mix)+echo*mix;}}
+ // Per-channel feedback remains isolated; clamp feedback signal and delay output to limit runaway peaks.
+ for(int i=0;i<samples;++i){const float mix=delayMixSmoothed.getNextValue(),fb=delayFeedbackSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],echo=delayLine.popSample(c);const float fbInput=juce::jlimit(-4.0f,4.0f,dry+echo*fb);delayLine.pushSample(c,fbInput);data[i]=dry*(1.0f-mix)+echo*mix;}}
  outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
