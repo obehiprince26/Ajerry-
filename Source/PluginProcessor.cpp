@@ -272,6 +272,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   // Force a fresh analysis warm-up after SPOTON is re-enabled.
   spotonAnalysisCount=spotonAnalysisHop=spotonDecimationPhase=0;spotonDecimatorWrite=0;juce::zeromem(spotonDecimatorHistory,sizeof(spotonDecimatorHistory));
  }
+ // A failed analysis frame breaks the octave-candidate sequence; only truly consecutive voiced frames count.
+ if(analysisUpdated&&!pitchValid){spotonOctaveCandidateHz=0.0f;spotonOctaveCandidateCount=0;}
  // Preserve the last valid pitch through brief unvoiced blocks.
  // V701: update the correction target on analysis frames, but slew the applied
  // correction sample-by-sample so response is independent of host block size.
