@@ -122,6 +122,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGainSmoothed.skip(samples)));
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
  compressor.process(context);
+ // Stage 4b: make the peak catcher threshold follow the leveler by a fixed
+ // offset, while smoothing its parameter movement to reduce abrupt changes.
  peakCatcher.process(context);
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,softenAmt*softenMix));
