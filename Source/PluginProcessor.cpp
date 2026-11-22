@@ -123,10 +123,14 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Stage 3: high/low-pass filters plus output gain controlled by EQ Gain.
  juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGainSmoothed.skip(samples)));
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
+ // Measure compressor gain reduction from the actual block RMS before/after the stages.
+ double compInEnergy=0.0; for(int ch=0;ch<channels;++ch){const auto* p=b.getReadPointer(ch);for(int i=0;i<samples;++i)compInEnergy+=(double)p[i]*p[i];}
  compressor.process(context);
  // Stage 4b: make the peak catcher threshold follow the leveler by a fixed
  // offset, while smoothing its parameter movement to reduce abrupt changes.
  peakCatcher.process(context);
+ double compOutEnergy=0.0; for(int ch=0;ch<channels;++ch){const auto* p=b.getReadPointer(ch);for(int i=0;i<samples;++i)compOutEnergy+=(double)p[i]*p[i];}
+ if(compInEnergy>1.0e-12&&compOutEnergy>1.0e-12&&samples>0&&channels>0) meterGR=juce::jlimit(0.0f,60.0f,(float)(10.0*std::log10(compInEnergy/compOutEnergy))); else meterGR=0.0f;
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,std::pow(softenAmt,1.5f)*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
@@ -140,6 +144,8 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
  // Stage 8: reverb is last in the chain; wet/dry and room width follow their controls.
  if(channels>=2)reverb.processStereo(b.getWritePointer(0),b.getWritePointer(1),samples);else if(channels==1)reverb.processMono(b.getWritePointer(0),samples);
+ // Final peak guard: soft-knee saturation only above 0.95 full scale, preventing harsh hard clipping.
+ for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);for(int i=0;i<samples;++i){const float x=p[i];const float a=std::abs(x);if(a>0.95f)p[i]=std::copysign(0.95f+0.05f*std::tanh((a-0.95f)/0.05f),x);}}
 }
 juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
 void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
