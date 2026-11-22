@@ -243,32 +243,26 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   // Force a fresh analysis warm-up after SPOTON is re-enabled.
   spotonAnalysisCount=spotonAnalysisHop=spotonDecimationPhase=0;spotonDecimatorWrite=0;juce::zeromem(spotonDecimatorHistory,sizeof(spotonDecimatorHistory));
  }
- // Preserve the last valid pitch through brief unvoiced blocks; use tuneSpeed for response time.
+ // Preserve the last valid pitch through brief unvoiced blocks.
+ // V701: update the correction target on analysis frames, but slew the applied
+ // correction sample-by-sample so response is independent of host block size.
+ float correctionTarget=spotonCorrectionState;
  if(pitchValid){
-  const float timeMs=juce::jmap(juce::jlimit(1.0f,100.0f,tuneSpeed),1.0f,100.0f,350.0f,12.0f);
-  const float alpha=1.0f-std::exp(-512.0f/(juce::jmax(1.0f,sr*timeMs*0.001f)));
-  spotonCorrectionState+=alpha*(measuredCorrection-spotonCorrectionState);
+  correctionTarget=measuredCorrection;
   spotonDetectedHz=measuredHz;spotonTargetHz=measuredTarget;
   spotonUnvoicedSamples=0;
  }else if(tuneAmount<=0.001f){
-  spotonCorrectionState=0.0f;spotonDetectedHz=spotonTargetHz=0.0f;spotonUnvoicedSamples=0;
+  correctionTarget=0.0f;
+  spotonDetectedHz=spotonTargetHz=0.0f;spotonUnvoicedSamples=0;
  }else if(analysisUpdated){
   spotonUnvoicedSamples+=512;
-  // Hold briefly across consonants, then smoothly release stale correction.
-  if(spotonUnvoicedSamples>(int)(sr*0.12f)){
-   const float releaseAlpha=1.0f-std::exp(-512.0f/(juce::jmax(1.0f,sr*0.08f)));
-   spotonCorrectionState+=releaseAlpha*(0.0f-spotonCorrectionState);
-   if(std::abs(spotonCorrectionState)<0.05f)spotonCorrectionState=0.0f;
-  }
+  // Hold through short consonants; release stale correction after 120 ms.
+  if(spotonUnvoicedSamples>(int)(sr*0.12f))correctionTarget=0.0f;
  }
- spotonCorrectionCents=spotonCorrectionState;
- // SPOTON V200: dual-head, crossfaded variable-delay pitch shifter.
- // The detector supplies a scale-corrected cents offset; this stage now applies it to audio.
- // A 20 ms read window and complementary Hann-like head weights avoid hard read-pointer resets.
- const float pitchCents=juce::jlimit(-1200.0f,1200.0f,spotonCorrectionState);
- const float pitchRatio=std::pow(2.0f,pitchCents/1200.0f);
+ // SPOTON V701: sample-rate-based correction smoothing.
+ const float correctionTimeMs=juce::jmap(juce::jlimit(1.0f,100.0f,tuneSpeed),1.0f,100.0f,350.0f,12.0f);
+ const float correctionAlpha=1.0f-std::exp(-1.0f/(juce::jmax(1.0f,sr*correctionTimeMs*0.001f)));
  const int pitchWindow=juce::jlimit(64,juce::jmin(4096,spotonBufferSize/4),(int)(sr*0.020f));
- const float pitchPhaseStep=juce::jlimit(0.0f,0.01f,std::abs(1.0f-pitchRatio)/(float)pitchWindow);
  auto readPitch=[&](int channel,float delaySamples){
   float readPos=(float)spotonWriteIndex-delaySamples;
   while(readPos<0.0f)readPos+=(float)spotonBufferSize;
@@ -281,22 +275,31 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   const float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;
   spotonPitchBuffer[0][spotonWriteIndex]=inL;
   if(channels>1)spotonPitchBuffer[1][spotonWriteIndex]=inR;
-  if(tuneAmount>0.001f&&std::abs(pitchCents)>0.5f&&pitchWindow>0){
-   const float phaseA=spotonPitchPhase;
-   const float phaseB=phaseA<0.5f?phaseA+0.5f:phaseA-0.5f;
-   const float delayA=1.0f+(pitchRatio>=1.0f?(1.0f-phaseA):phaseA)*(float)pitchWindow;
-   const float delayB=1.0f+(pitchRatio>=1.0f?(1.0f-phaseB):phaseB)*(float)pitchWindow;
-   const float weightA=0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*phaseA);
-   const float weightB=0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*phaseB);
-   const float weightSum=juce::jmax(1.0e-5f,weightA+weightB);
-   const float shiftedL=(readPitch(0,delayA)*weightA+readPitch(0,delayB)*weightB)/weightSum;
-   const float shiftedR=channels>1?(readPitch(1,delayA)*weightA+readPitch(1,delayB)*weightB)/weightSum:shiftedL;
-   b.setSample(0,i,shiftedL);if(channels>1)b.setSample(1,i,shiftedR);
-   spotonPitchPhase+=pitchPhaseStep;
-   if(spotonPitchPhase>=1.0f)spotonPitchPhase-=1.0f;
+  if(tuneAmount>0.001f){
+   spotonCorrectionState+=correctionAlpha*(correctionTarget-spotonCorrectionState);
+   const float pitchCents=juce::jlimit(-1200.0f,1200.0f,spotonCorrectionState);
+   if(std::abs(pitchCents)>0.5f&&pitchWindow>0){
+    const float pitchRatio=std::pow(2.0f,pitchCents/1200.0f);
+    const float pitchPhaseStep=juce::jlimit(0.0f,0.01f,std::abs(1.0f-pitchRatio)/(float)pitchWindow);
+    const float phaseA=spotonPitchPhase;
+    const float phaseB=phaseA<0.5f?phaseA+0.5f:phaseA-0.5f;
+    const float delayA=1.0f+(pitchRatio>=1.0f?(1.0f-phaseA):phaseA)*(float)pitchWindow;
+    const float delayB=1.0f+(pitchRatio>=1.0f?(1.0f-phaseB):phaseB)*(float)pitchWindow;
+    const float weightA=0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*phaseA);
+    const float weightB=0.5f-0.5f*std::cos(juce::MathConstants<float>::twoPi*phaseB);
+    const float weightSum=juce::jmax(1.0e-5f,weightA+weightB);
+    const float shiftedL=(readPitch(0,delayA)*weightA+readPitch(0,delayB)*weightB)/weightSum;
+    const float shiftedR=channels>1?(readPitch(1,delayA)*weightA+readPitch(1,delayB)*weightB)/weightSum:shiftedL;
+    b.setSample(0,i,shiftedL);if(channels>1)b.setSample(1,i,shiftedR);
+    spotonPitchPhase+=pitchPhaseStep;
+    if(spotonPitchPhase>=1.0f)spotonPitchPhase-=1.0f;
+   }
+  }else{
+   spotonCorrectionState=0.0f;
   }
   spotonWriteIndex=(spotonWriteIndex+1)%spotonBufferSize;
  }
+ spotonCorrectionCents=spotonCorrectionState;
  // Stage 3: high/low-pass filters plus output gain controlled by EQ Gain.
  juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGainSmoothed.skip(samples)));
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
