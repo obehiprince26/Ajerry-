@@ -31,6 +31,6 @@ private:
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> meterGRSmoothed;
  juce::AudioBuffer<float> bypassDryBuffer,reverbDryBuffer;
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayTimeSmoothed,reverbMixSmoothed,reverbRoomSmoothed,reverbWidthSmoothed,doublerAmountSmoothed,doublerWidthSmoothed,doublerDelaySmoothed,gateThresholdLinSmoothed,gateRangeLinSmoothed,eqHighPassSmoothed,eqLowPassSmoothed,eqGainSmoothed,outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed,softenBlendSmoothed,softenFreqSmoothed,compressorThresholdSmoothed,compressorRatioSmoothed;
- float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f;
+ float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f,spotonCorrectionState=0.0f;
  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
 };
