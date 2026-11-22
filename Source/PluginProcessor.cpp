@@ -44,7 +44,7 @@ void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
  hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
- delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;gateOpen[0]=gateOpen[1]=true;outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);
+ delayLine.reset();doublerLine.reset();hpFilter.reset();lpFilter.reset();for(auto& filter : softenFilter) filter.reset();compressor.reset();peakCatcher.reset();gateEnvelope[0]=gateEnvelope[1]=0.0f;gateGainState[0]=gateGainState[1]=1.0f;gateOpen[0]=gateOpen[1]=true;eqHighPassSmoothed.reset(sr,0.03);eqHighPassSmoothed.setCurrentAndTargetValue(80.0f);eqLowPassSmoothed.reset(sr,0.03);eqLowPassSmoothed.setCurrentAndTargetValue(16000.0f);eqGainSmoothed.reset(sr,0.02);eqGainSmoothed.setCurrentAndTargetValue(0.0f);outputGainSmoothed.reset(sr,0.02);outputGainSmoothed.setCurrentAndTargetValue(1.0f);delayMixSmoothed.reset(sr,0.02);delayMixSmoothed.setCurrentAndTargetValue(0.0f);delayFeedbackSmoothed.reset(sr,0.02);delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);softenBlendSmoothed.reset(sr,0.02);softenBlendSmoothed.setCurrentAndTargetValue(0.0f);
  hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,80.0f);
  lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,16000.0f);
  for(auto& filter : softenFilter) filter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,8500.0f);
@@ -64,8 +64,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  const float delayMs=parameters.getRawParameterValue("delayTime")->load(),delayMix=parameters.getRawParameterValue("delayMix")->load()/100.0f,feedback=parameters.getRawParameterValue("delayFeedback")->load()/100.0f;
  const float reverbMs=parameters.getRawParameterValue("reverbTime")->load(),reverbMix=parameters.getRawParameterValue("reverbMix")->load()/100.0f,reverbWidth=parameters.getRawParameterValue("reverbWidth")->load()/100.0f;
  const float sr=(float)getSampleRate();
- hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,juce::jlimit(20.0f,500.0f,hp));
- lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jlimit(2000.0f,20000.0f,lp));
+ eqHighPassSmoothed.setTargetValue(juce::jlimit(20.0f,500.0f,hp));eqLowPassSmoothed.setTargetValue(juce::jlimit(2000.0f,20000.0f,lp));eqGainSmoothed.setTargetValue(juce::jlimit(-12.0f,12.0f,eqGain));
+ hpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeHighPass(sr,eqHighPassSmoothed.skip(samples));
+ lpFilter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,eqLowPassSmoothed.skip(samples));
  for(auto& filter : softenFilter) filter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jlimit(1500.0f,16000.0f,softenFreq));
  compressorThresholdSmoothed.setTargetValue(juce::jlimit(-60.0f,0.0f,thr));compressorRatioSmoothed.setTargetValue(juce::jlimit(1.0f,20.0f,ratio));compressor.setThreshold(compressorThresholdSmoothed.skip(samples));compressor.setRatio(compressorRatioSmoothed.skip(samples));peakCatcher.setThreshold(juce::jlimit(-60.0f,0.0f,thr+6.0f));
  delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayMs*sr/1000.0f));
@@ -118,7 +119,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   if(bestLag>0&&best>0.35f){float hz=sr/(float)bestLag;spotonDetectedHz=hz;float midi=69.0f+12.0f*std::log2(hz/440.0f);int nearest=(int)std::round(midi);const int majorOffsets[7]={0,2,4,5,7,9,11};int key=((int)std::round(keyVal)%12+12)%12;float targetMidi=(float)nearest;float bestDist=1000.0f;for(int n=nearest-12;n<=nearest+12;++n){int pc=((n-key)%12+12)%12;bool inScale=false;for(int j=0;j<7;++j)if(((pc-key+12)%12)==majorOffsets[j])inScale=true;if(inScale){float d=std::abs(midi-n);if(d<bestDist){bestDist=d;targetMidi=(float)n;}}}spotonTargetHz=440.0f*std::pow(2.0f,(targetMidi-69.0f)/12.0f);spotonCorrectionCents=(targetMidi-midi)*100.0f*tuneAmount; (void)tuneSpeed;}
  }
  // Stage 3: high/low-pass filters plus output gain controlled by EQ Gain.
- juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGain));
+ juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);b.applyGain(juce::Decibels::decibelsToGain(eqGainSmoothed.skip(samples)));
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
  compressor.process(context);
  peakCatcher.process(context);
