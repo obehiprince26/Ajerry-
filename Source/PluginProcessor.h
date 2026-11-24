@@ -1,5 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
+#include <atomic>
 class AjerryVST3AudioProcessor : public juce::AudioProcessor
 {
 public:
@@ -19,6 +21,7 @@ public:
  juce::AudioProcessorValueTreeState parameters;
  static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
  float meterGR=0.0f;
+ std::atomic<float> meterGRPublished{0.0f};
 private:
  juce::dsp::IIR::Filter<float> hpFilter,lpFilter,softenFilter[2],eqBandFilters[4];
  std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>,4> eqBandFrequencySmoothed,eqBandGainSmoothed;
