@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/build-aax.yml"
+      - "CMakeLists.txt"
+      - "Source/**"
+      - "JUCE/**"
 
 jobs:
   build-aax:
