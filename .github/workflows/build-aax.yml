@@ -10,9 +10,11 @@ on:
       - "Source/**"
       - "JUCE/**"
 
+permissions:
+  contents: read
+
 jobs:
   build-aax:
-    # GitHub-hosted Windows image includes Visual Studio 2022 C++ Build Tools.
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -20,22 +22,22 @@ jobs:
       - name: Set up Visual Studio 2022
         uses: microsoft/setup-msbuild@v2
 
-      - name: Obtain AAX SDK
+      - name: Obtain private AAX SDK release asset
         shell: pwsh
         env:
-          AAX_SDK_DOWNLOAD_URL: ${{ secrets.AAX_SDK_DOWNLOAD_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not $env:AAX_SDK_DOWNLOAD_URL) {
-            throw "Missing repository secret AAX_SDK_DOWNLOAD_URL. Add a private HTTPS download URL for the licensed AAX SDK archive."
+          $archive = Join-Path $env:RUNNER_TEMP "aax-sdk-2-10-0.zip"
+          gh release download aax-sdk-2.10.0 --repo $env:GITHUB_REPOSITORY --pattern "aax-sdk-2-10-0.zip" --dir $env:RUNNER_TEMP
+          if (-not (Test-Path $archive)) {
+            throw "AAX SDK asset aax-sdk-2-10-0.zip was not found in private release aax-sdk-2.10.0."
           }
-          $archive = Join-Path $env:RUNNER_TEMP "aax-sdk.zip"
-          Invoke-WebRequest -Uri $env:AAX_SDK_DOWNLOAD_URL -OutFile $archive
           $sdkRoot = Join-Path $env:RUNNER_TEMP "AAX_SDK"
           New-Item -ItemType Directory -Force -Path $sdkRoot | Out-Null
           Expand-Archive -Path $archive -DestinationPath $sdkRoot -Force
           $sdkHeader = Get-ChildItem -Path $sdkRoot -Filter "AAX.h" -Recurse | Select-Object -First 1
           if (-not $sdkHeader) {
-            throw "The downloaded archive did not contain AAX.h; check the SDK archive."
+            throw "The release asset did not contain AAX.h; check the SDK archive."
           }
           $sdkPath = $sdkHeader.Directory.FullName
           while ((Split-Path $sdkPath -Leaf) -ne "Interfaces" -and (Split-Path $sdkPath -Parent) -ne $sdkPath) {
