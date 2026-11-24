@@ -40,7 +40,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
  l.add(std::make_unique<juce::AudioParameterFloat>("reverbTime","Reverb Size",50.0f,2000.0f,300.0f));
  l.add(std::make_unique<juce::AudioParameterFloat>("reverbMix","Reverb Mix",0.0f,100.0f,20.0f));
  l.add(std::make_unique<juce::AudioParameterFloat>("reverbWidth","Reverb Width",0.0f,100.0f,100.0f));
- l.add(std::make_unique<juce::AudioParameterBool>("bypass","Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypass","Master Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassGate","Gate Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassSpoton","SPOTON Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassEQ","EQ Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassComp","Compressor Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassSoften","Soften Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassDoubler","Doubler Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassDelay","Delay Bypass",false));
+ l.add(std::make_unique<juce::AudioParameterBool>("bypassReverb","Reverb Bypass",false));
  return l;
 }
 void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
@@ -94,6 +102,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  peakCatcher.setAttack(juce::jlimit(0.5f,3.0f,2.8f-smoothedRatio*0.1f));peakCatcher.setRelease(juce::jlimit(45.0f,100.0f,100.0f-smoothedRatio*2.5f));
  delayTimeSmoothed.setTargetValue(juce::jlimit(1.0f,1000.0f,delayMs));
   reverbRoomSmoothed.setTargetValue(juce::jlimit(0.05f,1.0f,reverbMs/2000.0f));reverbWidthSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,reverbWidth));juce::dsp::Reverb::Parameters rp;rp.roomSize=reverbRoomSmoothed.skip(samples);rp.wetLevel=1.0f;rp.dryLevel=0.0f;reverbMixSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,reverbMix));rp.width=reverbWidthSmoothed.skip(samples);rp.damping=juce::jlimit(0.15f,0.85f,0.25f+reverbMs/4000.0f);rp.freezeMode=0.0f;reverb.setParameters(rp);
+if(!parameters.getRawParameterValue("bypassGate")->load()){
  // Stage 1: smoothed gate with hysteresis and click-free gain transitions.
  gateThresholdLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateDb)));gateRangeLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateRangeDb)));
  gateAttackSmoothed.setTargetValue(juce::jlimit(0.1f,100.0f,gateAttack));gateReleaseSmoothed.setTargetValue(juce::jlimit(5.0f,1000.0f,gateRelease));
@@ -148,6 +157,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
    gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
   }
  }
+
+}
+if(!parameters.getRawParameterValue("bypassSpoton")->load()){
  // Stage 2: SPOTON V700 persistent YIN pitch analysis.
  // A normalized 16-tap FIR low-pass precedes 4:1 decimation; rolling 1024-sample
  // history gives the detector enough context for low vocal fundamentals and small host blocks.
@@ -350,11 +362,17 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
   spotonWriteIndex=(spotonWriteIndex+1)%spotonBufferSize;
  }
  spotonCorrectionCents=spotonCorrectionState;
+
+}
+if(!parameters.getRawParameterValue("bypassEQ")->load()){
  // Stage 3: high/low-pass filters plus output gain controlled by EQ Gain.
  juce::dsp::ProcessContextReplacing<float> context{juce::dsp::AudioBlock<float>(b)};hpFilter.process(context);lpFilter.process(context);
  // Four parametric EQ bands are driven by the four graph dots; no master gain knob.
  for(int band=0;band<4;++band){auto& fs=eqBandFrequencySmoothed[(size_t)band];auto& gs=eqBandGainSmoothed[(size_t)band];fs.setTargetValue(juce::jlimit(20.0f,nyquistSafe,bandFreqTargets[band]));gs.setTargetValue(juce::jlimit(-12.0f,12.0f,bandGainTargets[band]));const float f=juce::jlimit(20.0f,nyquistSafe,fs.skip(samples));const float g=gs.skip(samples);eqBandFilters[band].coefficients=juce::dsp::IIR::Coefficients<float>::makePeakFilter(sr,f,0.8f,juce::Decibels::decibelsToGain(g));eqBandFilters[band].process(context);}
  (void)eqGain; // hidden legacy parameter retained for session compatibility.
+
+}
+if(!parameters.getRawParameterValue("bypassComp")->load()){
  // Stage 4: AJERRY serial vocal compression — gentle leveler followed by a fast peak catcher.
  // Measure compressor gain reduction from the actual block RMS before/after the stages.
  // Stereo-linked leveler. The meter reports the exact gain applied by this stage,
@@ -368,22 +386,36 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  peakCatcher.process(context);
  if(!std::isfinite(meterGR)) meterGR=0.0f;
  meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();meterGRPublished.store(meterGR,std::memory_order_relaxed);
+
+}
+if(!parameters.getRawParameterValue("bypassSoften")->load()){
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,softenAmt*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
+
+}
+if(!parameters.getRawParameterValue("bypassDoubler")->load()){
  // Stage 6: sample-smoothed stereo doubler; delay, amount and width changes are click-resistant.
  doublerAmountSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,doublerAmt));doublerWidthSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,doublerWidth));doublerDelaySmoothed.setTargetValue(juce::jlimit(5.0f,40.0f,doublerMs));
  for(int i=0;i<samples;++i){const float amount=doublerAmountSmoothed.getNextValue(),widen=doublerWidthSmoothed.getNextValue();doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerDelaySmoothed.getNextValue()*sr/1000.0f));const float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;const float dl=doublerLine.popSample(0),dr=channels>1?doublerLine.popSample(1):dl;doublerLine.pushSample(0,inL);if(channels>1)doublerLine.pushSample(1,inR);const float wet=amount*0.35f,dL=channels>1?dl*(1.0f-widen)+dr*widen:dl,dR=channels>1?dr*(1.0f-widen)+dl*widen:dr;b.setSample(0,i,inL+dL*wet);if(channels>1)b.setSample(1,i,inR+dR*wet);}
+
+}
+if(!parameters.getRawParameterValue("bypassDelay")->load()){
  // Stage 7: delay with feedback, bounded to prevent runaway.
  delayMixSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,delayMix));delayFeedbackSmoothed.setTargetValue(juce::jlimit(0.0f,0.85f,feedback));
  // Per-channel feedback remains isolated; clamp feedback signal and delay output to limit runaway peaks.
  for(int i=0;i<samples;++i){const float mix=delayMixSmoothed.getNextValue(),fb=delayFeedbackSmoothed.getNextValue();delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayTimeSmoothed.getNextValue()*sr/1000.0f));for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],echo=delayLine.popSample(c);delayFeedbackState[c]=0.72f*delayFeedbackState[c]+0.28f*echo;const float fbInput=juce::jlimit(-4.0f,4.0f,dry+delayFeedbackState[c]*fb);delayLine.pushSample(c,fbInput);data[i]=dry*(1.0f-mix)+echo*mix;}}
- outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gain));
+
+}
+ outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(parameters.getRawParameterValue("bypassComp")->load()>0.5f?0.0f:gain));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
+if(!parameters.getRawParameterValue("bypassReverb")->load()){
  // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  if(channels==2||channels==1)reverb.process(context);
  for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
+
+}
  // Final stereo-linked soft peak guard: one gain value per sample preserves the stereo image.
  // Smooth bypass blends processed output to the untouched input without an abrupt switch.
  // Final safety: contain any non-finite value generated by downstream DSP before peak detection.
