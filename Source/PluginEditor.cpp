@@ -111,6 +111,15 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
     scaleBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(black));
     scaleBox.setColour(juce::ComboBox::outlineColourId,juce::Colour(gold).withAlpha(0.5f));
     keyBox.setVisible(false); scaleBox.setVisible(false);
+    addAndMakeVisible(keyLockButton);
+    keyLockButton.setButtonText("KEY LOCK");
+    keyLockButton.setClickingTogglesState(true);
+    keyLockButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF8A6D1A));
+    keyLockButton.setColour(juce::TextButton::textColourOnId, juce::Colour(black));
+    keyLockButton.setColour(juce::TextButton::textColourOffId, juce::Colour(gold));
+    keyLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.parameters, "tuneKeyLock", keyLockButton);
+    keyLockButton.onClick = [this] { keyBox.setEnabled(!keyLockButton.getToggleState()); };
+    keyBox.setEnabled(!proc.parameters.getRawParameterValue("tuneKeyLock")->load());
 
     static const char* bypassIds[8]={"bypassGate","bypassSpoton","bypassEQ","bypassComp","bypassSoften","bypassDoubler","bypassDelay","bypassReverb"};
     for(int i=0;i<8;++i){
@@ -246,7 +255,7 @@ void AjerryVST3AudioProcessorEditor::resized()
 
     infoLabel.setBounds(10, getHeight() - 140, getWidth() - 20, 22);
     keyBox.setBounds(getWidth()/2-180,getHeight()-112,110,26);
-    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,235,26);
+    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,190,26);\n    keyLockButton.setBounds(getWidth()/2+145,getHeight()-112,105,26);
     footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
     for(int i=0;i<8;++i)if(i==currentTab)bypassButtons[i].setBounds(getWidth()/2-60,getHeight()-82,120,26);
 }
