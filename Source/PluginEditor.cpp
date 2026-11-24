@@ -112,13 +112,17 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
     scaleBox.setColour(juce::ComboBox::outlineColourId,juce::Colour(gold).withAlpha(0.5f));
     keyBox.setVisible(false); scaleBox.setVisible(false);
 
-    addAndMakeVisible(bypassButton);
-    bypassButton.setButtonText("BYPASS");
-    bypassButton.setClickingTogglesState(true);
-    bypassButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF8A6D1A));
-    bypassButton.setColour(juce::TextButton::textColourOnId, juce::Colour(black));
-    bypassButton.setColour(juce::TextButton::textColourOffId, juce::Colour(gold));
-    bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.parameters, "bypass", bypassButton);
+    static const char* bypassIds[8]={"bypassGate","bypassSpoton","bypassEQ","bypassComp","bypassSoften","bypassDoubler","bypassDelay","bypassReverb"};
+    for(int i=0;i<8;++i){
+        addAndMakeVisible(bypassButtons[i]);
+        bypassButtons[i].setButtonText("BYPASS");
+        bypassButtons[i].setClickingTogglesState(true);
+        bypassButtons[i].setColour(juce::TextButton::buttonColourId,juce::Colour(0xFF8A6D1A));
+        bypassButtons[i].setColour(juce::TextButton::textColourOnId,juce::Colour(black));
+        bypassButtons[i].setColour(juce::TextButton::textColourOffId,juce::Colour(gold));
+        bypassAttachments[(size_t)i]=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.parameters,bypassIds[i],bypassButtons[i]);
+        bypassButtons[i].setVisible(false);
+    }
 
     showTab(0);
 }
@@ -155,6 +159,7 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
         return;
 
     currentTab = index;
+    for(int i=0;i<8;++i)bypassButtons[i].setVisible(i==currentTab);
     for (int i = 0; i < 8; ++i)
     {
         const bool active = (i == currentTab);
@@ -243,5 +248,5 @@ void AjerryVST3AudioProcessorEditor::resized()
     keyBox.setBounds(getWidth()/2-180,getHeight()-112,110,26);
     scaleBox.setBounds(getWidth()/2-55,getHeight()-112,235,26);
     footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
-    bypassButton.setBounds(getWidth() / 2 - 60, getHeight() - 82, 120, 26);
+    for(int i=0;i<8;++i)if(i==currentTab)bypassButtons[i].setBounds(getWidth()/2-60,getHeight()-82,120,26);
 }
