@@ -43,7 +43,7 @@ namespace
 }
 
 AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor& p)
-    : juce::AudioProcessorEditor(&p), proc(p), eqGraph(p.parameters)
+    : juce::AudioProcessorEditor(&p), proc(p), eqGraph(p.parameters), compMeter(p)
 {
     setSize(1000, 620);
     setResizable(false, false);
@@ -79,6 +79,9 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
         knobLabels[i].setColour(juce::Label::textColourId, juce::Colour(gold));
         knobLabels[i].setJustificationType(juce::Justification::centred);
     }
+
+    addAndMakeVisible(compMeter);
+    compMeter.setVisible(false);
 
     addAndMakeVisible(eqGraph);
     eqGraph.setVisible(false);
@@ -164,13 +167,14 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
     hideControls();
     attachControls(currentTab);
     eqGraph.setVisible(currentTab==2);
+    compMeter.setVisible(currentTab==3);
     keyBox.setVisible(currentTab==1);
     scaleBox.setVisible(currentTab==1);
 
     static const juce::String infoText[8] = {
         "GATE - Threshold and attenuation range | Attack / Release are automatic",
         "SPOTON - Amount, speed, musical key and scale selection",
-        "EQ - High-pass and low-pass filtering | EQ gain remains at its processor default",
+        "EQ - HP / LP plus four draggable parametric bands",
         "COMP - Threshold, ratio and output gain | Compressor processing is active",
         "SOFTEN - Amount, cutoff frequency and wet blend",
         "DOUBLER - Amount, stereo width and delay time",
@@ -226,6 +230,10 @@ void AjerryVST3AudioProcessorEditor::resized()
         auto middle=controlArea.removeFromLeft(controlArea.getWidth()/2);
         eqGraph.setBounds(controlArea.reduced(4));
         for(int i=0;i<2;++i){auto column=(i==0?left:middle);knobLabels[i].setBounds(column.removeFromTop(28));knobs[i].setBounds(column.withSizeKeepingCentre(170,170).reduced(8));}
+    }else if(currentTab==3){
+        auto knobArea=controlArea.removeFromTop(controlArea.getHeight()*0.62f);const int columnWidth=knobArea.getWidth()/3;
+        for(int i=0;i<3;++i){auto column=knobArea.removeFromLeft(i==2?knobArea.getWidth():columnWidth);knobLabels[i].setBounds(column.removeFromTop(28));knobs[i].setBounds(column.withSizeKeepingCentre(160,160).reduced(8));}
+        compMeter.setBounds(controlArea.reduced(12,4));
     }else{
         const int columns=juce::jmax(1,activeKnobCount);const int columnWidth=controlArea.getWidth()/columns;
         for(int i=0;i<activeKnobCount;++i){auto column=controlArea.removeFromLeft(i==activeKnobCount-1?controlArea.getWidth():columnWidth);knobLabels[i].setBounds(column.removeFromTop(28));auto knobBounds=column.withSizeKeepingCentre(190,190);knobs[i].setBounds(knobBounds.reduced(10));}
