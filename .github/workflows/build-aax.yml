@@ -2,6 +2,10 @@ name: Build AJERRY AAX for Pro Tools
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-aax.yml"
 
 jobs:
   build-aax:
