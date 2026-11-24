@@ -161,7 +161,7 @@ if(!parameters.getRawParameterValue("bypassGate")->load()){
 
 }
 if(!parameters.getRawParameterValue("bypassSpoton")->load()){
- // Stage 2: SPOTON V700 persistent YIN pitch analysis.
+ // Stage 2: SPOTON V703 persistent YIN pitch analysis. Detection runs independently of correction Amount.
  // A normalized 16-tap FIR low-pass precedes 4:1 decimation; rolling 1024-sample
  // history gives the detector enough context for low vocal fundamentals and small host blocks.
  const float tuneAmount=parameters.getRawParameterValue("tune")->load()/100.0f;
@@ -169,7 +169,7 @@ if(!parameters.getRawParameterValue("bypassSpoton")->load()){
  const float keyVal=parameters.getRawParameterValue("tuneKey")->load();
  bool pitchValid=false,analysisUpdated=false;
  float measuredHz=0.0f,measuredCorrection=0.0f,measuredTarget=0.0f;
- if(channels>0&&tuneAmount>0.001f){
+ if(channels>0){ // Detection remains active at zero correction amount; Amount controls processing only.
   for(int i=0;i<samples;++i){
    float mono=0.0f;for(int ch=0;ch<channels;++ch)mono+=b.getSample(ch,i)/(float)channels;
    // 16-tap windowed-sinc low-pass before 4:1 decimation.
