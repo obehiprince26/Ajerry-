@@ -51,14 +51,15 @@ This is a source-code connection audit, not proof of successful compilation, aud
 ## Additional SPOTON requirement and current status (2026-11-24)
 
 - SPOTON YIN pitch analysis now continues when Amount is set to 0%; Amount controls correction depth, not whether analysis runs. This is committed in the processor source.
-- This is **not** beat detection, vocal-source detection, automatic musical-key/scale detection, confidence telemetry, or a piano display.
+- SPOTON Key Lock now latches the selected key AND scale together when lock is engaged; pitch-target selection uses that latched pair until unlock. This is implemented in `PluginProcessor.cpp` and is independent of the Amount knob.
+- The latch is currently based on the selected key/scale, not an automatic song-key estimate. This is **not yet** beat/BPM detection, vocal-source detection, automatic musical-key/scale detection, confidence telemetry, or a piano display.
 - The requested beat detector (BPM/onsets), vocal/voiced-content confidence, automatic key/scale estimate, functional detected-key lock, piano note/target display, and Listen workflow remain unimplemented and unverified.
 - Do not describe the existing YIN pitch tracker as vocal isolation. On mixed program material it can track voiced/pitched content but cannot identify or separate a vocal source by itself.
 
 ## Remaining layout-spec implementation gaps (all within the locked 1000 x 620 interface)
 
 - Gate: one-minute room-noise Listen, threshold/range suggestions, Apply/accept workflow, live OPEN/CLOSED status.
-- SPOTON: beat/BPM and vocal/voiced-content detection, automatic key/scale and confidence, detected-key lock, piano display, Listen workflow.
+- SPOTON: beat/BPM and vocal/voiced-content detection, automatic key/scale estimation and confidence, automatic detected-key lock, piano display, and Listen workflow. The manual key+scale lock latch is now implemented; the automatic detector and Listen workflow remain outstanding.
 - EQ: one-minute Listen, HP/LP suggestions and Apply, learning meter and exact scale labels.
 - Compressor: Listen/suggestions, serial-stage explanation and specified meter presentation.
 - Soften: Guitar/Vocals/Mix Bus modes, harshness/ess analysis, Listen and learning meter. Current DSP is high-frequency softening, not a dedicated de-esser.
