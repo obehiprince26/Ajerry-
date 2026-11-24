@@ -64,7 +64,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int ch=0;ch<channels;++ch){auto* data=b.getWritePointer(ch);for(int i=0;i<samples;++i)if(!std::isfinite(data[i]))data[i]=0.0f;}
  // Keep the audio callback allocation-free. If a host sends a block larger than the
  // capacity announced in prepareToPlay(), fail safely to sanitized dry passthrough.
- if(samples>bypassDryBuffer.getNumSamples()||samples>reverbDryBuffer.getNumSamples()||channels>bypassDryBuffer.getNumChannels()||channels>reverbDryBuffer.getNumChannels()){meterGR=0.0f;return;}
+ if(samples>bypassDryBuffer.getNumSamples()||samples>reverbDryBuffer.getNumSamples()||channels>bypassDryBuffer.getNumChannels()||channels>reverbDryBuffer.getNumChannels()){meterGR=0.0f;meterGRPublished.store(0.0f,std::memory_order_relaxed);return;}
  const bool bypassTarget=parameters.getRawParameterValue("bypass")->load()>0.5f;bypassSmoothed.setTargetValue(bypassTarget?1.0f:0.0f);for(int ch=0;ch<channels;++ch)bypassDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  const float gateDb=parameters.getRawParameterValue("gate")->load(),gateRangeDb=parameters.getRawParameterValue("gateRange")->load(),gateAttack=parameters.getRawParameterValue("gateAttack")->load(),gateRelease=parameters.getRawParameterValue("gateRelease")->load();
  const float hp=parameters.getRawParameterValue("hp")->load(),lp=parameters.getRawParameterValue("lp")->load(),eqGain=parameters.getRawParameterValue("eqGain")->load();
@@ -355,7 +355,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Stage 4b: the peak catcher is serial protection, but is deliberately excluded from compressor GR metering.
  peakCatcher.process(context);
  if(!std::isfinite(meterGR)) meterGR=0.0f;
- meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();
+ meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();meterGRPublished.store(meterGR,std::memory_order_relaxed);
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,std::pow(softenAmt,1.5f)*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
