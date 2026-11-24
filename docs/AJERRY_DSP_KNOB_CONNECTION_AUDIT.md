@@ -48,6 +48,25 @@ This is a source-code connection audit, not proof of successful compilation, aud
 - Delay: feedback delay line with smoothed time/mix/feedback.
 - Reverb: JUCE reverb with smoothed room size, width and wet/dry blend.
 
+## Additional SPOTON requirement and current status (2026-11-24)
+
+- SPOTON YIN pitch analysis now continues when Amount is set to 0%; Amount controls correction depth, not whether analysis runs. This is committed in the processor source.
+- This is **not** beat detection, vocal-source detection, automatic musical-key/scale detection, confidence telemetry, or a piano display.
+- The requested beat detector (BPM/onsets), vocal/voiced-content confidence, automatic key/scale estimate, functional detected-key lock, piano note/target display, and Listen workflow remain unimplemented and unverified.
+- Do not describe the existing YIN pitch tracker as vocal isolation. On mixed program material it can track voiced/pitched content but cannot identify or separate a vocal source by itself.
+
+## Remaining layout-spec implementation gaps (all within the locked 1000 x 620 interface)
+
+- Gate: one-minute room-noise Listen, threshold/range suggestions, Apply/accept workflow, live OPEN/CLOSED status.
+- SPOTON: beat/BPM and vocal/voiced-content detection, automatic key/scale and confidence, detected-key lock, piano display, Listen workflow.
+- EQ: one-minute Listen, HP/LP suggestions and Apply, learning meter and exact scale labels.
+- Compressor: Listen/suggestions, serial-stage explanation and specified meter presentation.
+- Soften: Guitar/Vocals/Mix Bus modes, harshness/ess analysis, Listen and learning meter. Current DSP is high-frequency softening, not a dedicated de-esser.
+- Doubler: Verse/Chorus/Rap/Trap/Hook modes, analysis waveform, Listen and learning meter. Current DSP is short-delay stereo widening, not pitch-modulated dual-voice doubling.
+- Delay: specified fading echo analysis waveform and exact two-control presentation.
+- Reverb: specified decay analysis waveform and exact two-control presentation.
+- The approved layout must remain locked; implement these only inside the existing panel geometry and do not resize, reposition, add, or remove visible controls.
+
 ## Verification still required
 1. Compile the plugin with the repository's JUCE/toolchain and AAX SDK setup.
 2. Test host automation and preset save/restore for every exposed control.
