@@ -323,9 +323,6 @@ if(!parameters.getRawParameterValue("bypassSpoton")->load()){
   correctionTarget=measuredCorrection;
   spotonDetectedHz=measuredHz;spotonTargetHz=measuredTarget;
   spotonUnvoicedSamples=0;
- }else if(tuneAmount<=0.001f){
-  correctionTarget=0.0f;
-  spotonDetectedHz=spotonTargetHz=0.0f;spotonUnvoicedSamples=0;spotonOctaveCandidateHz=0.0f;spotonOctaveCandidateCount=0;
  }else if(analysisUpdated){
   spotonUnvoicedSamples+=512;
   // Hold through short consonants; release stale correction after 120 ms.
@@ -406,11 +403,12 @@ if(!parameters.getRawParameterValue("bypassComp")->load()){
 // immediately after Stage 4, before Soften, Doubler, Delay and Reverb.
 outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-12.0f,12.0f,gain)));
 for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
-if(!parameters.getRawParameterValue("bypassSoften")->load()){
- // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
- softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,softenAmt*softenMix));
+{
+ // Stage 5: keep filter state warm during bypass to prevent stale-state transients.
+ // The bypass switch ramps the wet blend to zero; the detector/filter keeps running.
+ const bool softenBypassed=parameters.getRawParameterValue("bypassSoften")->load()>0.5f;
+ softenBlendSmoothed.setTargetValue(softenBypassed?0.0f:juce::jlimit(0.0f,1.0f,softenAmt*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
-
 }
 {
  // Stage 6: keep the delay line advancing while bypassed so its state never freezes.
