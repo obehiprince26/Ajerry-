@@ -98,7 +98,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  gateThresholdLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateDb)));gateRangeLinSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-80.0f,0.0f,gateRangeDb)));
  gateAttackSmoothed.setTargetValue(juce::jlimit(0.1f,100.0f,gateAttack));gateReleaseSmoothed.setTargetValue(juce::jlimit(5.0f,1000.0f,gateRelease));
  // Advance gate timing smoothers per sample so fast automation does not jump at block edges.
- const float gainSmoothCoef=std::exp(-1.0f/(sr*0.010f));
+ // Gate gain follows the same automatic attack/release timing as the detector.
  // Stereo-linked detector: use the louder channel to drive one shared gate,
  // preserving the stereo image instead of independently opening/closing L and R.
  if(channels==2){
@@ -117,7 +117,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
     else gateHoldSamples[0]=autoHoldSamples;
    }
    const float targetGain=gateOpen[0]?1.0f:rangeLin;
-   gateGain=gainSmoothCoef*gateGain+(1.0f-gainSmoothCoef)*targetGain;
+   const float gainTimeMs=targetGain>gateGain?attackMs:releaseMs;
+   const float gainCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gainTimeMs/1000.0f)));
+   gateGain=gainCoef*gateGain+(1.0f-gainCoef)*targetGain;
    b.getWritePointer(0)[i]*=gateGain;b.getWritePointer(1)[i]*=gateGain;
   }
   gateEnvelope[0]=gateEnvelope[1]=env;gateGainState[0]=gateGainState[1]=gateGain;gateOpen[1]=gateOpen[0];
@@ -138,7 +140,9 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
      else gateHoldSamples[ch]=autoHoldSamples;
     }
     const float targetGain=gateOpen[ch]?1.0f:rangeLin;
-    gateGain=gainSmoothCoef*gateGain+(1.0f-gainSmoothCoef)*targetGain;
+    const float gainTimeMs=targetGain>gateGain?attackMs:releaseMs;
+    const float gainCoef=std::exp(-1.0f/(sr*juce::jmax(0.0001f,gainTimeMs/1000.0f)));
+    gateGain=gainCoef*gateGain+(1.0f-gainCoef)*targetGain;
     data[i]*=gateGain;
    }
    gateEnvelope[ch]=env;gateGainState[ch]=gateGain;
