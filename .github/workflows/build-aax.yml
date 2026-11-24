@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-aax:
-    # AAX SDK is licensed and must be installed on this self-hosted runner.
+    # AAX SDK is licensed and must already be installed on this self-hosted runner.
     runs-on: [self-hosted, Windows, X64]
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +18,42 @@ jobs:
         shell: powershell
         run: |
           if (-not $env:JUCE_AAX_SDK_PATH) {
-            throw "Set JUCE_AAX_SDK_PATH on the self-hosted runner to your installed AAX SDK directory."
+            throw "JUCE_AAX_SDK_PATH is not configured on this runner."
           }
           if (-not (Test-Path $env:JUCE_AAX_SDK_PATH)) {
             throw "AAX SDK path does not exist: $env:JUCE_AAX_SDK_PATH"
+          }
+          Write-Host "AAX SDK found at: $env:JUCE_AAX_SDK_PATH"
+
+      - name: Install Visual Studio C++ Build Tools if missing
+        shell: powershell
+        timeout-minutes: 90
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = $null
+          if (Test-Path $vswhere) {
+            $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          }
+          if (-not $vs) {
+            Write-Host "C++ toolchain missing. Installing Visual Studio 2022 Build Tools..."
+            $installer = Join-Path $env:TEMP "vs_buildtools.exe"
+            Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vs_buildtools.exe" -OutFile $installer
+            $installPath = "C:\BuildTools"
+            $args = @(
+              "--quiet", "--wait", "--norestart", "--nocache",
+              "--installPath", $installPath,
+              "--add", "Microsoft.VisualStudio.Workload.VCTools",
+              "--includeRecommended"
+            )
+            $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
+            if ($p.ExitCode -notin @(0, 3010)) {
+              throw "Visual Studio Build Tools installer failed with exit code $($p.ExitCode). The runner account may need administrator permission."
+            }
+            if ($p.ExitCode -eq 3010) {
+              Write-Warning "Installer requests a restart (3010)."
+            }
+          } else {
+            Write-Host "Visual Studio C++ tools already present at: $vs"
           }
 
       - name: Verify Visual Studio C++ toolchain
@@ -29,11 +61,11 @@ jobs:
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           if (-not (Test-Path $vswhere)) {
-            throw "Visual Studio Installer/vswhere.exe was not found. Install Visual Studio 2022 Build Tools with the Desktop development with C++ workload."
+            throw "vswhere.exe is still missing after the installation step."
           }
           $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) {
-            throw "Visual Studio C++ x64/x86 tools are not installed. Install the Desktop development with C++ workload."
+            throw "Visual Studio C++ x64/x86 tools are still unavailable."
           }
           Write-Host "Using Visual Studio at: $vs"
 
@@ -58,3 +90,4 @@ jobs:
         with:
           name: AJERRY-AAX
           path: build/AJERRY_artefacts/Release/AAX/
+          if-no-files-found: error
