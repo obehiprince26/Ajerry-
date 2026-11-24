@@ -107,11 +107,13 @@ private:
     juce::Label knobLabels[3];
     juce::TextButton bypassButtons[8];
     juce::ComboBox keyBox, scaleBox;
+    juce::TextButton keyLockButton;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::array<std::unique_ptr<SliderAttachment>, 3> attachments;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, 8> bypassAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAttachment, scaleAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> keyLockAttachment;
     int currentTab = 0;
     int activeKnobCount = 2;
 
