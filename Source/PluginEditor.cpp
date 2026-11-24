@@ -43,7 +43,7 @@ namespace
 }
 
 AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor& p)
-    : juce::AudioProcessorEditor(&p), proc(p)
+    : juce::AudioProcessorEditor(&p), proc(p), eqGraph(p.parameters)
 {
     setSize(1000, 620);
     setResizable(false, false);
@@ -79,6 +79,9 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
         knobLabels[i].setColour(juce::Label::textColourId, juce::Colour(gold));
         knobLabels[i].setJustificationType(juce::Justification::centred);
     }
+
+    addAndMakeVisible(eqGraph);
+    eqGraph.setVisible(false);
 
     addAndMakeVisible(subHeaderLabel);
     subHeaderLabel.setColour(juce::Label::textColourId, juce::Colour(gold));
@@ -131,7 +134,7 @@ void AjerryVST3AudioProcessorEditor::attachControls(int index)
     for (auto& attachment : attachments)
         attachment.reset();
 
-    activeKnobCount = (index <= 2) ? 2 : 3;
+    activeKnobCount = (index <= 2) ? 2 : (index == 3 ? 3 : ((index == 4 || index == 5) ? 1 : 2));
     for (int i = 0; i < activeKnobCount; ++i)
     {
         // All attachment IDs are checked against the processor parameter layout.
@@ -160,6 +163,7 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
 
     hideControls();
     attachControls(currentTab);
+    eqGraph.setVisible(currentTab==2);
     keyBox.setVisible(currentTab==1);
     scaleBox.setVisible(currentTab==1);
 
@@ -192,7 +196,7 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
     g.drawRect(getLocalBounds(), 1);
 
     auto boxes = getLocalBounds().reduced(10, 110).withTrimmedBottom(105);
-    const int count = activeKnobCount;
+    const int count = (currentTab == 2) ? 3 : activeKnobCount;
     const int boxWidth = boxes.getWidth() / count;
     for (int i = 0; i < count; ++i)
     {
@@ -217,15 +221,14 @@ void AjerryVST3AudioProcessorEditor::resized()
 
     subHeaderLabel.setBounds(area.removeFromTop(22));
     auto controlArea = area.withTrimmedBottom(105).reduced(12, 8);
-    const int columns = juce::jmax(1, activeKnobCount);
-    const int columnWidth = controlArea.getWidth() / columns;
-
-    for (int i = 0; i < activeKnobCount; ++i)
-    {
-        auto column = controlArea.removeFromLeft(i == activeKnobCount - 1 ? controlArea.getWidth() : columnWidth);
-        knobLabels[i].setBounds(column.removeFromTop(28));
-        auto knobBounds = column.withSizeKeepingCentre(190, 190);
-        knobs[i].setBounds(knobBounds.reduced(10));
+    if(currentTab==2){
+        auto left=controlArea.removeFromLeft(controlArea.getWidth()/3);
+        auto middle=controlArea.removeFromLeft(controlArea.getWidth()/2);
+        eqGraph.setBounds(controlArea.reduced(4));
+        for(int i=0;i<2;++i){auto column=(i==0?left:middle);knobLabels[i].setBounds(column.removeFromTop(28));knobs[i].setBounds(column.withSizeKeepingCentre(170,170).reduced(8));}
+    }else{
+        const int columns=juce::jmax(1,activeKnobCount);const int columnWidth=controlArea.getWidth()/columns;
+        for(int i=0;i<activeKnobCount;++i){auto column=controlArea.removeFromLeft(i==activeKnobCount-1?controlArea.getWidth():columnWidth);knobLabels[i].setBounds(column.removeFromTop(28));auto knobBounds=column.withSizeKeepingCentre(190,190);knobs[i].setBounds(knobBounds.reduced(10));}
     }
 
     infoLabel.setBounds(10, getHeight() - 140, getWidth() - 20, 22);
