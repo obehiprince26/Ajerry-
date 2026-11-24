@@ -59,6 +59,30 @@ private:
     static float yForGain(float db,juce::Rectangle<float> r){return r.getBottom()-(juce::jlimit(-12.0f,12.0f,db)+12.0f)/24.0f*r.getHeight();}
 };
 
+
+class AjerryGRMeter : public juce::Component, private juce::Timer
+{
+public:
+    explicit AjerryGRMeter(AjerryVST3AudioProcessor& p):processor(p){startTimerHz(30);}
+    void paint(juce::Graphics& g) override
+    {
+        auto area=getLocalBounds().toFloat().reduced(8.0f,4.0f);g.setColour(juce::Colour(0xFFFFD700));g.setFont(13.0f);g.drawText("GAIN REDUCTION METER",getLocalBounds().removeFromTop(20),juce::Justification::centred);
+        auto bar=area.withTrimmedTop(22.0f).withHeight(18.0f);float w=bar.getWidth();
+        g.setColour(juce::Colour(0xFF22CC66));g.fillRect(bar.withWidth(w*(3.0f/18.0f)));
+        g.setColour(juce::Colour(0xFFFFC928));g.fillRect(bar.withX(bar.getX()+w*(3.0f/18.0f)).withWidth(w*(3.0f/18.0f)));
+        g.setColour(juce::Colour(0xFFE04444));g.fillRect(bar.withX(bar.getX()+w*(6.0f/18.0f)).withWidth(w*(12.0f/18.0f)));
+        const float reduction=juce::jlimit(0.0f,18.0f,processor.meterGRPublished.load(std::memory_order_relaxed));const float x=bar.getX()+w*(reduction/18.0f);
+        juce::Path marker;marker.startNewSubPath(x-6.0f,bar.getY()-2.0f);marker.lineTo(x+6.0f,bar.getY()-2.0f);marker.lineTo(x,bar.getY()+7.0f);marker.closeSubPath();g.setColour(juce::Colours::white);g.fillPath(marker);
+        g.setFont(11.0f);const float positions[5]={0,3,6,12,18};for(int i=0;i<5;++i){float tx=bar.getX()+w*(positions[i]/18.0f);g.drawText(juce::String((int)positions[i]),(int)tx-10,(int)bar.getBottom()+2,22,14,juce::Justification::centred);}
+        g.setFont(10.0f);g.setColour(juce::Colour(0xFF22CC66));g.drawText("GREEN GOOD",0,getHeight()-15,getWidth()/3,14,juce::Justification::centred);
+        g.setColour(juce::Colour(0xFFFFC928));g.drawText("YELLOW CAREFUL",getWidth()/3,getHeight()-15,getWidth()/3,14,juce::Justification::centred);
+        g.setColour(juce::Colour(0xFFE04444));g.drawText("RED TOO MUCH",2*getWidth()/3,getHeight()-15,getWidth()/3,14,juce::Justification::centred);
+    }
+private:
+    AjerryVST3AudioProcessor& processor;
+    void timerCallback() override {repaint();}
+};
+
 class AjerryVST3AudioProcessorEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -75,6 +99,7 @@ private:
 
     AjerryVST3AudioProcessor& proc;
     AjerryEQGraph eqGraph;
+    AjerryGRMeter compMeter;
     juce::Label titleLabel, subHeaderLabel, infoLabel, footerLabel;
     juce::TextButton tabButtons[8];
     juce::String tabNames[8] = {"1 GATE", "2 SPOTON", "3 EQ", "4 COMP", "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"};
