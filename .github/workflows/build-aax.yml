@@ -2,6 +2,8 @@ name: Build AJERRY AAX for Pro Tools
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
     branches: [main]
     paths:
