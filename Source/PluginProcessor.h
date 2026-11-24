@@ -27,7 +27,7 @@ private:
  std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>,4> eqBandFrequencySmoothed,eqBandGainSmoothed;
  // True applied gain-reduction state for the stereo-linked serial leveler.
  float compressorEnvelope=0.0f,compressorGainState=1.0f;
- juce::dsp::Compressor<float> compressor,peakCatcher;
+ juce::dsp::Compressor<float> peakCatcher;
  juce::dsp::DelayLine<float,juce::dsp::DelayLineInterpolationTypes::Linear> delayLine{96000},doublerLine{96000};
  juce::dsp::Reverb reverb;
  float delayFeedbackState[2]{0.0f,0.0f};
