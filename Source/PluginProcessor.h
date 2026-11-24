@@ -34,6 +34,7 @@ private:
  float gateEnvelope[2]{0.0f,0.0f};
  float gateGainState[2]{1.0f,1.0f};
  bool gateOpen[2]{true,true};
+ int gateHoldSamples[2]{0,0};
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassSmoothed;
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> meterGRSmoothed;
  juce::AudioBuffer<float> bypassDryBuffer,reverbDryBuffer;
