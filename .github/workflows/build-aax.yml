@@ -20,6 +20,19 @@ jobs:
             throw "AAX SDK path does not exist: $env:JUCE_AAX_SDK_PATH"
           }
 
+      - name: Verify Visual Studio C++ toolchain
+        shell: powershell
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "Visual Studio Installer/vswhere.exe was not found. Install Visual Studio 2022 Build Tools with the Desktop development with C++ workload."
+          }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) {
+            throw "Visual Studio C++ x64/x86 tools are not installed. Install the Desktop development with C++ workload."
+          }
+          Write-Host "Using Visual Studio at: $vs"
+
       - name: Fetch JUCE 8.0.8
         uses: actions/checkout@v4
         with:
@@ -30,7 +43,7 @@ jobs:
 
       - name: Configure AAX
         shell: powershell
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
+        run: cmake -G "Visual Studio 17 2022" -A x64 -B build -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
 
       - name: Build AAX target
         shell: powershell
