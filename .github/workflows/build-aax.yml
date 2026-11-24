@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-aax:
-    # AAX SDK is licensed and must be installed on a self-hosted runner.
+    # AAX SDK is licensed and must be installed on this self-hosted runner.
     runs-on: [self-hosted, Windows, X64]
     steps:
       - uses: actions/checkout@v4
@@ -21,14 +21,19 @@ jobs:
           }
 
       - name: Fetch JUCE 8.0.8
-        shell: bash
-        run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.8
+          path: JUCE
+          fetch-depth: 1
 
       - name: Configure AAX
         shell: powershell
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
 
       - name: Build AAX target
+        shell: powershell
         run: cmake --build build --config Release --target AJERRY_AAX --parallel
 
       - name: Upload AAX
