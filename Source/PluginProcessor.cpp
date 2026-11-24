@@ -14,6 +14,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
  l.add(std::make_unique<juce::AudioParameterFloat>("tuneSpeed","SPOTON Speed",1.0f,100.0f,35.0f));
  l.add(std::make_unique<juce::AudioParameterInt>("tuneKey","SPOTON Key",0,11,0));
  l.add(std::make_unique<juce::AudioParameterChoice>("tuneScale","SPOTON Scale",juce::StringArray{"Major","Natural Minor","Chromatic"},0));
+ l.add(std::make_unique<juce::AudioParameterBool>("tuneKeyLock","SPOTON Key Lock",false));
  // Stage 3 — EQ
  l.add(std::make_unique<juce::AudioParameterFloat>("hp","High Pass",20.0f,500.0f,80.0f));
  l.add(std::make_unique<juce::AudioParameterFloat>("lp","Low Pass",2000.0f,20000.0f,16000.0f));
