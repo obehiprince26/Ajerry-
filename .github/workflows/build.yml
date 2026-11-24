@@ -2,7 +2,7 @@ name: Build AJERRY VST3
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, ajerry/locked-layout-dsp-upgrade ]
   workflow_dispatch:
 
 jobs:
