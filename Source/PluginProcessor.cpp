@@ -408,7 +408,7 @@ if(!parameters.getRawParameterValue("bypassDelay")->load()){
  for(int i=0;i<samples;++i){const float mix=delayMixSmoothed.getNextValue(),fb=delayFeedbackSmoothed.getNextValue();delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayTimeSmoothed.getNextValue()*sr/1000.0f));for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],echo=delayLine.popSample(c);delayFeedbackState[c]=0.72f*delayFeedbackState[c]+0.28f*echo;const float fbInput=juce::jlimit(-4.0f,4.0f,dry+delayFeedbackState[c]*fb);delayLine.pushSample(c,fbInput);data[i]=dry*(1.0f-mix)+echo*mix;}}
 
 }
- outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(parameters.getRawParameterValue("bypassComp")->load()>0.5f?0.0f:gain));
+ outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-12.0f,12.0f,gain)));
  for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
 if(!parameters.getRawParameterValue("bypassReverb")->load()){
  // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
