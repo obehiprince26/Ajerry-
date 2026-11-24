@@ -41,6 +41,7 @@ private:
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gateAttackSmoothed,gateReleaseSmoothed,compressorAttackSmoothed,compressorReleaseSmoothed,peakThresholdSmoothed;
  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayTimeSmoothed,reverbMixSmoothed,reverbRoomSmoothed,reverbWidthSmoothed,doublerAmountSmoothed,doublerWidthSmoothed,doublerDelaySmoothed,gateThresholdLinSmoothed,gateRangeLinSmoothed,eqHighPassSmoothed,eqLowPassSmoothed,eqGainSmoothed,outputGainSmoothed,delayMixSmoothed,delayFeedbackSmoothed,softenBlendSmoothed,softenFreqSmoothed,compressorThresholdSmoothed,compressorRatioSmoothed;
  float spotonDetectedHz=0.0f,spotonTargetHz=0.0f,spotonCorrectionCents=0.0f,spotonCorrectionState=0.0f; int spotonUnvoicedSamples=0;
+ int spotonLockedKey=0,spotonLockedScale=0; bool spotonWasKeyLocked=false;
  float spotonOctaveCandidateHz=0.0f; int spotonOctaveCandidateCount=0;
  static constexpr int spotonBufferSize=16384;
  float spotonPitchBuffer[2][spotonBufferSize]{};
