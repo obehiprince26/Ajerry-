@@ -340,11 +340,12 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  // Measure compressor gain reduction from the actual block RMS before/after the stages.
  double compInEnergy=0.0; for(int ch=0;ch<channels;++ch){const auto* p=b.getReadPointer(ch);for(int i=0;i<samples;++i)compInEnergy+=(double)p[i]*p[i];}
  compressor.process(context);
- // Stage 4b: make the peak catcher threshold follow the leveler by a fixed
- // offset, while smoothing its parameter movement to reduce abrupt changes.
- peakCatcher.process(context);
+ // Measure compressor-only reduction here, before the peak catcher changes the signal.
  double compOutEnergy=0.0; for(int ch=0;ch<channels;++ch){const auto* p=b.getReadPointer(ch);for(int i=0;i<samples;++i)compOutEnergy+=(double)p[i]*p[i];}
- if(compInEnergy>1.0e-12&&compOutEnergy>1.0e-12&&samples>0&&channels>0) meterGR=juce::jlimit(0.0f,60.0f,(float)(10.0*std::log10(compInEnergy/compOutEnergy))); else meterGR=0.0f;
+ if(compInEnergy>1.0e-12&&compOutEnergy>1.0e-12&&samples>0&&channels>0) meterGR=juce::jmax(0.0f,(float)(10.0*std::log10(compInEnergy/compOutEnergy))); else meterGR=0.0f;
+ if(!std::isfinite(meterGR)) meterGR=0.0f;
+ // Stage 4b: the peak catcher is serial protection, but is deliberately excluded from compressor GR metering.
+ peakCatcher.process(context);
  if(!std::isfinite(meterGR)) meterGR=0.0f;
  meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
