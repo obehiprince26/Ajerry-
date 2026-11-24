@@ -105,12 +105,12 @@ private:
     juce::String tabNames[8] = {"1 GATE", "2 SPOTON", "3 EQ", "4 COMP", "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"};
     juce::Slider knobs[3];
     juce::Label knobLabels[3];
-    juce::TextButton bypassButton;
+    juce::TextButton bypassButtons[8];
     juce::ComboBox keyBox, scaleBox;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::array<std::unique_ptr<SliderAttachment>, 3> attachments;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, 8> bypassAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAttachment, scaleAttachment;
     int currentTab = 0;
     int activeKnobCount = 2;
