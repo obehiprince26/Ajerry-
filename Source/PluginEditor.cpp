@@ -184,6 +184,7 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
     compMeter.setVisible(currentTab==3);
     keyBox.setVisible(currentTab==1);
     scaleBox.setVisible(currentTab==1);
+    keyLockButton.setVisible(currentTab==1);
 
     static const juce::String infoText[8] = {
         "GATE - Threshold and attenuation range | Attack / Release are automatic",
@@ -255,7 +256,8 @@ void AjerryVST3AudioProcessorEditor::resized()
 
     infoLabel.setBounds(10, getHeight() - 140, getWidth() - 20, 22);
     keyBox.setBounds(getWidth()/2-180,getHeight()-112,110,26);
-    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,190,26);\n    keyLockButton.setBounds(getWidth()/2+145,getHeight()-112,105,26);
+    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,190,26);
+    keyLockButton.setBounds(getWidth()/2+145,getHeight()-112,105,26);
     footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
     for(int i=0;i<8;++i)if(i==currentTab)bypassButtons[i].setBounds(getWidth()/2-60,getHeight()-82,120,26);
 }
