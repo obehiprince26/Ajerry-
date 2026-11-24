@@ -50,7 +50,7 @@ This is a source-code connection audit, not proof of successful compilation, aud
 
 ## Additional SPOTON requirement and current status (2026-11-24)
 
-- SPOTON YIN pitch analysis now continues when Amount is set to 0%; Amount controls correction depth, not whether analysis runs. This is committed in the processor source.
+- SPOTON YIN pitch analysis continues when Amount is set to 0%; Amount controls correction depth, not whether analysis runs. The latest processor refinement also preserves the last valid detected pitch through short unvoiced gaps at zero Amount.
 - SPOTON Key Lock now latches the selected key AND scale together when lock is engaged; pitch-target selection uses that latched pair until unlock. This is implemented in `PluginProcessor.cpp` and is independent of the Amount knob.
 - The latch is currently based on the selected key/scale, not an automatic song-key estimate. This is **not yet** beat/BPM detection, vocal-source detection, automatic musical-key/scale detection, confidence telemetry, or a piano display.
 - The requested beat detector (BPM/onsets), vocal/voiced-content confidence, automatic key/scale estimate, functional detected-key lock, piano note/target display, and Listen workflow remain unimplemented and unverified.
@@ -78,3 +78,14 @@ This is a source-code connection audit, not proof of successful compilation, aud
 
 ## Layout lock
 The editor remains 1000 x 620 with the eight existing tabs and existing visible knob count. This audit does not request or authorize layout changes.
+
+
+## Latest DSP refinement (2026-11-24)
+
+- SPOTON: removed the zero-Amount early-clear path. Pitch analysis can remain informative at Amount 0; the correction output remains zero because the correction state is forced to zero in the sample loop when Amount is 0. This does not add automatic song-key detection or a one-minute Listen control.
+- Soften: its low-pass filter now continues processing while bypassed, with the wet blend ramped to zero. This keeps filter state warm and reduces stale-state transients when re-enabled.
+- The existing 1000 x 620 editor, eight tabs, knob count, and approved layout specification were not changed by this DSP update.
+
+## Honest completion boundary
+
+This branch has working core DSP for all eight stages and all currently exposed rotary controls are attached to matching APVTS parameters read by their corresponding DSP stages. This is not the same as completion of every item in the visual specification. The LISTEN/suggestion workflows, automatic SPOTON key/scale estimation and BPM detector, dedicated Soften de-esser, pitch-modulated Doubler, and the specified analysis displays remain outstanding. Compilation and Pro Tools/Cubase audition are still required before calling the plugin production-ready.
