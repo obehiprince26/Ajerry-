@@ -388,6 +388,10 @@ if(!parameters.getRawParameterValue("bypassComp")->load()){
  if(!std::isfinite(meterGR)) meterGR=0.0f;
  meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();meterGRPublished.store(meterGR,std::memory_order_relaxed);
 
+}else{
+ // A bypassed compressor must not leave a stale gain-reduction reading on screen.
+ meterGR=0.0f;
+ meterGRPublished.store(0.0f,std::memory_order_relaxed);
 }
 // Compressor output gain is independent of compressor bypass and is applied
 // immediately after Stage 4, before Soften, Doubler, Delay and Reverb.
