@@ -389,32 +389,37 @@ if(!parameters.getRawParameterValue("bypassComp")->load()){
  meterGRSmoothed.setTargetValue(juce::jlimit(0.0f,60.0f,meterGR));for(int i=0;i<samples;++i)meterGR=meterGRSmoothed.getNextValue();meterGRPublished.store(meterGR,std::memory_order_relaxed);
 
 }
+// Compressor output gain is independent of compressor bypass and is applied
+// immediately after Stage 4, before Soften, Doubler, Delay and Reverb.
+outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-12.0f,12.0f,gain)));
+for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
 if(!parameters.getRawParameterValue("bypassSoften")->load()){
  // Stage 5: blend the low-passed signal toward the dry signal to tame harshness.
  softenBlendSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,softenAmt*softenMix));
  for(int i=0;i<samples;++i){const float blend=softenBlendSmoothed.getNextValue();for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],filtered=softenFilter[juce::jmin(c,1)].processSample(dry);data[i]=dry+(filtered-dry)*blend;}}
 
 }
-if(!parameters.getRawParameterValue("bypassDoubler")->load()){
- // Stage 6: sample-smoothed stereo doubler; delay, amount and width changes are click-resistant.
- doublerAmountSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,doublerAmt));doublerWidthSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,doublerWidth));doublerDelaySmoothed.setTargetValue(juce::jlimit(5.0f,40.0f,doublerMs));
+{
+ // Stage 6: keep the delay line advancing while bypassed so its state never freezes.
+ const bool doublerBypassed=parameters.getRawParameterValue("bypassDoubler")->load()>0.5f;
+ doublerAmountSmoothed.setTargetValue(doublerBypassed?0.0f:juce::jlimit(0.0f,1.0f,doublerAmt));doublerWidthSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,doublerWidth));doublerDelaySmoothed.setTargetValue(juce::jlimit(5.0f,40.0f,doublerMs));
  for(int i=0;i<samples;++i){const float amount=doublerAmountSmoothed.getNextValue(),widen=doublerWidthSmoothed.getNextValue();doublerLine.setDelay(juce::jlimit(1.0f,sr-1.0f,doublerDelaySmoothed.getNextValue()*sr/1000.0f));const float inL=b.getSample(0,i),inR=channels>1?b.getSample(1,i):inL;const float dl=doublerLine.popSample(0),dr=channels>1?doublerLine.popSample(1):dl;doublerLine.pushSample(0,inL);if(channels>1)doublerLine.pushSample(1,inR);const float wet=amount*0.35f,dL=channels>1?dl*(1.0f-widen)+dr*widen:dl,dR=channels>1?dr*(1.0f-widen)+dl*widen:dr;b.setSample(0,i,inL+dL*wet);if(channels>1)b.setSample(1,i,inR+dR*wet);}
 
 }
-if(!parameters.getRawParameterValue("bypassDelay")->load()){
- // Stage 7: delay with feedback, bounded to prevent runaway.
- delayMixSmoothed.setTargetValue(juce::jlimit(0.0f,1.0f,delayMix));delayFeedbackSmoothed.setTargetValue(juce::jlimit(0.0f,0.85f,feedback));
+{
+ // Stage 7: continue processing feedback while bypassed; mute only the wet output.
+ const bool delayBypassed=parameters.getRawParameterValue("bypassDelay")->load()>0.5f;
+ delayMixSmoothed.setTargetValue(delayBypassed?0.0f:juce::jlimit(0.0f,1.0f,delayMix));delayFeedbackSmoothed.setTargetValue(juce::jlimit(0.0f,0.85f,feedback));
  // Per-channel feedback remains isolated; clamp feedback signal and delay output to limit runaway peaks.
  for(int i=0;i<samples;++i){const float mix=delayMixSmoothed.getNextValue(),fb=delayFeedbackSmoothed.getNextValue();delayLine.setDelay(juce::jlimit(1.0f,sr-1.0f,delayTimeSmoothed.getNextValue()*sr/1000.0f));for(int c=0;c<channels;++c){auto* data=b.getWritePointer(c);const float dry=data[i],echo=delayLine.popSample(c);delayFeedbackState[c]=0.72f*delayFeedbackState[c]+0.28f*echo;const float fbInput=juce::jlimit(-4.0f,4.0f,dry+delayFeedbackState[c]*fb);delayLine.pushSample(c,fbInput);data[i]=dry*(1.0f-mix)+echo*mix;}}
 
 }
- outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(juce::jlimit(-12.0f,12.0f,gain)));
- for(int i=0;i<samples;++i){const float smoothedGain=outputGainSmoothed.getNextValue();for(int c=0;c<channels;++c)b.getWritePointer(c)[i]*=smoothedGain;}
-if(!parameters.getRawParameterValue("bypassReverb")->load()){
- // Stage 8: process the reverb wet-only, then perform a sample-smoothed parallel dry/wet blend.
+{
+ // Stage 8: keep the reverb network running while bypassed to preserve natural tail state.
+ const bool reverbBypassed=parameters.getRawParameterValue("bypassReverb")->load()>0.5f;
  for(int ch=0;ch<channels;++ch)reverbDryBuffer.copyFrom(ch,0,b,ch,0,samples);
  if(channels==2||channels==1)reverb.process(context);
- for(int i=0;i<samples;++i){const float wet=reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
+ for(int i=0;i<samples;++i){const float wet=reverbBypassed?0.0f:reverbMixSmoothed.getNextValue(),dry=1.0f-wet;for(int ch=0;ch<channels;++ch){const float drySample=reverbDryBuffer.getSample(ch,i),wetSample=b.getSample(ch,i);b.setSample(ch,i,drySample*dry+wetSample*wet);}}
 
 }
  // Final stereo-linked soft peak guard: one gain value per sample preserves the stereo image.
