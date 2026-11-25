@@ -99,40 +99,83 @@ jobs:
           $psi.UseShellExecute = $false
           $psi.RedirectStandardInput = $true
           $psi.RedirectStandardOutput = $true
-          $psi.RedirectStandardError = $true
+          $psi.RedirectStandardError = $false
           $psi.CreateNoWindow = $true
+
           $proc = [System.Diagnostics.Process]::new()
           $proc.StartInfo = $psi
           if (-not $proc.Start()) { throw "DigiShell did not start." }
-          $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
-          $stderrTask = $proc.StandardError.ReadToEndAsync()
-          $exitCode = $null
-          try {
-            $proc.StandardInput.WriteLine("load_dish aaxval")
-            $proc.StandardInput.WriteLine("listtests")
-            $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
-            $proc.StandardInput.WriteLine("exit")
-            $proc.StandardInput.Close()
-            if (-not $proc.WaitForExit(900000)) {
-              $proc.Kill()
-              $proc.WaitForExit()
-              throw "DigiShell Validator timed out after 15 minutes."
+
+          $script:validatorOutput = [System.Text.StringBuilder]::new()
+          function Read-DigiShellPrompt([int]$timeoutSeconds, [string]$stage) {
+            $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
+            while ([DateTime]::UtcNow -lt $deadline) {
+              $readTask = $proc.StandardOutput.ReadLineAsync()
+              if (-not $readTask.Wait(1000)) {
+                if ($proc.HasExited) { throw "DigiShell exited while waiting for the $stage prompt." }
+                continue
+              }
+              $line = $readTask.Result
+              if ($null -eq $line) { throw "DigiShell closed output while waiting for the $stage prompt." }
+              [void]$script:validatorOutput.AppendLine($line)
+              Write-Host $line
+              if ($line -match '^\s*dsh>\s*$') { return }
             }
+            throw "Timed out waiting for DigiShell prompt after $stage."
+          }
+
+          try {
+            # Wait until DigiShell is fully initialized before sending commands.
+            Read-DigiShellPrompt 60 "startup"
+
+            $proc.StandardInput.WriteLine("load_dish aaxval")
+            $proc.StandardInput.Flush()
+            Read-DigiShellPrompt 120 "loading the aaxval dish"
+
+            # Keep stdin open while the complete validator suite is running.
+            $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
+            $proc.StandardInput.Flush()
+            Read-DigiShellPrompt 900 "AAX Validator tests"
+
+            $output = $script:validatorOutput.ToString()
+            if ($output -notmatch '(?im)cmd_result:') {
+              throw "DigiShell returned to its prompt without a validator cmd_result."
+            }
+            if ($output -match '(?im)\b(E_ABORTED|E_COMPLETED_FAIL|E_FAILED|fatal error|unhandled exception)\b') {
+              throw "AAX Validator reported an aborted or failed result. Review the uploaded test log."
+            }
+            if ($output -notmatch '(?im)E_COMPLETED_PASS') {
+              throw "No E_COMPLETED_PASS result was found. Validation is not confirmed; review the uploaded test log."
+            }
+
+            $proc.StandardInput.WriteLine("exit")
+            $proc.StandardInput.Flush()
+            if (-not $proc.WaitForExit(30000)) {
+              $proc.StandardInput.Close()
+              if (-not $proc.WaitForExit(10000)) {
+                $proc.Kill()
+                $proc.WaitForExit()
+              }
+            }
+            $output | Set-Content -Path $log
+            Write-Host "DigiShell AAX Validator session completed."
+          }
+          catch {
+            $output = $script:validatorOutput.ToString()
+            $output | Set-Content -Path $log
+            throw
           }
           finally {
-            if ($proc.HasExited) {
-              $exitCode = $proc.ExitCode
-              $output = $stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result
-              $output | Set-Content -Path $log
-              $output | Write-Host
+            if (-not $proc.HasExited) {
+              $proc.Kill()
+              $proc.WaitForExit()
             }
             $proc.Dispose()
           }
-          if ($exitCode -ne 0) { throw "DigiShell exited with code $exitCode. See validator log artifact." }
-          if ($output -match "(?im)\b(fatal error|unhandled exception|failed to load dish)\b") {
-            throw "DigiShell reported a fatal startup/load error. See validator log artifact."
+          if ($output -match '(?im)\b(E_ABORTED|E_COMPLETED_FAIL|E_FAILED|fatal error|unhandled exception)\b') {
+            throw "AAX Validator reported an aborted or failed result. See validator log artifact."
           }
-          Write-Host "DigiShell process completed; individual test results must be reviewed."
+          Write-Host "AAX Validator returned successful test status."
           
       - name: Upload DigiShell test log
         if: always()
