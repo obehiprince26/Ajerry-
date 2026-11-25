@@ -111,10 +111,13 @@ jobs:
             $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
             while ([DateTime]::UtcNow -lt $deadline) {
               $readTask = $proc.StandardOutput.ReadLineAsync()
-              if (-not $readTask.Wait(1000)) {
-                if ($proc.HasExited) { throw "DigiShell exited while waiting for the $stage prompt." }
-                continue
+              while (-not $readTask.IsCompleted -and [DateTime]::UtcNow -lt $deadline) {
+                [void]$readTask.Wait(1000)
+                if ($proc.HasExited -and -not $readTask.IsCompleted) {
+                  throw "DigiShell exited while waiting for the $stage prompt."
+                }
               }
+              if (-not $readTask.IsCompleted) { throw "Timed out waiting for DigiShell prompt after $stage." }
               $line = $readTask.Result
               if ($null -eq $line) { throw "DigiShell closed output while waiting for the $stage prompt." }
               [void]$script:validatorOutput.AppendLine($line)
