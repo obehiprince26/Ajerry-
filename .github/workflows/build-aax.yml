@@ -31,27 +31,20 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "aax-sdk-2-10-0.zip"
           gh release download aax-sdk-2.10.0 --repo $env:GITHUB_REPOSITORY --pattern "aax-sdk-2-10-0.zip" --dir $env:RUNNER_TEMP
-          if (-not (Test-Path $archive)) {
-            throw "AAX SDK asset aax-sdk-2-10-0.zip was not found in private release aax-sdk-2.10.0."
-          }
+          if (-not (Test-Path $archive)) { throw "AAX SDK asset was not downloaded." }
           $sdkRoot = Join-Path $env:RUNNER_TEMP "AAX_SDK"
           New-Item -ItemType Directory -Force -Path $sdkRoot | Out-Null
           Expand-Archive -Path $archive -DestinationPath $sdkRoot -Force
           $sdkHeader = Get-ChildItem -Path $sdkRoot -Filter "AAX.h" -Recurse | Select-Object -First 1
-          if (-not $sdkHeader) {
-            throw "The release asset did not contain AAX.h; check the SDK archive."
-          }
+          if (-not $sdkHeader) { throw "The release asset did not contain AAX.h." }
           $sdkPath = $sdkHeader.Directory.FullName
           while ((Split-Path $sdkPath -Leaf) -ne "Interfaces" -and (Split-Path $sdkPath -Parent) -ne $sdkPath) {
             $sdkPath = Split-Path $sdkPath -Parent
           }
-          if ((Split-Path $sdkPath -Leaf) -eq "Interfaces") {
-            $sdkPath = Split-Path $sdkPath -Parent
-          }
+          if ((Split-Path $sdkPath -Leaf) -eq "Interfaces") { $sdkPath = Split-Path $sdkPath -Parent }
           "JUCE_AAX_SDK_PATH=$sdkPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "AAX SDK located at $sdkPath"
 
-      - name: Inspect AAX Validator and DigiShell package
+      - name: Obtain and extract AAX Validator and DigiShell
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,33 +52,13 @@ jobs:
           $assetName = "aax-validator-dsh-2024-6-0-dc68c2dd-win-x86_64.zip"
           $archive = Join-Path $env:RUNNER_TEMP $assetName
           gh release download aax-sdk-2.10.0 --repo $env:GITHUB_REPOSITORY --pattern $assetName --dir $env:RUNNER_TEMP
-          if (-not (Test-Path $archive)) {
-            throw "AAX Validator/DigiShell release asset was not downloaded."
-          }
+          if (-not (Test-Path $archive)) { throw "AAX Validator/DigiShell archive was not downloaded." }
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
           New-Item -ItemType Directory -Force -Path $toolRoot | Out-Null
           Expand-Archive -Path $archive -DestinationPath $toolRoot -Force
-          $inventory = Join-Path $env:RUNNER_TEMP "aax-validation-tools-inventory.txt"
-          "AAX Validator and DigiShell package inventory" | Set-Content $inventory
-          "Archive: $assetName" | Add-Content $inventory
-          Get-ChildItem -Path $toolRoot -Recurse -File |
-            Where-Object { $_.Extension -in ".exe", ".dll", ".bat", ".cmd", ".md", ".txt", ".pdf" } |
-            Sort-Object FullName |
-            ForEach-Object {
-              $relative = $_.FullName.Substring($toolRoot.Length).TrimStart("\\")
-              "{0} ({1} bytes)" -f $relative, $_.Length | Add-Content $inventory
-            }
           Get-ChildItem -Path $toolRoot -Recurse -File |
             Where-Object { $_.Extension -in ".exe", ".bat", ".cmd" } |
             ForEach-Object { Write-Host ("TOOL_CANDIDATE: " + $_.FullName) }
-          Write-Host "Package extracted and inventory generated."
-
-      - name: Upload validation tools inventory
-        uses: actions/upload-artifact@v4
-        with:
-          name: AJERRY-AAX-validation-tools-inventory
-          path: ${{ runner.temp }}/aax-validation-tools-inventory.txt
-          if-no-files-found: error
 
       - name: Fetch JUCE 8.0.8
         uses: actions/checkout@v4
@@ -103,24 +76,63 @@ jobs:
         shell: pwsh
         run: cmake --build build --config Release --target AJERRY_AAX --parallel
 
-      - name: Inspect Validator and DigiShell documentation
+      - name: Run DigiShell AAX Validator tests
         if: success()
         shell: pwsh
+        timeout-minutes: 20
         run: |
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
-          $docs = Get-ChildItem -Path $toolRoot -Recurse -File |
-            Where-Object { $_.Name -match "readme|digshell|validator" -and $_.Extension -in ".txt", ".md" } |
-            Sort-Object FullName
-          if (-not $docs) {
-            Write-Warning "No DigiShell or Validator text documentation found."
+          $dsh = Join-Path $toolRoot "DigiShell\AAXValidatorResources\Tools\dsh.exe"
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          $log = Join-Path $env:RUNNER_TEMP "ajerry-digshell-validator.log"
+          if (-not (Test-Path $dsh)) {
+            $found = Get-ChildItem -Path $toolRoot -Filter "dsh.exe" -Recurse | Select-Object -First 1
+            if ($found) { $dsh = $found.FullName }
           }
-          foreach ($doc in $docs) {
-            Write-Host ("===== " + $doc.FullName + " =====")
-            Get-Content -Path $doc.FullName -TotalCount 250
+          if (-not (Test-Path $dsh)) { throw "DigiShell dsh.exe was not found." }
+          if (-not (Test-Path $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
+          Write-Host "DigiShell: $dsh"
+          Write-Host "Plugin under test: $plugin"
+          $psi = [System.Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = $dsh
+          $psi.WorkingDirectory = Split-Path $dsh -Parent
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $proc = [System.Diagnostics.Process]::new()
+          $proc.StartInfo = $psi
+          if (-not $proc.Start()) { throw "DigiShell did not start." }
+          $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+          $stderrTask = $proc.StandardError.ReadToEndAsync()
+          $proc.StandardInput.WriteLine("load_dish aaxval")
+          $proc.StandardInput.WriteLine("listtests")
+          $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
+          $proc.StandardInput.Close()
+          if (-not $proc.WaitForExit(900000)) {
+            $proc.Kill()
+            throw "DigiShell Validator timed out after 15 minutes."
           }
-          Write-Host "Documentation inspection complete; no executable help probes were launched."
-          
+          $output = $stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result
+          $output | Set-Content -Path $log
+          $output | Write-Host
+          if ($proc.ExitCode -ne 0) { throw "DigiShell exited with code $($proc.ExitCode). See validator log artifact." }
+          if ($output -match "(?im)\b(fatal error|unhandled exception|failed to load dish)\b") {
+            throw "DigiShell reported a fatal startup/load error. See validator log artifact."
+          }
+          Write-Host "DigiShell process completed; review individual test results in the output and log."
+
+      - name: Upload DigiShell test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AJERRY-DigiShell-test-log
+          path: ${{ runner.temp }}/ajerry-digshell-validator.log
+          if-no-files-found: ignore
+
       - name: Upload AAX
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: AJERRY-AAX
