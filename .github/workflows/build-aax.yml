@@ -72,14 +72,14 @@ jobs:
             Where-Object { $_.Extension -in ".exe", ".dll", ".bat", ".cmd", ".md", ".txt", ".pdf" } |
             Sort-Object FullName |
             ForEach-Object {
-              $relative = $_.FullName.Substring($toolRoot.Length).TrimStart("\")
+              $relative = $_.FullName.Substring($toolRoot.Length).TrimStart("\\")
               "{0} ({1} bytes)" -f $relative, $_.Length | Add-Content $inventory
             }
           Get-ChildItem -Path $toolRoot -Recurse -File |
             Where-Object { $_.Extension -in ".exe", ".bat", ".cmd" } |
             ForEach-Object { Write-Host ("TOOL_CANDIDATE: " + $_.FullName) }
           Write-Host "Package extracted and inventory generated."
-      
+
       - name: Upload validation tools inventory
         uses: actions/upload-artifact@v4
         with:
@@ -102,6 +102,33 @@ jobs:
       - name: Build AAX target
         shell: pwsh
         run: cmake --build build --config Release --target AJERRY_AAX --parallel
+
+      - name: Inspect Validator and DigiShell command usage
+        if: success()
+        shell: pwsh
+        run: |
+          $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
+          $readmes = @(
+            (Join-Path $toolRoot "DigiShell\DigiShell_AAXValidator_ReadMe.txt"),
+            (Join-Path $toolRoot "DigiShell\DigiShell_AAXTools_ReadMe.txt")
+          )
+          foreach ($readme in $readmes) {
+            if (Test-Path $readme) {
+              Write-Host ("===== " + (Split-Path $readme -Leaf) + " =====")
+              Get-Content $readme
+            } else {
+              Write-Warning ("Missing documentation: " + $readme)
+            }
+          }
+          $tools = Join-Path $toolRoot "DigiShell\AAXValidatorResources\Tools"
+          foreach ($exe in @("dsh.exe", "aaxval.test.load_unload.exe", "aaxval.test.parameter.exe", "aaxval.test.automation_parameter.exe")) {
+            $path = if ($exe -eq "dsh.exe") { Join-Path $toolRoot "DigiShell\$exe" } else { Join-Path $tools $exe }
+            if (Test-Path $path) {
+              Write-Host ("===== " + $exe + " usage probe =====")
+              & $path --help 2>&1 | Select-Object -First 80
+              Write-Host ("Exit code: " + $LASTEXITCODE)
+            }
+          }
 
       - name: Upload AAX
         uses: actions/upload-artifact@v4
