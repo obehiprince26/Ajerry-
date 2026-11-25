@@ -103,33 +103,23 @@ jobs:
         shell: pwsh
         run: cmake --build build --config Release --target AJERRY_AAX --parallel
 
-      - name: Inspect Validator and DigiShell command usage
+      - name: Inspect Validator and DigiShell documentation
         if: success()
         shell: pwsh
         run: |
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
-          $readmes = @(
-            (Join-Path $toolRoot "DigiShell\DigiShell_AAXValidator_ReadMe.txt"),
-            (Join-Path $toolRoot "DigiShell\DigiShell_AAXTools_ReadMe.txt")
-          )
-          foreach ($readme in $readmes) {
-            if (Test-Path $readme) {
-              Write-Host ("===== " + (Split-Path $readme -Leaf) + " =====")
-              Get-Content $readme
-            } else {
-              Write-Warning ("Missing documentation: " + $readme)
-            }
+          $docs = Get-ChildItem -Path $toolRoot -Recurse -File |
+            Where-Object { $_.Name -match "readme|digshell|validator" -and $_.Extension -in ".txt", ".md" } |
+            Sort-Object FullName
+          if (-not $docs) {
+            Write-Warning "No DigiShell or Validator text documentation found."
           }
-          $tools = Join-Path $toolRoot "DigiShell\AAXValidatorResources\Tools"
-          foreach ($exe in @("dsh.exe", "aaxval.test.load_unload.exe", "aaxval.test.parameter.exe", "aaxval.test.automation_parameter.exe")) {
-            $path = if ($exe -eq "dsh.exe") { Join-Path $toolRoot "DigiShell\$exe" } else { Join-Path $tools $exe }
-            if (Test-Path $path) {
-              Write-Host ("===== " + $exe + " usage probe =====")
-              & $path --help 2>&1 | Select-Object -First 80
-              Write-Host ("Exit code: " + $LASTEXITCODE)
-            }
+          foreach ($doc in $docs) {
+            Write-Host ("===== " + $doc.FullName + " =====")
+            Get-Content -Path $doc.FullName -TotalCount 250
           }
-
+          Write-Host "Documentation inspection complete; no executable help probes were launched."
+          
       - name: Upload AAX
         uses: actions/upload-artifact@v4
         with:
