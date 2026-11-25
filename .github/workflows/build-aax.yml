@@ -109,20 +109,27 @@ jobs:
           $script:validatorOutput = [System.Text.StringBuilder]::new()
           function Read-DigiShellPrompt([int]$timeoutSeconds, [string]$stage) {
             $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
+            $promptBuffer = [System.Text.StringBuilder]::new()
+            $buffer = New-Object char[] 4096
+            # Read characters, not lines: DigiShell's interactive dsh> prompt
+            # is not guaranteed to end with a newline.
+            $readTask = $proc.StandardOutput.ReadAsync($buffer, 0, $buffer.Length)
             while ([DateTime]::UtcNow -lt $deadline) {
-              $readTask = $proc.StandardOutput.ReadLineAsync()
-              while (-not $readTask.IsCompleted -and [DateTime]::UtcNow -lt $deadline) {
+              if (-not $readTask.IsCompleted) {
                 [void]$readTask.Wait(1000)
                 if ($proc.HasExited -and -not $readTask.IsCompleted) {
                   throw "DigiShell exited while waiting for the $stage prompt."
                 }
+                if (-not $readTask.IsCompleted) { continue }
               }
-              if (-not $readTask.IsCompleted) { throw "Timed out waiting for DigiShell prompt after $stage." }
-              $line = $readTask.Result
-              if ($null -eq $line) { throw "DigiShell closed output while waiting for the $stage prompt." }
-              [void]$script:validatorOutput.AppendLine($line)
-              Write-Host $line
-              if ($line -match '^\s*dsh>\s*$') { return }
+              $count = $readTask.Result
+              if ($count -le 0) { throw "DigiShell closed output while waiting for the $stage prompt." }
+              $chunk = [string]::new($buffer, 0, $count)
+              [void]$script:validatorOutput.Append($chunk)
+              [void]$promptBuffer.Append($chunk)
+              Write-Host -NoNewline $chunk
+              if ($promptBuffer.ToString() -match '(?s)(?:^|\r?\n)\s*dsh>\s*$') { return }
+              $readTask = $proc.StandardOutput.ReadAsync($buffer, 0, $buffer.Length)
             }
             throw "Timed out waiting for DigiShell prompt after $stage."
           }
