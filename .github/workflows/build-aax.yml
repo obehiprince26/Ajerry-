@@ -106,6 +106,7 @@ jobs:
           if (-not $proc.Start()) { throw "DigiShell did not start." }
           $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
           $stderrTask = $proc.StandardError.ReadToEndAsync()
+          $exitCode = $null
           try {
             $proc.StandardInput.WriteLine("load_dish aaxval")
             $proc.StandardInput.WriteLine("listtests")
@@ -120,13 +121,14 @@ jobs:
           }
           finally {
             if ($proc.HasExited) {
+              $exitCode = $proc.ExitCode
               $output = $stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result
               $output | Set-Content -Path $log
               $output | Write-Host
             }
             $proc.Dispose()
           }
-          if ($proc.ExitCode -ne 0) { throw "DigiShell exited with a nonzero code. See validator log artifact." }
+          if ($exitCode -ne 0) { throw "DigiShell exited with code $exitCode. See validator log artifact." }
           if ($output -match "(?im)\b(fatal error|unhandled exception|failed to load dish)\b") {
             throw "DigiShell reported a fatal startup/load error. See validator log artifact."
           }
