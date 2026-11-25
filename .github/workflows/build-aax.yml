@@ -106,23 +106,32 @@ jobs:
           if (-not $proc.Start()) { throw "DigiShell did not start." }
           $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
           $stderrTask = $proc.StandardError.ReadToEndAsync()
-          $proc.StandardInput.WriteLine("load_dish aaxval")
-          $proc.StandardInput.WriteLine("listtests")
-          $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
-          $proc.StandardInput.Close()
-          if (-not $proc.WaitForExit(900000)) {
-            $proc.Kill()
-            throw "DigiShell Validator timed out after 15 minutes."
+          try {
+            $proc.StandardInput.WriteLine("load_dish aaxval")
+            $proc.StandardInput.WriteLine("listtests")
+            $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
+            $proc.StandardInput.WriteLine("exit")
+            $proc.StandardInput.Close()
+            if (-not $proc.WaitForExit(900000)) {
+              $proc.Kill()
+              $proc.WaitForExit()
+              throw "DigiShell Validator timed out after 15 minutes."
+            }
           }
-          $output = $stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result
-          $output | Set-Content -Path $log
-          $output | Write-Host
-          if ($proc.ExitCode -ne 0) { throw "DigiShell exited with code $($proc.ExitCode). See validator log artifact." }
+          finally {
+            if ($proc.HasExited) {
+              $output = $stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result
+              $output | Set-Content -Path $log
+              $output | Write-Host
+            }
+            $proc.Dispose()
+          }
+          if ($proc.ExitCode -ne 0) { throw "DigiShell exited with a nonzero code. See validator log artifact." }
           if ($output -match "(?im)\b(fatal error|unhandled exception|failed to load dish)\b") {
             throw "DigiShell reported a fatal startup/load error. See validator log artifact."
           }
-          Write-Host "DigiShell process completed; review individual test results in the output and log."
-
+          Write-Host "DigiShell process completed; individual test results must be reviewed."
+          
       - name: Upload DigiShell test log
         if: always()
         uses: actions/upload-artifact@v4
