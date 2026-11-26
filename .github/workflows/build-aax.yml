@@ -127,8 +127,9 @@ jobs:
               read_until(pty, "dsh>", 90, "startup")
               pty.write("load_dish aaxval\r")
               read_until(pty, "dsh>", 180, "loading aaxval")
-              pty.write('runtests "' + plugin + '"\r')
-              read_until(pty, "dsh>", 900, "AAX Validator suite")
+              command = 'runtest {test: test.describe_validation, path: "' + plugin + '", stringformat: yaml}\r'
+              pty.write(command)
+              read_until(pty, "dsh>", 900, "AAX describe validation")
               output = "".join(transcript)
               Path(log_path).write_text(output, encoding="utf-8", errors="replace")
               if "cmd_result:" not in output:
