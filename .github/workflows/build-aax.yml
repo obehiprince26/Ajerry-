@@ -121,9 +121,9 @@ jobs:
           pty = PtyProcess.spawn(dsh, cwd=str(Path(dsh).parent), dimensions=(40, 160))
           try:
               read_until(pty, "dsh>", 90, "startup")
-              pty.write("load_dish aaxval\\r")
+              pty.write("load_dish aaxval\r")
               read_until(pty, "dsh>", 180, "loading aaxval")
-              pty.write('runtests "' + plugin + '"\\r')
+              pty.write('runtests "' + plugin + '"\r')
               read_until(pty, "dsh>", 900, "AAX Validator suite")
               output = "".join(transcript)
               Path(log_path).write_text(output, encoding="utf-8", errors="replace")
@@ -133,7 +133,7 @@ jobs:
                   raise RuntimeError("AAX Validator reported an aborted or failed test.")
               if "E_COMPLETED_PASS" not in output:
                   raise RuntimeError("No E_COMPLETED_PASS result; validation is not confirmed.")
-              pty.write("exit\\r")
+              pty.write("exit\r")
               print("AAX Validator reported E_COMPLETED_PASS.")
           finally:
               if pty.isalive():
