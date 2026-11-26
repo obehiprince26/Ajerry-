@@ -104,6 +104,7 @@ jobs:
 
           def read_until(pty, token, timeout, stage):
               deadline = time.time() + timeout
+              received = ""
               while time.time() < deadline:
                   try:
                       chunk = pty.read(4096)
@@ -111,8 +112,11 @@ jobs:
                       chunk = ""
                   if chunk:
                       transcript.append(chunk)
+                      received += chunk
                       print(chunk, end="", flush=True)
-                      if token in "".join(transcript[-20:]):
+                      # Match only output received AFTER this command was sent.
+                      # The previous dsh> prompt must not satisfy the next wait.
+                      if token in received:
                           return
                   elif not pty.isalive():
                       raise RuntimeError(f"DigiShell exited during {stage}")
