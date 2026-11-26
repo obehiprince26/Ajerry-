@@ -69,6 +69,18 @@ jobs:
               Write-Host ("RESOURCE: " + $_.FullName + " [" + $_.Length + " bytes]")
             }
 
+          Write-Host "=== VALIDATOR README CONTENT ==="
+          $readme = Get-ChildItem -Path $toolRoot -Filter "DigiShell_AAXValidator_ReadMe.txt" -Recurse | Select-Object -First 1
+          if ($readme) { Get-Content -Path $readme.FullName -Raw | Write-Host } else { Write-Host "README_NOT_FOUND" }
+          Write-Host "=== VALIDATOR MAIN.VALCONFIG CONTENT ==="
+          $mainConfig = Get-ChildItem -Path $toolRoot -Filter "Main.valconfig" -Recurse | Select-Object -First 1
+          if ($mainConfig) { Get-Content -Path $mainConfig.FullName -Raw | Write-Host } else { Write-Host "MAIN_VALCONFIG_NOT_FOUND" }
+          Write-Host "=== VALIDATOR CONFIG CONTENTS ==="
+          Get-ChildItem -Path $toolRoot -Filter "*.valconfig" -Recurse -File | ForEach-Object {
+            Write-Host ("--- " + $_.FullName + " ---")
+            Get-Content -Path $_.FullName -Raw | Write-Host
+          }
+
       - name: Fetch JUCE 8.0.8
         uses: actions/checkout@v4
         with:
