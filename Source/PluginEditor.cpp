@@ -132,7 +132,7 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
     keyBox.addItemList(juce::StringArray{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},1);
     keyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.parameters,"tuneKey",keyBox);
     addAndMakeVisible(scaleBox);
-    scaleBox.addItemList(juce::StringArray{"Major","Natural Minor","Chromatic"},1);
+    scaleBox.addItemList(juce::StringArray{"Major","Minor","Chromatic"},1);
     scaleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.parameters,"tuneScale",scaleBox);
     keyBox.setColour(juce::ComboBox::textColourId,juce::Colour(gold));
     keyBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(black));
@@ -270,13 +270,14 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
         listen(p); text({p.getX()+8,p.getY()+108,p.getWidth()-16,22},"Listen to room noise 1 min",11);
         text({p.getX()+8,p.getY()+138,p.getWidth()-16,24},"SUGGESTED THRESHOLD: ---",12);
         text({p.getX()+8,p.getY()+164,p.getWidth()-16,24},"SUGGESTED RANGE: ---",12);
+        text({p.getX()+8,p.getY()+190,p.getWidth()-16,34},"Press LISTEN to show suggestion\nSuggestion Only, You Set It Yourself",10);
         text({p.getX()+8,p.getBottom()-58,p.getWidth()-16,42},"GATE OPEN       |       GATE CLOSED",11);
         text(panels[1].removeFromTop(30),"GATE CONTROLS");
         text({panels[1].getX()+8,panels[1].getBottom()-48,panels[1].getWidth()-16,30},"THRESHOLD  /  RANGE",11);
     } else if (currentTab==1) {
         auto p=panels[0]; text(p.removeFromTop(30),"BEAT + KEY DETECTOR"); listen(p);
-        text({p.getX()+8,p.getY()+108,p.getWidth()-16,24},"Key: A Minor     |     Key Lock ON",12);
-        text({p.getX()+8,p.getY()+135,p.getWidth()-16,22},"BPM: 110     Confidence: 95%",12);
+        text({p.getX()+8,p.getY()+108,p.getWidth()-16,24},"Key: C Major     |     Key Lock ON",12);
+        text({p.getX()+8,p.getY()+135,p.getWidth()-16,22},"BPM: --     Confidence: --",12);
         text({p.getX()+8,p.getY()+162,p.getWidth()-16,22},"AUTO APPLIED",12);
         text({p.getX()+8,p.getBottom()-62,p.getWidth()-16,46},"AUTO DETECT KEY - 1 MIN\nLOCK THIS KEY     DETECTED: ---",10);
         auto q=panels[1]; text(q.removeFromTop(28),"VOCAL AUTO-TUNE");
@@ -288,7 +289,8 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
     } else if (currentTab==2) {
         text(panels[0].removeFromTop(30),"VOCAL LISTEN + SUGGESTIONS"); listen(panels[0]);
         text({panels[0].getX()+8,panels[0].getY()+108,panels[0].getWidth()-16,52},
-             "SUGGESTED HIGH-PASS: ---\nSUGGESTED LOW-PASS: ---",11);
+             "SUGGESTED HIGH-PASS: 80Hz\nSUGGESTED LOW-PASS: 16kHz",11);
+        text({panels[0].getX()+8,panels[0].getY()+164,panels[0].getWidth()-16,34},"Press LISTEN to show suggestion\nSuggestion Only, You Set It Yourself",9);
         text(panels[0].reduced(8).withY(panels[0].getBottom()-55).withHeight(40),"APPLY SUGGESTION",11);
         text(panels[1].removeFromTop(30),"HIGH-PASS / LOW-PASS");
         text(panels[2].removeFromTop(30),"ANALYSIS - EQ CURVE");
@@ -312,11 +314,11 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
         text(panels[2].removeFromTop(30),currentTab==3?"GAIN NORMAL":"ANALYSIS");
         if(currentTab==3){
             text({panels[1].getX()+8,panels[1].getBottom()-90,panels[1].getWidth()-16,70},
-                 "Stage 1 GENTLE LA-2A\n-> Stage 2 CATCHER 1176\nSERIAL INSIDE",10);
-            text({panels[2].getX()+8,panels[2].getBottom()-60,panels[2].getWidth()-16,48},"GAIN NORMAL - YOU SET IT YOURSELF",10);
+                 "Stage 1 GENTLE LA-2A -> Stage 2 CATCHER 1176\nSERIAL INSIDE - ONE COMPRESSOR DOES BOTH",9);
+            text({panels[2].getX()+8,panels[2].getBottom()-60,panels[2].getWidth()-16,48},"GAIN NORMAL - YOU SET IT YOURSELF\nSUGGESTED THRESHOLD: -18  /  RATIO: 3",9);
         } else if(currentTab==4 || currentTab==5){
             text({panels[0].getX()+8,panels[0].getBottom()-60,panels[0].getWidth()-16,48},
-                 currentTab==4?"Guitar   VOCALS   Mix Bus":"Verse   Chorus   Rap   Trap   Hook",10);
+                 currentTab==4?"GUITAR     VOCALS     MIX BUS\nVOCALS SELECTED":"VERSE   CHORUS   RAP   TRAP   HOOK\nCHORUS SELECTED",9);
         } else {
             juce::Path wave; const auto r=panels[2].reduced(18,55);
             wave.startNewSubPath((float)r.getX(),(float)r.getCentreY());
