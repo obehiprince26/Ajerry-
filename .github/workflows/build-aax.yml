@@ -2,8 +2,6 @@ name: Build AJERRY AAX for Pro Tools
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
   push:
     branches: [main]
     paths:
@@ -192,6 +190,6 @@ jobs:
           if (-not (Test-Path -LiteralPath $plugin)) { throw "Validated AAX bundle is missing." }
           $asset = Join-Path $env:RUNNER_TEMP "AJERRY-AAX-validated.zip"
           Compress-Archive -LiteralPath $plugin -DestinationPath $asset -CompressionLevel Optimal
-          $tag = "ajerry-aax-2026.11.26"
-          gh release create $tag "$asset#AJERRY AAX (DigiShell validated)" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "AJERRY AAX — DigiShell Validated" --notes "AAX build and DigiShell Validator passed. Validator result: E_COMPLETED_PASS. Source commit: $env:GITHUB_SHA."
+          $tag = "ajerry-aax-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
+          gh release create $tag "$asset#AJERRY AAX (DigiShell validated)" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "AJERRY AAX — DigiShell Validated (Run $env:GITHUB_RUN_NUMBER)" --notes "AAX build and DigiShell Validator passed. Validator result: E_COMPLETED_PASS. Workflow run: $env:GITHUB_RUN_ID (attempt $env:GITHUB_RUN_ATTEMPT). Source commit: $env:GITHUB_SHA."
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation or asset upload failed." }
