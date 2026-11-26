@@ -300,30 +300,55 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
 
 void AjerryVST3AudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced(8);
+    auto area=getLocalBounds().reduced(8);
     titleLabel.setBounds(area.removeFromTop(28));
-
-    auto tabs = area.removeFromTop(32);
-    const int tabWidth = tabs.getWidth() / 8;
-    for (int i = 0; i < 8; ++i)
-        tabButtons[i].setBounds(tabs.removeFromLeft(i == 7 ? tabs.getWidth() : tabWidth).reduced(2));
-
+    auto tabs=area.removeFromTop(32);
+    const int tabWidth=tabs.getWidth()/8;
+    for(int i=0;i<8;++i)
+        tabButtons[i].setBounds(tabs.removeFromLeft(i==7?tabs.getWidth():tabWidth).reduced(2));
     subHeaderLabel.setBounds(area.removeFromTop(22));
-    auto controlArea = area.withTrimmedBottom(105).reduced(12, 8);
-    const int columns = juce::jmax(1, activeKnobCount);
-    const int columnWidth = controlArea.getWidth() / columns;
 
-    for (int i = 0; i < activeKnobCount; ++i)
-    {
-        auto column = controlArea.removeFromLeft(i == activeKnobCount - 1 ? controlArea.getWidth() : columnWidth);
-        knobLabels[i].setBounds(column.removeFromTop(28));
-        auto knobBounds = column.withSizeKeepingCentre(190, 190);
-        knobs[i].setBounds(knobBounds.reduced(10));
+    const int panelTop=100;
+    const int panelBottom=116;
+    const int panelX=18;
+    const int panelWidth=getWidth()-36;
+    const int panelHeight=getHeight()-panelTop-panelBottom;
+    const int columns=(currentTab<=1)?2:3;
+    juce::Rectangle<int> panels[3];
+    const int colWidth=panelWidth/columns;
+    for(int i=0;i<columns;++i)
+        panels[i]={panelX+i*colWidth+6,panelTop+6,
+                   (i==columns-1?panelWidth-i*colWidth:colWidth)-12,panelHeight-12};
+
+    for(int i=0;i<3;++i) {
+        knobs[i].setVisible(false);
+        knobLabels[i].setVisible(false);
+    }
+    auto placeKnob=[&](int knob,juce::Rectangle<int> panel,int slot,int slots) {
+        const int w=panel.getWidth()/slots;
+        auto cell=juce::Rectangle<int>(panel.getX()+slot*w,panel.getY()+42,w,panel.getHeight()-90);
+        knobLabels[knob].setBounds(cell.removeFromTop(22));
+        knobs[knob].setBounds(cell.withSizeKeepingCentre(116,116));
+        knobs[knob].setVisible(true);
+        knobLabels[knob].setVisible(true);
+    };
+    if(currentTab<=1) {
+        // The left panel remains the detector/listen area; both rotary controls stay in the right panel.
+        placeKnob(0,panels[1],0,2);
+        placeKnob(1,panels[1],1,2);
+    } else if(currentTab==2) {
+        placeKnob(0,panels[1],0,2);
+        placeKnob(1,panels[1],1,2);
+    } else {
+        for(int i=0;i<activeKnobCount;++i)
+            placeKnob(i,panels[i],0,1);
     }
 
-    infoLabel.setBounds(10, getHeight() - 140, getWidth() - 20, 22);
-    keyBox.setBounds(getWidth()/2-180,getHeight()-112,110,26);
-    scaleBox.setBounds(getWidth()/2-55,getHeight()-112,235,26);
-    footerLabel.setBounds(10, getHeight() - 34, getWidth() - 20, 22);
-    bypassButton.setBounds(getWidth() / 2 - 60, getHeight() - 82, 120, 26);
+    infoLabel.setBounds(18,getHeight()-82,getWidth()-36,18);
+    keyBox.setBounds(panels[1].getX()+12,panels[1].getBottom()-74,panels[1].getWidth()-24,24);
+    scaleBox.setBounds(panels[1].getX()+12,panels[1].getBottom()-44,panels[1].getWidth()-24,24);
+    keyBox.setVisible(currentTab==1);
+    scaleBox.setVisible(currentTab==1);
+    bypassButton.setBounds(getWidth()/2-60,getHeight()-62,120,24);
+    footerLabel.setBounds(10,getHeight()-30,getWidth()-20,20);
 }
