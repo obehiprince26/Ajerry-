@@ -128,7 +128,7 @@ jobs:
               [void]$script:validatorOutput.Append($chunk)
               [void]$promptBuffer.Append($chunk)
               Write-Host -NoNewline $chunk
-              if ($promptBuffer.ToString() -match '(?s)(?:^|\r?\n)\s*dsh>\s*$') { return }
+              if ($promptBuffer.ToString().Contains('dsh>')) { return }
               $readTask = $proc.StandardOutput.ReadAsync($buffer, 0, $buffer.Length)
             }
             throw "Timed out waiting for DigiShell prompt after $stage."
