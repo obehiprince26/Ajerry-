@@ -24,6 +24,13 @@ private:
     juce::Label titleLabel, subHeaderLabel, infoLabel, footerLabel;
     juce::TextButton tabButtons[8];
     juce::String tabNames[8] = {"1 GATE", "2 SPOTON", "3 EQ", "4 COMP", "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"};
+    // Custom gold gear-edge rotary face from the locked AJERRY reference.
+    class GoldKnobLookAndFeel final : public juce::LookAndFeel_V4
+    {
+    public:
+        void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    };
+    GoldKnobLookAndFeel goldKnobLookAndFeel;
     juce::Slider knobs[3];
     juce::Label knobLabels[3];
     juce::TextButton bypassButton;
