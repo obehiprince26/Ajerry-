@@ -82,8 +82,8 @@ jobs:
         timeout-minutes: 20
         run: |
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
-          $dsh = Join-Path $toolRoot "DigiShell\AAXValidatorResources\Tools\dsh.exe"
-          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          $dsh = Join-Path $toolRoot "DigiShell\\AAXValidatorResources\\Tools\\dsh.exe"
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\\AJERRY_artefacts\\Release\\AAX\\AJERRY CHANNEL STRIP - Compact.aaxplugin"
           $log = Join-Path $env:RUNNER_TEMP "ajerry-digshell-validator.log"
           if (-not (Test-Path $dsh)) {
             $found = Get-ChildItem -Path $toolRoot -Filter "dsh.exe" -Recurse | Select-Object -First 1
@@ -91,102 +91,59 @@ jobs:
           }
           if (-not (Test-Path $dsh)) { throw "DigiShell dsh.exe was not found." }
           if (-not (Test-Path $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
-          Write-Host "DigiShell: $dsh"
-          Write-Host "Plugin under test: $plugin"
-          $psi = [System.Diagnostics.ProcessStartInfo]::new()
-          $psi.FileName = $dsh
-          $psi.WorkingDirectory = Split-Path $dsh -Parent
-          $psi.UseShellExecute = $false
-          $psi.RedirectStandardInput = $true
-          $psi.RedirectStandardOutput = $true
-          $psi.RedirectStandardError = $false
-          $psi.CreateNoWindow = $true
 
-          $proc = [System.Diagnostics.Process]::new()
-          $proc.StartInfo = $psi
-          if (-not $proc.Start()) { throw "DigiShell did not start." }
+          # DigiShell requires a real terminal. Redirected .NET stdin/stdout
+          # suppresses its interactive prompt, so drive it through Windows ConPTY.
+          python -m pip install --disable-pip-version-check pywinpty
+          @'
+          import sys, time
+          from pathlib import Path
+          from winpty import PtyProcess
 
-          $script:validatorOutput = [System.Text.StringBuilder]::new()
-          function Read-DigiShellPrompt([int]$timeoutSeconds, [string]$stage) {
-            $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
-            $promptBuffer = [System.Text.StringBuilder]::new()
-            $buffer = New-Object char[] 4096
-            # Read characters, not lines: DigiShell's interactive dsh> prompt
-            # is not guaranteed to end with a newline.
-            $readTask = $proc.StandardOutput.ReadAsync($buffer, 0, $buffer.Length)
-            while ([DateTime]::UtcNow -lt $deadline) {
-              if (-not $readTask.IsCompleted) {
-                [void]$readTask.Wait(1000)
-                if ($proc.HasExited -and -not $readTask.IsCompleted) {
-                  throw "DigiShell exited while waiting for the $stage prompt."
-                }
-                if (-not $readTask.IsCompleted) { continue }
-              }
-              $count = $readTask.Result
-              if ($count -le 0) { throw "DigiShell closed output while waiting for the $stage prompt." }
-              $chunk = [string]::new($buffer, 0, $count)
-              [void]$script:validatorOutput.Append($chunk)
-              [void]$promptBuffer.Append($chunk)
-              Write-Host -NoNewline $chunk
-              if ($promptBuffer.ToString().Contains('dsh>')) { return }
-              $readTask = $proc.StandardOutput.ReadAsync($buffer, 0, $buffer.Length)
-            }
-            throw "Timed out waiting for DigiShell prompt after $stage."
-          }
+          dsh = sys.argv[1]
+          plugin = sys.argv[2]
+          log_path = sys.argv[3]
+          transcript = []
 
-          try {
-            # Wait until DigiShell is fully initialized before sending commands.
-            Read-DigiShellPrompt 60 "startup"
+          def read_until(pty, token, timeout, stage):
+              deadline = time.time() + timeout
+              while time.time() < deadline:
+                  try:
+                      chunk = pty.read(4096, timeout=1)
+                  except EOFError:
+                      chunk = ""
+                  if chunk:
+                      transcript.append(chunk)
+                      print(chunk, end="", flush=True)
+                      if token in "".join(transcript[-20:]):
+                          return
+                  elif not pty.isalive():
+                      raise RuntimeError(f"DigiShell exited during {stage}")
+              raise TimeoutError(f"Timed out waiting for {token!r} during {stage}")
 
-            $proc.StandardInput.WriteLine("load_dish aaxval")
-            $proc.StandardInput.Flush()
-            Read-DigiShellPrompt 120 "loading the aaxval dish"
+          pty = PtyProcess.spawn(dsh, cwd=str(Path(dsh).parent), dimensions=(40, 160))
+          try:
+              read_until(pty, "dsh>", 90, "startup")
+              pty.write("load_dish aaxval\r")
+              read_until(pty, "dsh>", 180, "loading aaxval")
+              pty.write('runtests "' + plugin + '"\r')
+              read_until(pty, "dsh>", 900, "AAX Validator suite")
+              output = "".join(transcript)
+              Path(log_path).write_text(output, encoding="utf-8", errors="replace")
+              if "cmd_result:" not in output:
+                  raise RuntimeError("No validator cmd_result was returned.")
+              if any(x in output for x in ("E_ABORTED", "E_COMPLETED_FAIL", "E_FAILED", "fatal error", "unhandled exception")):
+                  raise RuntimeError("AAX Validator reported an aborted or failed test.")
+              if "E_COMPLETED_PASS" not in output:
+                  raise RuntimeError("No E_COMPLETED_PASS result; validation is not confirmed.")
+              pty.write("exit\r")
+              print("AAX Validator reported E_COMPLETED_PASS.")
+          finally:
+              if pty.isalive():
+                  pty.terminate(force=True)
+          '@ | Set-Content -Path (Join-Path $env:RUNNER_TEMP "run_aax_validator.py") -Encoding utf8
+          python (Join-Path $env:RUNNER_TEMP "run_aax_validator.py") $dsh $plugin $log
 
-            # Keep stdin open while the complete validator suite is running.
-            $proc.StandardInput.WriteLine('runtests "' + $plugin + '"')
-            $proc.StandardInput.Flush()
-            Read-DigiShellPrompt 900 "AAX Validator tests"
-
-            $output = $script:validatorOutput.ToString()
-            if ($output -notmatch '(?im)cmd_result:') {
-              throw "DigiShell returned to its prompt without a validator cmd_result."
-            }
-            if ($output -match '(?im)\b(E_ABORTED|E_COMPLETED_FAIL|E_FAILED|fatal error|unhandled exception)\b') {
-              throw "AAX Validator reported an aborted or failed result. Review the uploaded test log."
-            }
-            if ($output -notmatch '(?im)E_COMPLETED_PASS') {
-              throw "No E_COMPLETED_PASS result was found. Validation is not confirmed; review the uploaded test log."
-            }
-
-            $proc.StandardInput.WriteLine("exit")
-            $proc.StandardInput.Flush()
-            if (-not $proc.WaitForExit(30000)) {
-              $proc.StandardInput.Close()
-              if (-not $proc.WaitForExit(10000)) {
-                $proc.Kill()
-                $proc.WaitForExit()
-              }
-            }
-            $output | Set-Content -Path $log
-            Write-Host "DigiShell AAX Validator session completed."
-          }
-          catch {
-            $output = $script:validatorOutput.ToString()
-            $output | Set-Content -Path $log
-            throw
-          }
-          finally {
-            if (-not $proc.HasExited) {
-              $proc.Kill()
-              $proc.WaitForExit()
-            }
-            $proc.Dispose()
-          }
-          if ($output -match '(?im)\b(E_ABORTED|E_COMPLETED_FAIL|E_FAILED|fatal error|unhandled exception)\b') {
-            throw "AAX Validator reported an aborted or failed result. See validator log artifact."
-          }
-          Write-Host "AAX Validator returned successful test status."
-          
       - name: Upload DigiShell test log
         if: always()
         uses: actions/upload-artifact@v4
