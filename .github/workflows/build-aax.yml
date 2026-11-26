@@ -13,7 +13,7 @@ on:
       - "JUCE/**"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-aax:
@@ -181,3 +181,17 @@ jobs:
           name: AJERRY-AAX
           path: build/AJERRY_artefacts/Release/AAX/
           if-no-files-found: error
+
+      - name: Publish validated AAX as GitHub Release asset
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          if (-not (Test-Path -LiteralPath $plugin)) { throw "Validated AAX bundle is missing." }
+          $asset = Join-Path $env:RUNNER_TEMP "AJERRY-AAX-validated.zip"
+          Compress-Archive -LiteralPath $plugin -DestinationPath $asset -CompressionLevel Optimal
+          $tag = "ajerry-aax-2026.11.26"
+          gh release create $tag "$asset#AJERRY AAX (DigiShell validated)" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "AJERRY AAX — DigiShell Validated" --notes "AAX build and DigiShell Validator passed. Validator result: E_COMPLETED_PASS. Source commit: $env:GITHUB_SHA."
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation or asset upload failed." }
