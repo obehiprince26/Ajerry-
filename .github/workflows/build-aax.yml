@@ -103,7 +103,7 @@ jobs:
         timeout-minutes: 20
         run: |
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
-          $dsh = Join-Path $toolRoot "DigiShell\\AAXValidatorResources\\Tools\\dsh.exe"
+          # Use the top-level DigiShell executable: its sibling "dishes" directory\n          # contains aaxval.dish. The nested Tools\\dsh.exe cannot discover it.\n          $dsh = Join-Path $toolRoot "DigiShell\\dsh.exe"
           $plugin = Join-Path $env:GITHUB_WORKSPACE "build\\AJERRY_artefacts\\Release\\AAX\\AJERRY CHANNEL STRIP - Compact.aaxplugin"
           $log = Join-Path $env:RUNNER_TEMP "ajerry-digshell-validator.log"
           if (-not (Test-Path $dsh)) {
