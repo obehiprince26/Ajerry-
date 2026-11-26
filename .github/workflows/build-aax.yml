@@ -59,6 +59,15 @@ jobs:
           Get-ChildItem -Path $toolRoot -Recurse -File |
             Where-Object { $_.Extension -in ".exe", ".bat", ".cmd" } |
             ForEach-Object { Write-Host ("TOOL_CANDIDATE: " + $_.FullName) }
+          Write-Host "=== DIGISHELL / VALIDATOR RESOURCE INVENTORY ==="
+          Get-ChildItem -Path $toolRoot -Recurse -File |
+            Where-Object {
+              $_.Extension -in ".dish", ".dsh", ".xml", ".json", ".yaml", ".yml", ".txt", ".md", ".dll" -or
+              $_.Name -match "aaxval|aaxh|dish|manifest|readme|config"
+            } |
+            ForEach-Object {
+              Write-Host ("RESOURCE: " + $_.FullName + " [" + $_.Length + " bytes]")
+            }
 
       - name: Fetch JUCE 8.0.8
         uses: actions/checkout@v4
