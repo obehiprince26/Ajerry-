@@ -188,21 +188,114 @@ void AjerryVST3AudioProcessorEditor::showTab(int index)
 void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(black));
-    g.setColour(juce::Colour(gold));
+    const auto goldColour = juce::Colour(gold);
+    g.setColour(goldColour);
     g.drawRect(getLocalBounds(), 1);
-
-    auto boxes = getLocalBounds().reduced(10, 110).withTrimmedBottom(105);
-    const int count = activeKnobCount;
-    const int boxWidth = boxes.getWidth() / count;
-    for (int i = 0; i < count; ++i)
-    {
-        auto box = boxes.removeFromLeft(i == count - 1 ? boxes.getWidth() : boxWidth).reduced(4);
-        g.drawRect(box, 1);
+    const int top = 96;
+    const int bottom = 112;
+    auto area = juce::Rectangle<int>(14, top, getWidth()-28, getHeight()-top-bottom);
+    const int columns = (currentTab <= 1) ? 2 : 3;
+    const int colW = area.getWidth()/columns;
+    juce::Rectangle<int> panels[3];
+    for (int i=0;i<columns;++i) {
+        panels[i] = { area.getX()+i*colW+4, area.getY()+4,
+                      (i==columns-1 ? area.getRight()-(area.getX()+i*colW) : colW)-8,
+                      area.getHeight()-8 };
+        g.setColour(goldColour.withAlpha(0.8f));
+        g.drawRoundedRectangle(panels[i].toFloat(), 5.0f, 1.2f);
     }
-
-    // The lower strip is intentionally a simple status rail, not a fake signal meter.
-    g.setColour(juce::Colour(green).withAlpha(0.8f));
-    g.drawRect(18, getHeight() - 76, getWidth() - 36, 1);
+    auto text = [&](juce::Rectangle<int> r, const juce::String& s, int size=14,
+                    juce::Justification j=juce::Justification::centred) {
+        g.setColour(juce::Colour(0xFFFFE58A));
+        g.setFont(juce::Font((float)size, juce::Font::bold));
+        g.drawFittedText(s, r, j, 2);
+    };
+    auto listen = [&](juce::Rectangle<int> r) {
+        const int d=58; auto b=juce::Rectangle<int>(r.getCentreX()-d/2,r.getY()+42,d,d);
+        g.setColour(juce::Colour(0xFFB51F25)); g.fillEllipse(b.toFloat());
+        g.setColour(juce::Colours::white); g.setFont(juce::Font(12.0f,juce::Font::bold));
+        g.drawFittedText("LISTEN",b,juce::Justification::centred,1);
+    };
+    auto meter = [&](int y, const juce::String& heading) {
+        text({24,y,getWidth()-48,20},heading,13);
+        const int x=95,w=getWidth()-190;
+        g.setColour(juce::Colour(0xFF26B85A)); g.fillRect(x,y+25,w/3,12);
+        g.setColour(juce::Colour(0xFFFFC928)); g.fillRect(x+w/3,y+25,w/3,12);
+        g.setColour(juce::Colour(0xFFE23B35)); g.fillRect(x+2*w/3,y+25,w/3,12);
+        g.setColour(juce::Colours::white);
+        juce::Path pointer; pointer.addTriangle((float)(x+w/3), (float)(y+17),
+            (float)(x+w/3-7),(float)(y+7),(float)(x+w/3+7),(float)(y+7));
+        g.fillPath(pointer);
+        text({x,y+39,w,16},"0       -3       -6       -12       -18",10);
+        text({x,y+55,w,16},"GREEN GOOD     /     YELLOW CAREFUL     /     RED TOO MUCH",10);
+    };
+    if (currentTab==0) {
+        auto p=panels[0]; text(p.removeFromTop(30),"ROOM NOISE ANALYSIS");
+        listen(p); text({p.getX()+8,p.getY()+108,p.getWidth()-16,22},"Listen to room noise 1 min",11);
+        text({p.getX()+8,p.getY()+138,p.getWidth()-16,24},"SUGGESTED THRESHOLD: ---",12);
+        text({p.getX()+8,p.getY()+164,p.getWidth()-16,24},"SUGGESTED RANGE: ---",12);
+        text({p.getX()+8,p.getBottom()-58,p.getWidth()-16,42},"GATE OPEN       |       GATE CLOSED",11);
+        text(panels[1].removeFromTop(30),"GATE CONTROLS");
+        text({panels[1].getX()+8,panels[1].getBottom()-48,panels[1].getWidth()-16,30},"THRESHOLD  /  RANGE",11);
+    } else if (currentTab==1) {
+        auto p=panels[0]; text(p.removeFromTop(30),"BEAT + KEY DETECTOR"); listen(p);
+        text({p.getX()+8,p.getY()+108,p.getWidth()-16,24},"Key: A Minor     |     Key Lock ON",12);
+        text({p.getX()+8,p.getY()+135,p.getWidth()-16,22},"BPM: 110     Confidence: 95%",12);
+        text({p.getX()+8,p.getY()+162,p.getWidth()-16,22},"AUTO APPLIED",12);
+        text({p.getX()+8,p.getBottom()-62,p.getWidth()-16,46},"AUTO DETECT KEY - 1 MIN\nLOCK THIS KEY     DETECTED: ---",10);
+        auto q=panels[1]; text(q.removeFromTop(28),"VOCAL AUTO-TUNE");
+        const int pianoY=q.getY()+38, keyW=(q.getWidth()-20)/12;
+        for(int i=0;i<12;++i){juce::Rectangle<int> k(q.getX()+10+i*keyW,pianoY,keyW-1,42);
+            g.setColour((i==0||i==2||i==4||i==5||i==7)?juce::Colour(0xFF27B86B):juce::Colours::white);
+            g.fillRect(k);g.setColour(juce::Colours::black);g.drawRect(k);}
+        text({q.getX()+8,q.getBottom()-52,q.getWidth()-16,20},"AMOUNT       SPEED",11);
+    } else if (currentTab==2) {
+        text(panels[0].removeFromTop(30),"VOCAL LISTEN + SUGGESTIONS"); listen(panels[0]);
+        text({panels[0].getX()+8,panels[0].getY()+108,panels[0].getWidth()-16,52},
+             "SUGGESTED HIGH-PASS: ---\nSUGGESTED LOW-PASS: ---",11);
+        text(panels[0].reduced(8).withY(panels[0].getBottom()-55).withHeight(40),"APPLY SUGGESTION",11);
+        text(panels[1].removeFromTop(30),"HIGH-PASS / LOW-PASS");
+        text(panels[2].removeFromTop(30),"ANALYSIS - EQ CURVE");
+        auto graph=panels[2].reduced(18,48);
+        g.setColour(juce::Colour(0xFF163D68));g.fillRect(graph);
+        g.setColour(juce::Colour(0xFF6EA9D9));
+        for(int i=1;i<5;++i)g.drawHorizontalLine(graph.getY()+i*graph.getHeight()/5,(float)graph.getX(),(float)graph.getRight());
+        for(int i=1;i<5;++i)g.drawVerticalLine(graph.getX()+i*graph.getWidth()/5,(float)graph.getY(),(float)graph.getBottom());
+        juce::Path curve;curve.startNewSubPath((float)graph.getX(),(float)(graph.getCentreY()+25));
+        curve.cubicTo((float)(graph.getX()+graph.getWidth()*.25f),(float)graph.getCentreY(),
+                      (float)(graph.getX()+graph.getWidth()*.7f),(float)(graph.getCentreY()-20),
+                      (float)graph.getRight(),(float)(graph.getCentreY()-10));
+        g.setColour(goldColour);g.strokePath(curve,juce::PathStrokeType(2.0f));
+        const juce::Colour dots[4]={juce::Colours::cyan,juce::Colours::limegreen,juce::Colours::orange,juce::Colours::violet};
+        for(int i=0;i<4;++i){g.setColour(dots[i]);g.fillEllipse((float)(graph.getX()+20+i*(graph.getWidth()-40)/3-5),(float)(graph.getCentreY()-5),10,10);}
+        text({panels[2].getX(),graph.getBottom()+4,panels[2].getWidth(),22},"LOW     LOW-MID     MID     HIGH",9);
+    } else {
+        const juce::String names[8]={"","","","COMPRESSOR","SOFTEN","DOUBLER","DELAY / ECHO","REVERB / ROOM"};
+        text(panels[0].removeFromTop(30),currentTab==3?"THRESHOLD":currentTab==4?"MODE":currentTab==5?"MODE":currentTab==6?"TIME / SPEED":"TIME / SIZE");
+        text(panels[1].removeFromTop(30),currentTab==3?"RATIO":currentTab==4?"AMOUNT":currentTab==5?"AMOUNT":currentTab==6?"DELAY / ECHO":"REVERB / ROOM");
+        text(panels[2].removeFromTop(30),currentTab==3?"GAIN NORMAL":"ANALYSIS");
+        if(currentTab==3){
+            text({panels[1].getX()+8,panels[1].getBottom()-90,panels[1].getWidth()-16,70},
+                 "Stage 1 GENTLE LA-2A\n-> Stage 2 CATCHER 1176\nSERIAL INSIDE",10);
+            text({panels[2].getX()+8,panels[2].getBottom()-60,panels[2].getWidth()-16,48},"GAIN NORMAL - YOU SET IT YOURSELF",10);
+        } else if(currentTab==4 || currentTab==5){
+            text({panels[0].getX()+8,panels[0].getBottom()-60,panels[0].getWidth()-16,48},
+                 currentTab==4?"Guitar   VOCALS   Mix Bus":"Verse   Chorus   Rap   Trap   Hook",10);
+        } else {
+            juce::Path wave; const auto r=panels[2].reduced(18,55);
+            wave.startNewSubPath((float)r.getX(),(float)r.getCentreY());
+            for(int i=1;i<100;++i){float x=(float)r.getX()+r.getWidth()*i/100.0f;
+                float env=currentTab==7?std::exp(-i/24.0f):std::exp(-i/45.0f);
+                float y=(float)r.getCentreY()+std::sin(i*1.7f)*r.getHeight()*0.35f*env;
+                wave.lineTo(x,y);}
+            g.setColour(juce::Colour(0xFF43A8FF));g.strokePath(wave,juce::PathStrokeType(2.0f));
+        }
+    }
+    if(currentTab==2) meter(getHeight()-102,"AJERRY LEARNING METER");
+    else if(currentTab==3) meter(getHeight()-102,"GAIN REDUCTION METER");
+    else if(currentTab==4||currentTab==5) meter(getHeight()-102,"AJERRY LEARNING METER");
+    g.setColour(goldColour.withAlpha(0.6f));
+    g.drawHorizontalLine(getHeight()-34,18.0f,(float)getWidth()-18.0f);
 }
 
 void AjerryVST3AudioProcessorEditor::resized()
