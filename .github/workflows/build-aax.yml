@@ -103,15 +103,14 @@ jobs:
         timeout-minutes: 20
         run: |
           $toolRoot = Join-Path $env:RUNNER_TEMP "AAX_Validation_Tools"
-          # Use the top-level DigiShell executable: its sibling "dishes" directory\n          # contains aaxval.dish. The nested Tools\\dsh.exe cannot discover it.\n          $dsh = Join-Path $toolRoot "DigiShell\\dsh.exe"
-          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\\AJERRY_artefacts\\Release\\AAX\\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          $dshMatches = Get-ChildItem -LiteralPath $toolRoot -Filter "dsh.exe" -File -Recurse |
+            Where-Object { $_.FullName -match '[\\/]DigiShell[\\/]dsh\.exe$' }
+          $dshExe = $dshMatches | Select-Object -First 1
+          if (-not $dshExe) { throw "DigiShell dsh.exe was not found under $toolRoot." }
+          $dshPath = $dshExe.FullName
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
           $log = Join-Path $env:RUNNER_TEMP "ajerry-digshell-validator.log"
-          if (-not (Test-Path $dsh)) {
-            $found = Get-ChildItem -Path $toolRoot -Filter "dsh.exe" -Recurse | Select-Object -First 1
-            if ($found) { $dsh = $found.FullName }
-          }
-          if (-not (Test-Path $dsh)) { throw "DigiShell dsh.exe was not found." }
-          if (-not (Test-Path $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
+          if (-not (Test-Path -LiteralPath $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
 
           # DigiShell requires a real terminal. Drive it through Windows ConPTY.
           python -m pip install --disable-pip-version-check pywinpty
@@ -165,7 +164,7 @@ jobs:
               if pty.isalive():
                   pty.terminate(force=True)
           '@ | Set-Content -Path (Join-Path $env:RUNNER_TEMP "run_aax_validator.py") -Encoding utf8
-          python (Join-Path $env:RUNNER_TEMP "run_aax_validator.py") $dsh $plugin $log
+          python (Join-Path $env:RUNNER_TEMP "run_aax_validator.py") $dshPath $plugin $log
 
       - name: Upload DigiShell test log
         if: always()
