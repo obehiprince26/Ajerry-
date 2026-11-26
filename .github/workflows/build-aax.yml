@@ -92,25 +92,22 @@ jobs:
           if (-not (Test-Path $dsh)) { throw "DigiShell dsh.exe was not found." }
           if (-not (Test-Path $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
 
-          # DigiShell requires a real terminal. Redirected .NET stdin/stdout
-          # suppresses its interactive prompt, so drive it through Windows ConPTY.
+          # DigiShell requires a real terminal. Drive it through Windows ConPTY.
           python -m pip install --disable-pip-version-check pywinpty
           @'
           import sys, time
           from pathlib import Path
           from winpty import PtyProcess
 
-          dsh = sys.argv[1]
-          plugin = sys.argv[2]
-          log_path = sys.argv[3]
+          dsh, plugin, log_path = sys.argv[1:4]
           transcript = []
 
           def read_until(pty, token, timeout, stage):
               deadline = time.time() + timeout
               while time.time() < deadline:
                   try:
-                      chunk = pty.read(4096, timeout=1)
-                  except EOFError:
+                      chunk = pty.read(4096)
+                  except (EOFError, OSError):
                       chunk = ""
                   if chunk:
                       transcript.append(chunk)
@@ -124,9 +121,9 @@ jobs:
           pty = PtyProcess.spawn(dsh, cwd=str(Path(dsh).parent), dimensions=(40, 160))
           try:
               read_until(pty, "dsh>", 90, "startup")
-              pty.write("load_dish aaxval\r")
+              pty.write("load_dish aaxval\\r")
               read_until(pty, "dsh>", 180, "loading aaxval")
-              pty.write('runtests "' + plugin + '"\r')
+              pty.write('runtests "' + plugin + '"\\r')
               read_until(pty, "dsh>", 900, "AAX Validator suite")
               output = "".join(transcript)
               Path(log_path).write_text(output, encoding="utf-8", errors="replace")
@@ -136,7 +133,7 @@ jobs:
                   raise RuntimeError("AAX Validator reported an aborted or failed test.")
               if "E_COMPLETED_PASS" not in output:
                   raise RuntimeError("No E_COMPLETED_PASS result; validation is not confirmed.")
-              pty.write("exit\r")
+              pty.write("exit\\r")
               print("AAX Validator reported E_COMPLETED_PASS.")
           finally:
               if pty.isalive():
