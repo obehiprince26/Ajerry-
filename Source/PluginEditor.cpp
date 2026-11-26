@@ -42,6 +42,41 @@ namespace
     };
 }
 
+void AjerryVST3AudioProcessorEditor::GoldKnobLookAndFeel::drawRotarySlider(
+    juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+    float rotaryStartAngle, float rotaryEndAngle, juce::Slider&)
+{
+    const float diameter = (float)juce::jmin(width, height) * 0.78f;
+    const float cx = (float)x + (float)width * 0.5f;
+    const float cy = (float)y + (float)height * 0.5f;
+    const float outer = diameter * 0.5f;
+    const float inner = outer * 0.78f;
+    juce::Path gear;
+    constexpr int teeth = 48;
+    for (int i = 0; i < teeth; ++i)
+    {
+        const float angle = juce::MathConstants<float>::twoPi * (float)i / (float)teeth
+                          - juce::MathConstants<float>::halfPi;
+        const float radius = (i % 4 < 2) ? outer : outer * 0.94f;
+        const juce::Point<float> point(cx + radius * std::cos(angle), cy + radius * std::sin(angle));
+        if (i == 0) gear.startNewSubPath(point); else gear.lineTo(point);
+    }
+    gear.closeSubPath();
+    g.setColour(juce::Colour(0xFFFFD700));
+    g.fillPath(gear);
+    g.setColour(juce::Colour(0xFF8A6D1A));
+    g.strokePath(gear, juce::PathStrokeType(1.2f));
+    g.setColour(juce::Colour(0xFF000000));
+    g.fillEllipse(cx - inner, cy - inner, inner * 2.0f, inner * 2.0f);
+
+    const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+    const float markerLength = inner * 0.78f;
+    g.setColour(juce::Colour(0xFFFFD700));
+    g.drawLine(cx, cy, cx + std::sin(angle) * markerLength,
+               cy - std::cos(angle) * markerLength, 3.0f);
+    g.fillEllipse(cx - 3.0f, cy - 3.0f, 6.0f, 6.0f);
+}
+
 AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor& p)
     : juce::AudioProcessorEditor(&p), proc(p)
 {
@@ -67,6 +102,7 @@ AjerryVST3AudioProcessorEditor::AjerryVST3AudioProcessorEditor(AjerryVST3AudioPr
     for (int i = 0; i < 3; ++i)
     {
         addAndMakeVisible(knobs[i]);
+        knobs[i].setLookAndFeel(&goldKnobLookAndFeel);
         knobs[i].setSliderStyle(juce::Slider::RotaryVerticalDrag);
         knobs[i].setTextBoxStyle(juce::Slider::TextBoxBelow, false, 76, 20);
         knobs[i].setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(gold));
