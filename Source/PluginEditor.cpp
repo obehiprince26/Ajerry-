@@ -8,15 +8,17 @@ namespace
 
     // These IDs are defined by AjerryVST3AudioProcessor::createParameterLayout().
     // Gate, SPOTON and EQ retain the two-control locked face; later modules use three.
+    // Only expose controls present in the locked reference face.
+    // Additional DSP parameters remain available internally and are not remapped.
     const char* const parameterIds[8][3] = {
         {"gate", "gateRange", nullptr},
         {"tune", "tuneSpeed", nullptr},
         {"hp", "lp", nullptr},
         {"threshold", "ratio", "gain"},
-        {"soften", "softenFreq", "softenMix"},
-        {"doubler", "doublerWidth", "doublerDelay"},
-        {"delayTime", "delayMix", "delayFeedback"},
-        {"reverbTime", "reverbMix", "reverbWidth"}
+        {"soften", nullptr, nullptr},
+        {"doubler", nullptr, nullptr},
+        {"delayTime", "delayMix", nullptr},
+        {"reverbTime", "reverbMix", nullptr}
     };
 
     const char* const knobNames[8][3] = {
@@ -24,10 +26,10 @@ namespace
         {"AMOUNT", "SPEED", ""},
         {"HIGH-PASS", "LOW-PASS", ""},
         {"THRESHOLD", "RATIO", "GAIN"},
-        {"AMOUNT", "FREQUENCY", "MIX"},
-        {"AMOUNT", "WIDTH", "DELAY"},
-        {"TIME", "MIX", "FEEDBACK"},
-        {"ROOM SIZE", "MIX", "WIDTH"}
+        {"AMOUNT", "", ""},
+        {"AMOUNT", "", ""},
+        {"TIME / SPEED", "DELAY / ECHO", ""},
+        {"TIME / SIZE", "REVERB / ROOM", ""}
     };
 
     const char* const footerText[8] = {
@@ -35,10 +37,10 @@ namespace
         "SPOTON - Beat grid and voiced-pitch analysis are separate",
         "AJERRY EQ PRO - HP removes rumble, LP reduces hiss",
         "AJERRY COMP PRO - Serial dynamics controls - normal gain staging",
-        "AJERRY SOFTEN - High-frequency smoothing and blend",
-        "AJERRY DOUBLER - Stereo width and short-delay control",
-        "AJERRY DELAY - Time, wet mix and feedback",
-        "AJERRY REVERB - Room size, wet mix and stereo width"
+        "AJERRY SOFTEN - Harshness / esses control",
+        "AJERRY DOUBLER - Doubled voice / stereo amount",
+        "AJERRY SIMPLE DELAY - Time controls speed; delay controls echo amount",
+        "AJERRY IMPROVED REVERB - Time sets room size; reverb keeps voice clear"
     };
 }
 
@@ -167,7 +169,9 @@ void AjerryVST3AudioProcessorEditor::attachControls(int index)
     for (auto& attachment : attachments)
         attachment.reset();
 
-    activeKnobCount = (index <= 2) ? 2 : 3;
+    activeKnobCount = index == 3 ? 3 :
+                      (index == 4 || index == 5) ? 1 :
+                      (index == 6 || index == 7) ? 2 : 2;
     for (int i = 0; i < activeKnobCount; ++i)
     {
         // All attachment IDs are checked against the processor parameter layout.
@@ -380,9 +384,16 @@ void AjerryVST3AudioProcessorEditor::resized()
     } else if(currentTab==2) {
         placeKnob(0,panels[1],0,2);
         placeKnob(1,panels[1],1,2);
-    } else {
-        for(int i=0;i<activeKnobCount;++i)
+    } else if(currentTab==3) {
+        for(int i=0;i<3;++i)
             placeKnob(i,panels[i],0,1);
+    } else if(currentTab==4 || currentTab==5) {
+        // Locked SOFTEN / DOUBLER face: one amount knob centered in panel two.
+        placeKnob(0,panels[1],0,1);
+    } else {
+        // Locked DELAY / REVERB face: time/size on left, wet echo/room on middle.
+        placeKnob(0,panels[0],0,1);
+        placeKnob(1,panels[1],0,1);
     }
 
     infoLabel.setBounds(18,getHeight()-82,getWidth()-36,18);
