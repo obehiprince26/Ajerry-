@@ -32,7 +32,7 @@ namespace
 
     const char* const footerText[8] = {
         "Step 1 of 8 - Attack / Hold / Release remain automatic",
-        "AJERRY SPOTON - Formant-aware pitch analysis controls",
+        "SPOTON - Beat grid and voiced-pitch analysis are separate",
         "AJERRY EQ PRO - HP removes rumble, LP reduces hiss",
         "AJERRY COMP PRO - Serial dynamics controls - normal gain staging",
         "AJERRY SOFTEN - High-frequency smoothing and blend",
@@ -276,10 +276,10 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
         text({panels[1].getX()+8,panels[1].getBottom()-48,panels[1].getWidth()-16,30},"THRESHOLD  /  RANGE",11);
     } else if (currentTab==1) {
         auto p=panels[0]; text(p.removeFromTop(30),"BEAT + KEY DETECTOR"); listen(p);
-        text({p.getX()+8,p.getY()+108,p.getWidth()-16,24},"Key: C Major     |     Key Lock ON",12);
-        text({p.getX()+8,p.getY()+135,p.getWidth()-16,22},"BPM: --     Confidence: --",12);
-        text({p.getX()+8,p.getY()+162,p.getWidth()-16,22},"AUTO APPLIED",12);
-        text({p.getX()+8,p.getBottom()-62,p.getWidth()-16,46},"AUTO DETECT KEY - 1 MIN\nLOCK THIS KEY     DETECTED: ---",10);
+        text({p.getX()+8,p.getY()+108,p.getWidth()-16,24},"DETECTED KEY: --     SCALE: --",12);
+        text({p.getX()+8,p.getY()+135,p.getWidth()-16,22},"BPM: --     CONFIDENCE: --",12);
+        text({p.getX()+8,p.getY()+162,p.getWidth()-16,22},"KEY LOCK: NOT ENGAGED",12);
+        text({p.getX()+8,p.getBottom()-62,p.getWidth()-16,46},"AUTO DETECT KEY - 1 MIN\nLOCK THIS KEY     DETECTED: --",10);
         auto q=panels[1]; text(q.removeFromTop(28),"VOCAL AUTO-TUNE");
         const int pianoY=q.getY()+38, keyW=(q.getWidth()-20)/12;
         for(int i=0;i<12;++i){juce::Rectangle<int> k(q.getX()+10+i*keyW,pianoY,keyW-1,42);
@@ -306,7 +306,10 @@ void AjerryVST3AudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(goldColour);g.strokePath(curve,juce::PathStrokeType(2.0f));
         const juce::Colour dots[4]={juce::Colours::cyan,juce::Colours::limegreen,juce::Colours::orange,juce::Colours::violet};
         for(int i=0;i<4;++i){g.setColour(dots[i]);g.fillEllipse((float)(graph.getX()+20+i*(graph.getWidth()-40)/3-5),(float)(graph.getCentreY()-5),10,10);}
-        text({panels[2].getX(),graph.getBottom()+4,panels[2].getWidth(),22},"LOW     LOW-MID     MID     HIGH",9);
+        text({panels[2].getX(),graph.getBottom()+2,panels[2].getWidth(),18},"20Hz       100Hz       1kHz       10kHz       20kHz",8);
+        text({panels[2].getX(),graph.getY()-20,panels[2].getWidth(),16},"+12dB       +6dB       0dB       -6dB       -12dB",8);
+        text({panels[2].getX(),graph.getBottom()+18,panels[2].getWidth(),18},"LOW 120Hz 0dB   |   LOW-MID 400Hz 0dB",8);
+        text({panels[2].getX(),graph.getBottom()+34,panels[2].getWidth(),18},"MID 1kHz 0dB   |   HIGH 5kHz 0dB",8);
     } else {
         const juce::String names[8]={"","","","COMPRESSOR","SOFTEN","DOUBLER","DELAY / ECHO","REVERB / ROOM"};
         text(panels[0].removeFromTop(30),currentTab==3?"THRESHOLD":currentTab==4?"MODE":currentTab==5?"MODE":currentTab==6?"TIME / SPEED":"TIME / SIZE");
