@@ -12,21 +12,21 @@
 
 struct SpotonPitchSnapshot
 {
-    int64_t sampleTimestamp = 0;
+    std::int64_t sampleTimestamp = 0;
     float detectedHz = 0.0f;
     float voicedConfidence = 0.0f;
-    int64_t anchorSample = 0;
+    std::int64_t anchorSample = 0;
     float periodSamples = 0.0f;
 };
 
 static_assert(std::is_trivially_copyable_v<SpotonPitchSnapshot>,
               "Snapshot must be trivially copyable.");
 
-static_assert(std::atomic<uint32_t>::is_always_lock_free,
+static_assert(std::atomic<std::uint32_t>::is_always_lock_free,
               "SPOTON state must always be lock-free.");
 
-inline constexpr uint32_t kSpotonNewDataFlag = 0x4u;
-inline constexpr uint32_t kSpotonIndexMask   = 0x3u;
+inline constexpr std::uint32_t kSpotonNewDataFlag = 0x4u;
+inline constexpr std::uint32_t kSpotonIndexMask   = 0x3u;
 inline constexpr std::size_t kSpotonCacheLineSize = 64u;
 
 // Isolates each snapshot on its own 64-byte cache line without altering
@@ -50,7 +50,8 @@ public:
     SpotonTripleBuffer& operator=(SpotonTripleBuffer&&) = delete;
 
     // Resets ownership back to initial state when DSP is idle/stopped.
-    // Must only be called when neither worker nor audio thread is actively running.
+    // Must only be called when both the worker producer thread and the audio
+    // consumer thread are stopped.
     void reset() noexcept
     {
         for (auto& slot : spotonSlots)
@@ -60,12 +61,14 @@ public:
 
         spotonAudioReadIdx   = 0u;
         spotonWorkerWriteIdx = 2u;
-        spotonTripleState.store(1u, std::memory_order_relaxed);
+        spotonTripleState.store(1u, std::memory_order_release);
     }
 
     // ------------------------------------------------------------------------
-    // Worker Thread (Producer) — Non-blocking publication
+    // Worker Thread (Producer) — Lock-free, non-blocking publication
     // ------------------------------------------------------------------------
+    // Single-producer contract: must only be called from the single SPOTON
+    // background worker thread.
     void publish(const SpotonPitchSnapshot& snapshot) noexcept
     {
         // Write exclusively to the worker-owned slot.
@@ -74,36 +77,61 @@ public:
         // Publish the completed slot into the middle position with the
         // new-data flag set, and acquire the previous middle slot for the
         // next write cycle.
-        const uint32_t nextState = (spotonWorkerWriteIdx & kSpotonIndexMask) | kSpotonNewDataFlag;
-        const uint32_t prevState = spotonTripleState.exchange(nextState, std::memory_order_acq_rel);
+        // - release: makes the snapshot write above visible to the audio thread.
+        // - acquire: observes completion of any prior audio read on the reclaimed slot.
+        const std::uint32_t nextState = (spotonWorkerWriteIdx & kSpotonIndexMask) | kSpotonNewDataFlag;
+        const std::uint32_t prevState = spotonTripleState.exchange(nextState, std::memory_order_acq_rel);
 
         spotonWorkerWriteIdx = (prevState & kSpotonIndexMask);
     }
 
     // ------------------------------------------------------------------------
-    // Audio Thread (Consumer) — Wait-free, lock-free, allocation-free
+    // Audio Thread (Consumer) — Lock-free, non-blocking, allocation-free
     // ------------------------------------------------------------------------
-    // Returns true if a new snapshot was acquired and copied into `outSnapshot`.
+    // Single-consumer contract: must only be called from the single real-time
+    // audio thread.
+    // Claims a published slot strictly through a successful CAS loop. Because
+    // compare_exchange_weak can fail spuriously or contend with a concurrent
+    // publish(), the loop may retry; it is lock-free and non-blocking, not
+    // bounded to a fixed attempt count.
+    // Returns true if a new snapshot was acquired and copied into outSnapshot.
     // Returns false immediately if no new data has been published.
     [[nodiscard]] bool consume(SpotonPitchSnapshot& outSnapshot) noexcept
     {
-        const uint32_t currentState = spotonTripleState.load(std::memory_order_relaxed);
-        if ((currentState & kSpotonNewDataFlag) == 0u)
+        std::uint32_t expectedState = spotonTripleState.load(std::memory_order_relaxed);
+        const std::uint32_t nextState = (spotonAudioReadIdx & kSpotonIndexMask);
+
+        // Claim a published slot only when compare_exchange_weak succeeds with
+        // kSpotonNewDataFlag set, atomically placing our outgoing audio slot
+        // into the middle position with the flag cleared.
+        // - release: signals to the worker that our previous read slot is free.
+        // - acquire: synchronizes-with the worker's release exchange so all
+        //   writes to the newly acquired slot are visible before we read it.
+        while ((expectedState & kSpotonNewDataFlag) != 0u)
         {
-            return false;
+            if (spotonTripleState.compare_exchange_weak(expectedState,
+                                                        nextState,
+                                                        std::memory_order_acq_rel,
+                                                        std::memory_order_relaxed))
+            {
+                spotonAudioReadIdx = (expectedState & kSpotonIndexMask);
+                outSnapshot = spotonSlots[spotonAudioReadIdx].data;
+                return true;
+            }
         }
 
-        // Hand our current audio read slot back to the middle position (with
-        // the new-data flag cleared) and claim the freshly published slot.
-        const uint32_t nextState = (spotonAudioReadIdx & kSpotonIndexMask);
-        const uint32_t prevState = spotonTripleState.exchange(nextState, std::memory_order_acq_rel);
-
-        spotonAudioReadIdx = (prevState & kSpotonIndexMask);
-        outSnapshot = spotonSlots[spotonAudioReadIdx].data;
-        return true;
+        return false;
     }
 
-    // Read-only access to the slot currently owned by the audio thread.
+    // WARNING — Slot Ownership & Data-Race Restriction:
+    // Returns a direct const reference to the slot currently owned by the audio
+    // thread. Although the underlying SpotonAlignedSlot storage remains alive
+    // for the lifetime of SpotonTripleBuffer, exclusive audio-thread ownership of
+    // that slot ends as soon as a successful consume() transfers ownership to
+    // another slot, or when reset() is called. Once ownership is released, the
+    // worker thread may reclaim and overwrite that slot concurrently. Do NOT
+    // retain, cache, or access the returned reference after a successful
+    // consume() or after reset(); copy by value if persistence is needed.
     [[nodiscard]] const SpotonPitchSnapshot& currentAudioSnapshot() const noexcept
     {
         return spotonSlots[spotonAudioReadIdx].data;
@@ -118,10 +146,10 @@ private:
 
     // Shared atomic state:
     // Bits [0..1] = Middle slot index (initially 1)
-    // Bit  [2]    = Dirty / New-data flag (initially 0 / clear)
-    alignas(kSpotonCacheLineSize) std::atomic<uint32_t> spotonTripleState{1u};
+    // Bit 2     = Dirty / New-data flag (initially 0 / clear)
+    alignas(kSpotonCacheLineSize) std::atomic<std::uint32_t> spotonTripleState{1u};
 
     // Exclusive thread-local indices isolated on separate cache lines
-    alignas(kSpotonCacheLineSize) uint32_t spotonWorkerWriteIdx = 2u;
-    alignas(kSpotonCacheLineSize) uint32_t spotonAudioReadIdx   = 0u;
+    alignas(kSpotonCacheLineSize) std::uint32_t spotonWorkerWriteIdx = 2u;
+    alignas(kSpotonCacheLineSize) std::uint32_t spotonAudioReadIdx   = 0u;
 };
