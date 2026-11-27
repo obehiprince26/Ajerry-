@@ -671,3 +671,75 @@ void AjerryChannelStripEditor::paint (juce::Graphics& g)
             g.drawText (rows[r].qTxt, 816, rowY[r], 115, 43, juce::Justification::centredLeft);
         }
     }
+
+    else if (activeTab == 3) // 4 COMP
+    {
+        g.setColour (gold);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("AJERRY COMP PRO - SERIAL INSIDE - NORMAL GAIN", 16, 76, 928, 20, juce::Justification::centred);
+        drawBox (16, 106, 298, 215);
+        drawBox (331, 106, 298, 215);
+        drawBox (646, 106, 298, 215);
+        g.setColour (gold);
+        g.setFont (juce::Font (12.5f, juce::Font::bold));
+        g.drawText ("THRESHOLD", 16, 116, 298, 20, juce::Justification::centred);
+        g.drawText ("RATIO", 331, 120, 298, 20, juce::Justification::centred);
+        g.drawText ("GAIN NORMAL", 646, 116, 298, 20, juce::Justification::centred);
+        g.setColour (lightY);
+        g.drawText ("-18", 16, 228, 298, 20, juce::Justification::centred);
+        g.drawText ("3", 331, 220, 298, 20, juce::Justification::centred);
+        g.drawText ("+4dB", 646, 228, 298, 20, juce::Justification::centred);
+        g.setFont (11.0f);
+        g.drawText ("GAIN NORMAL - YOU SET IT YOURSELF", 646, 256, 298, 20, juce::Justification::centred);
+        // Green Serial Box inside middle box
+        g.setColour (juce::Colour (0xFF1E824C));
+        g.fillRect (345, 250, 270, 56);
+        g.setColour (juce::Colour (0xFF52D681));
+        g.drawRect (345, 250, 270, 56, 1);
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::Font (10.5f, juce::Font::bold));
+        g.drawFittedText ("Stage 1 GENTLE LA-2A -> Stage 2 CATCHER 1176,\nSERIAL INSIDE - ONE COMPRESSOR DOES BOTH", 350, 252, 260, 52, juce::Justification::centred, 2);
+        g.setColour (lightY);
+        g.setFont (juce::Font (12.5f, juce::Font::bold));
+        g.drawText ("SUGGESTED THRESHOLD: -18 / SUGGESTED RATIO: 3", 16, 328, 928, 22, juce::Justification::centred);
+        drawBox (16, 356, 928, 90);
+        g.setColour (gold);
+        g.drawText ("GAIN REDUCTION METER", 16, 362, 928, 20, juce::Justification::centred);
+        drawLearningMeter (g, { 40, 384, 880, 56 }, 0.54f, "GREEN GOOD / YELLOW CAREFUL / RED TOO MUCH");
+    }
+    else if (activeTab == 4 || activeTab == 5) // 5 SOFTEN & 6 DOUBLER
+    {
+        int topH = (activeTab == 4) ? 215 : 230;
+        drawBox (16, 84, 298, topH);
+        drawBox (331, 84, 298, topH);
+        drawBox (646, 84, 298, topH);
+        g.setColour (gold);
+        g.setFont (juce::Font (12.5f, juce::Font::bold));
+        g.drawText ("MODE", 16, 92, 298, 20, juce::Justification::centred);
+        g.drawText ("AMOUNT", 331, 92, 298, 20, juce::Justification::centred);
+        g.drawText (activeTab == 4 ? "ANALYSIS - HARSHNESS / ESSES" : "ANALYSIS - DOUBLED VOICE / STEREO", 646, 92, 298, 20, juce::Justification::centred);
+        g.setColour (lightY);
+        g.drawText (activeTab == 4 ? "12 O'CLOCK - 50%" : "MIX 60% 12 o'clock", 331, activeTab == 4 ? 232 : 242, 298, 20, juce::Justification::centred);
+        drawWaveform (g, { 666, 130, 258, 120 }, 0);
+        int meterY = (activeTab == 4) ? 314 : 326;
+        drawBox (16, meterY, 928, 112);
+        g.setColour (gold);
+        g.drawText ("AJERRY LEARNING METER", 16, meterY + 8, 928, 20, juce::Justification::centred);
+        drawLearningMeter (g, { 40, meterY + 34, 880, 68 }, 0.52f, "GREEN GOOD / YELLOW CAREFUL / RED TOO MUCH");
+    }
+    else if (activeTab == 6 || activeTab == 7) // 7 DELAY & 8 REVERB
+    {
+        drawBox (16, 84, 298, 344);
+        drawBox (331, 84, 298, 344);
+        drawBox (646, 84, 298, 344);
+        g.setColour (gold);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText (activeTab == 6 ? "TIME / SPEED" : "TIME / SIZE", 16, 102, 298, 22, juce::Justification::centred);
+        g.drawText (activeTab == 6 ? "DELAY / ECHO" : "REVERB / ROOM", 331, 102, 298, 22, juce::Justification::centred);
+        g.drawText ("ANALYSIS", 646, 102, 298, 22, juce::Justification::centred);
+        g.setColour (lightY);
+        g.drawText (activeTab == 6 ? "300ms - 12 o'clock" : "Studio - 300ms", 16, 290, 298, 22, juce::Justification::centred);
+        g.drawText (activeTab == 6 ? "10 percent" : "20% CLEAR VOICE", 331, 290, 298, 22, juce::Justification::centred);
+        drawWaveform (g, { 666, 180, 258, 130 }, activeTab == 6 ? 1 : 2);
+    }
+}
