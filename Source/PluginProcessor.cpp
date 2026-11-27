@@ -1,8 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-AjerryVST3AudioProcessor::AjerryVST3AudioProcessor()
+AjerryChannelStripProcessor::AjerryChannelStripProcessor()
  : AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true).withOutput("Output",juce::AudioChannelSet::stereo(),true)),parameters(*this,nullptr,"PARAMETERS",createParameterLayout()){}
-juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::createParameterLayout(){
+juce::AudioProcessorValueTreeState::ParameterLayout AjerryChannelStripProcessor::createParameterLayout(){
  juce::AudioProcessorValueTreeState::ParameterLayout l;
  // Stage 1 — Gate
  l.add(std::make_unique<juce::AudioParameterFloat>("gate","Gate Threshold",-80.0f,0.0f,-40.0f));
@@ -41,7 +41,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AjerryVST3AudioProcessor::cr
  l.add(std::make_unique<juce::AudioParameterBool>("bypass","Bypass",false));
  return l;
 }
-void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
+void AjerryChannelStripProcessor::prepareToPlay(double sr,int block){
  juce::dsp::ProcessSpec spec{sr,(juce::uint32)juce::jmax(1,block),(juce::uint32)juce::jmax(1,getTotalNumOutputChannels())};
  bypassDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);meterGRSmoothed.reset(sr,0.05);meterGRSmoothed.setCurrentAndTargetValue(0.0f);reverbDryBuffer.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);bypassSmoothed.reset(sr,0.02);bypassSmoothed.setCurrentAndTargetValue(0.0f);hpFilter.prepare(spec);lpFilter.prepare(spec);for(auto& filter : softenFilter) filter.prepare(spec);compressor.prepare(spec);peakCatcher.prepare(spec);delayLine.prepare(spec);doublerLine.prepare(spec);reverb.reset();reverbMixSmoothed.reset(sr,0.05);reverbMixSmoothed.setCurrentAndTargetValue(0.20f);reverbRoomSmoothed.reset(sr,0.08);reverbRoomSmoothed.setCurrentAndTargetValue(0.15f);reverbWidthSmoothed.reset(sr,0.08);reverbWidthSmoothed.setCurrentAndTargetValue(1.0f);
  delayLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));doublerLine.setMaximumDelayInSamples(juce::jmax(1,(int)sr-1));
@@ -52,8 +52,8 @@ void AjerryVST3AudioProcessor::prepareToPlay(double sr,int block){
  for(auto& filter : softenFilter) filter.coefficients=juce::dsp::IIR::Coefficients<float>::makeLowPass(sr,juce::jmin(8500.0f,initialNyquistSafe));
  compressorThresholdSmoothed.reset(sr,0.02);compressorThresholdSmoothed.setCurrentAndTargetValue(-18.0f);compressorRatioSmoothed.reset(sr,0.02);compressorRatioSmoothed.setCurrentAndTargetValue(3.0f);compressor.setThreshold(-18.0f);compressor.setRatio(3.0f);compressor.setAttack(18.0f);compressor.setRelease(120.0f);peakCatcher.setThreshold(-12.0f);peakCatcher.setRatio(4.0f);peakCatcher.setAttack(2.0f);peakCatcher.setRelease(70.0f);
 }
-void AjerryVST3AudioProcessor::releaseResources(){}
-void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer&){
+void AjerryChannelStripProcessor::releaseResources(){}
+void AjerryChannelStripProcessor::processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer&){
  juce::ScopedNoDenormals noDenormals;
  const int channels=b.getNumChannels(),samples=b.getNumSamples();
  for(int c=getTotalNumInputChannels();c<channels;++c)b.clear(c,0,samples);
@@ -370,7 +370,7 @@ void AjerryVST3AudioProcessor::processBlock(juce::AudioBuffer<float>& b,juce::Mi
  for(int ch=0;ch<channels;++ch){auto* data=b.getWritePointer(ch);for(int i=0;i<samples;++i)if(!std::isfinite(data[i]))data[i]=0.0f;}
  for(int i=0;i<samples;++i){const float bypass=bypassSmoothed.getNextValue();float peak=0.0f;for(int ch=0;ch<channels;++ch)peak=juce::jmax(peak,std::abs(b.getSample(ch,i)));const float limitedPeak=peak>0.95f?0.95f+0.05f*std::tanh((peak-0.95f)/0.05f):peak;const float linkedGain=peak>1.0e-9f?limitedPeak/peak:1.0f;for(int ch=0;ch<channels;++ch){auto* p=b.getWritePointer(ch);const float guarded=p[i]*linkedGain;const float dry=ch<bypassDryBuffer.getNumChannels()?bypassDryBuffer.getSample(ch,i):0.0f;p[i]=guarded+(dry-guarded)*bypass;}}
 }
-juce::AudioProcessorEditor* AjerryVST3AudioProcessor::createEditor(){return new AjerryVST3AudioProcessorEditor(*this);}
-void AjerryVST3AudioProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
-void AjerryVST3AudioProcessor::setStateInformation(const void* data,int size){std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data,size));if(xml&&xml->hasTagName(parameters.state.getType()))parameters.replaceState(juce::ValueTree::fromXml(*xml));}
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new AjerryVST3AudioProcessor();}
+juce::AudioProcessorEditor* AjerryChannelStripProcessor::createEditor(){return new AjerryChannelStripEditor(*this);}
+void AjerryChannelStripProcessor::getStateInformation(juce::MemoryBlock& dest){auto state=parameters.copyState();std::unique_ptr<juce::XmlElement> xml(state.createXml());copyXmlToBinary(*xml,dest);}
+void AjerryChannelStripProcessor::setStateInformation(const void* data,int size){std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data,size));if(xml&&xml->hasTagName(parameters.state.getType()))parameters.replaceState(juce::ValueTree::fromXml(*xml));}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new AjerryChannelStripProcessor();}
