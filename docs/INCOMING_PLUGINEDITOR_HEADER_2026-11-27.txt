@@ -1,0 +1,160 @@
+# AJERRY PluginEditor.h — incoming header section
+# Received 2026-11-27
+# Archived exactly as supplied; not yet integrated into Source/PluginEditor.h.
+
+#pragma once
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+
+class AjerryGoldLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    AjerryGoldLookAndFeel()
+    {
+        setColour (juce::ComboBox::backgroundColourId, juce::Colours::black);
+        setColour (juce::ComboBox::textColourId, juce::Colour (0xFFF5E076));
+        setColour (juce::ComboBox::outlineColourId, juce::Colour (0xFFD4AF37));
+        setColour (juce::ComboBox::arrowColourId, juce::Colour (0xFFD4AF37));
+        setColour (juce::PopupMenu::backgroundColourId, juce::Colours::black);
+        setColour (juce::PopupMenu::textColourId, juce::Colour (0xFFF5E076));
+        setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xFFD4AF37));
+        setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
+    }
+
+    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, const float rotaryStartAngle,
+                           const float rotaryEndAngle, juce::Slider&) override
+    {
+        auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (3.0f);
+        auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
+        auto centre = bounds.getCentre();
+        auto angle  = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+
+        juce::Path gearPath;
+        const int teeth = 18;
+        const float rOuter = radius;
+        const float rInner = radius * 0.89f;
+
+        for (int i = 0; i < teeth * 2; ++i)
+        {
+            float a = i * juce::MathConstants<float>::pi / (float) teeth;
+            float r = (i % 2 == 0) ? rOuter : rInner;
+            float px = centre.x + r * std::cos (a);
+            float py = centre.y + r * std::sin (a);
+            if (i == 0) gearPath.startNewSubPath (px, py);
+            else        gearPath.lineTo (px, py);
+        }
+        gearPath.closeSubPath();
+
+        juce::ColourGradient grad (juce::Colour (0xFFFFF0A8), centre.x - radius * 0.3f, centre.y - radius * 0.3f,
+                                   juce::Colour (0xFF8A6508), centre.x + radius * 0.7f, centre.y + radius * 0.7f, true);
+        grad.addColour (0.55, juce::Colour (0xFFD4AF37));
+
+        g.setGradientFill (grad);
+        g.fillPath (gearPath);
+        g.setColour (juce::Colour (0xFFF5E076));
+        g.strokePath (gearPath, juce::PathStrokeType (1.0f));
+
+        float capRadius = radius * 0.74f;
+        g.setGradientFill (grad);
+        g.fillEllipse (centre.x - capRadius, centre.y - capRadius, capRadius * 2.0f, capRadius * 2.0f);
+        g.setColour (juce::Colour (0xFF5E4505));
+        g.drawEllipse (centre.x - capRadius, centre.y - capRadius, capRadius * 2.0f, capRadius * 2.0f, 1.5f);
+
+        juce::Path marker;
+        float markerLen = capRadius * 0.85f;
+        float markerThick = juce::jmax (2.0f, radius * 0.09f);
+        marker.addRoundedRectangle (-markerThick * 0.5f, -markerLen, markerThick, markerLen, 1.0f);
+        marker.applyTransform (juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
+
+        g.setColour (juce::Colours::black);
+        g.fillPath (marker);
+    }
+};
+
+class AjerryChannelStripEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    AjerryChannelStripEditor (AjerryChannelStripProcessor&);
+    ~AjerryChannelStripEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void timerCallback() override;
+
+private:
+    AjerryChannelStripProcessor& audioProcessor;
+    AjerryGoldLookAndFeel goldLnf;
+
+    int activeTab = 0;
+    juce::OwnedArray<juce::TextButton> tabButtons;
+
+    // 1 GATE
+    juce::TextButton gateListenBtn { "LISTEN" };
+    juce::Slider gateThreshKnob, gateRangeKnob;
+    juce::TextButton gateBypassBtn { "BYPASS" };
+
+    // 2 SPOTON
+    juce::TextButton spotListenBtn { "LISTEN" };
+    juce::TextButton spotAutoDetectBtn { "AUTO DETECT KEY - 1 MIN" };
+    juce::TextButton spotLockKeyBtn { "LOCK THIS KEY" };
+    juce::Slider spotAmountKnob, spotSpeedKnob;
+    juce::ComboBox spotKeyBox, spotScaleBox;
+    juce::TextButton spotBypassBtn { "BYPASS" };
+
+    // 3 EQ
+    juce::TextButton eqListenBtn { "LISTEN" };
+    juce::TextButton eqApplyBtn { "APPLY SUGGESTION" };
+    juce::Slider eqHpKnob, eqLpKnob;
+    juce::TextButton eqBypassBtn { "BYPASS" };
+    juce::Slider eqLowGain, eqLowFreq, eqLowQ;
+    juce::Slider eqLmidGain, eqLmidFreq, eqLmidQ;
+    juce::Slider eqMidGain, eqMidFreq, eqMidQ;
+    juce::Slider eqHighGain, eqHighFreq, eqHighQ;
+
+    // 4 COMP
+    juce::Slider compThreshKnob, compRatioKnob, compGainKnob;
+    juce::TextButton compListenBtn { "LISTEN" };
+    juce::TextButton compBypassBtn { "BYPASS" };
+
+    // 5 SOFTEN
+    juce::TextButton softGuitarBtn { "Guitar" }, softVocalsBtn { "Vocals" }, softMixBusBtn { "Mix Bus" };
+    int softenSelectedMode = 1;
+    juce::Slider softAmountKnob;
+    juce::TextButton softBypassBtn { "BYPASS" };
+
+    // 6 DOUBLER
+    juce::TextButton dblVerseBtn { "Verse" }, dblChorusBtn { "Chorus" }, dblRapBtn { "Rap" }, dblTrapBtn { "Trap" }, dblHookBtn { "Hook" };
+    int doublerSelectedMode = 1;
+    juce::Slider dblAmountKnob;
+    juce::TextButton dblBypassBtn { "BYPASS" };
+
+    // 7 DELAY
+    juce::Slider dlyTimeKnob, dlyMixKnob;
+    juce::TextButton dlyBypassBtn { "BYPASS" };
+
+    // 8 REVERB
+    juce::Slider revTimeKnob, revMixKnob;
+    juce::TextButton revBypassBtn { "BYPASS" };
+
+    using SliderAtt = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboAtt  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+    std::unique_ptr<SliderAtt> attGateThresh, attGateRange, attSpotAmount, attSpotSpeed;
+    std::unique_ptr<SliderAtt> attEqHp, attEqLp, attLowG, attLowF, attLowQ, attLmidG, attLmidF, attLmidQ;
+    std::unique_ptr<SliderAtt> attMidG, attMidF, attMidQ, attHighG, attHighF, attHighQ;
+    std::unique_ptr<SliderAtt> attCompThresh, attCompRatio, attCompGain;
+    std::unique_ptr<SliderAtt> attSoftAmount, attDblAmount, attDlyTime, attDlyMix, attRevTime, attRevMix;
+
+    std::unique_ptr<ButtonAtt> attGateByp, attSpotByp, attEqByp, attCompByp, attSoftByp, attDblByp, attDlyByp, attRevByp;
+    std::unique_ptr<ComboAtt>  attSpotKey, attSpotScale;
+
+    void setupGoldKnob (juce::Slider& s, double startDeg = -135.0, double endDeg = 135.0);
+    void updateTabVisibility();
+    void drawLearningMeter (juce::Graphics& g, juce::Rectangle<int> area, float markerNormPos, const juce::String& labels);
+    void drawEqGraph (juce::Graphics& g, juce::Rectangle<int> area);
+    void drawWaveform (juce::Graphics& g, juce::Rectangle<int> area, int style);
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AjerryChannelStripEditor)
+};
