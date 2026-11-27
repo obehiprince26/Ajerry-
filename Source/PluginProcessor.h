@@ -1,10 +1,10 @@
 #pragma once
 #include <JuceHeader.h>
-class AjerryVST3AudioProcessor : public juce::AudioProcessor
+class AjerryChannelStripProcessor : public juce::AudioProcessor
 {
 public:
- AjerryVST3AudioProcessor();
- ~AjerryVST3AudioProcessor() override = default;
+ AjerryChannelStripProcessor();
+ ~AjerryChannelStripProcessor() override = default;
  void prepareToPlay(double,int) override;
  void releaseResources() override;
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
@@ -46,5 +46,5 @@ private:
  static constexpr int spotonDecimatorTaps=16;
  float spotonDecimatorHistory[spotonDecimatorTaps]{};
  int spotonDecimatorWrite=0;
- JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessor)
+ JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryChannelStripProcessor)
 };
