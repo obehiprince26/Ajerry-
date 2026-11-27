@@ -116,3 +116,145 @@ void AjerryChannelStripProcessor::processBlock (juce::AudioBuffer<float>& buffer
     }
     else { gateIsOpen.store (true); }
 }
+
+// ===== NEXT INCOMING PROCESSOR SECTION: SPOTON + EQ + COMP =====
+// Archived verbatim from user message on 2026-11-27. Not integrated into Source/PluginProcessor.cpp.
+// 2 SPOTON (Pitch Detection + Scale Quantizer)
+    if (! (*apvts.getRawParameterValue ("spotonBypass") > 0.5f))
+    {
+        float amount = apvts.getRawParameterValue ("spotonAmount")->load() * 0.01f;
+        float speed  = apvts.getRawParameterValue ("spotonSpeed")->load() * 0.01f;
+        int   keyIdx = (int) apvts.getRawParameterValue ("spotonKey")->load();
+        int   sclIdx = (int) apvts.getRawParameterValue ("spotonScale")->load();
+
+        if (amount > 0.005f)
+        {
+            int minLag = (int) (currentSampleRate / 650.0);
+            int maxLag = juce::jmin (numSamples - 1, (int) (currentSampleRate / 75.0));
+            if (maxLag > minLag + 4)
+            {
+                const float* rPtr = buffer.getReadPointer (0);
+                float bestCorr = 0.0f;
+                int bestLag = (int) detectedPeriod;
+                for (int lag = minLag; lag <= maxLag; ++lag)
+                {
+                    float corr = 0.0f;
+                    for (int i = 0; i < numSamples - lag; i += 2)
+                        corr += rPtr[i] * rPtr[i + lag];
+                    if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
+                }
+                if (bestCorr > 0.0005f)
+                    detectedPeriod = 0.7f * detectedPeriod + 0.3f * (float) bestLag;
+            }
+
+            float freq = (float) currentSampleRate / juce::jmax (20.0f, detectedPeriod);
+            float midi = 69.0f + 12.0f * std::log2 (juce::jmax (50.0f, freq) / 440.0f);
+            static const bool majMask[12] = { 1,0,1,0,1,1,0,1,0,1,0,1 };
+            static const bool minMask[12] = { 1,0,1,1,0,1,0,1,1,0,1,0 };
+
+            int targetNote = juce::roundToInt (midi);
+            if (sclIdx < 2)
+            {
+                const bool* mask = (sclIdx == 0) ? majMask : minMask;
+                int bestNote = targetNote, minDist = 12;
+                for (int off = -6; off <= 6; ++off)
+                {
+                    int cand = targetNote + off;
+                    int pc = ((cand - keyIdx) % 12 + 12) % 12;
+                    if (mask[pc] && std::abs (off) < minDist) { minDist = std::abs (off); bestNote = cand; }
+                }
+                targetNote = bestNote;
+            }
+
+            float ratio = std::pow (2.0f, ((midi + (targetNote - midi) * amount) - midi) / 12.0f);
+            float rate  = 0.05f + speed * 0.45f;
+            int bufLen  = spotonBuffer.getNumSamples();
+            float win   = (float) (currentSampleRate * 0.025);
+
+            for (int s = 0; s < numSamples; ++s)
+            {
+                spotonPhase += (1.0f - ratio) * rate;
+                while (spotonPhase >= win) spotonPhase -= win;
+                while (spotonPhase < 0.0f) spotonPhase += win;
+
+                float phB = spotonPhase + win * 0.5f;
+                if (phB >= win) phB -= win;
+                float gA = 1.0f - std::abs (2.0f * (spotonPhase / win) - 1.0f);
+                float gB = 1.0f - std::abs (2.0f * (phB / win) - 1.0f);
+
+                for (int ch = 0; ch < juce::jmin (2, numChannels); ++ch)
+                {
+                    float dry = buffer.getSample (ch, s);
+                    spotonBuffer.setSample (ch, spotonWritePos, dry);
+                    float idxA = (float) spotonWritePos - spotonPhase;
+                    if (idxA < 0.0f) idxA += (float) bufLen;
+                    float idxB = (float) spotonWritePos - phB;
+                    if (idxB < 0.0f) idxB += (float) bufLen;
+
+                    float tuned = spotonBuffer.getSample (ch, ((int) idxA) % bufLen) * gA
+                                + spotonBuffer.getSample (ch, ((int) idxB) % bufLen) * gB;
+                    buffer.setSample (ch, s, dry * (1.0f - amount * 0.65f) + tuned * (amount * 0.65f));
+                }
+                spotonWritePos = (spotonWritePos + 1) % bufLen;
+            }
+        }
+    }
+
+    // 3 EQ (HP + LP + 4-Band Parametric)
+    if (! (*apvts.getRawParameterValue ("eqBypass") > 0.5f))
+    {
+        *eqHpFilter.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass (currentSampleRate, apvts.getRawParameterValue ("eqHP")->load(), 0.707f);
+        *eqLpFilter.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass  (currentSampleRate, apvts.getRawParameterValue ("eqLP")->load(), 0.707f);
+        *eqLowFilter.state    = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, apvts.getRawParameterValue ("eqLowFreq")->load(),    apvts.getRawParameterValue ("eqLowQ")->load(),    juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eqLowGain")->load()));
+        *eqLowMidFilter.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, apvts.getRawParameterValue ("eqLowMidFreq")->load(), apvts.getRawParameterValue ("eqLowMidQ")->load(), juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eqLowMidGain")->load()));
+        *eqMidFilter.state    = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, apvts.getRawParameterValue ("eqMidFreq")->load(),    apvts.getRawParameterValue ("eqMidQ")->load(),    juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eqMidGain")->load()));
+        *eqHighFilter.state   = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, apvts.getRawParameterValue ("eqHighFreq")->load(),   apvts.getRawParameterValue ("eqHighQ")->load(),   juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eqHighGain")->load()));
+
+        juce::dsp::AudioBlock<float> block (buffer);
+        juce::dsp::ProcessContextReplacing<float> ctx (block);
+        eqHpFilter.process (ctx);
+        eqLpFilter.process (ctx);
+        eqLowFilter.process (ctx);
+        eqLowMidFilter.process (ctx);
+        eqMidFilter.process (ctx);
+        eqHighFilter.process (ctx);
+    }
+
+    // 4 COMP (Serial Stage 1 Optical LA-2A -> Stage 2 FET 1176)
+    if (! (*apvts.getRawParameterValue ("compBypass") > 0.5f))
+    {
+        float threshDb = apvts.getRawParameterValue ("compThreshold")->load();
+        float ratio    = apvts.getRawParameterValue ("compRatio")->load();
+        compMakeupSmoothed.setTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("compGain")->load()));
+
+        float laAtt  = std::exp (-1.0f / (float) (currentSampleRate * 0.010));
+        float laRel  = std::exp (-1.0f / (float) (currentSampleRate * 0.180));
+        float fetAtt = std::exp (-1.0f / (float) (currentSampleRate * 0.0004));
+        float fetRel = std::exp (-1.0f / (float) (currentSampleRate * 0.045));
+        float maxGrDb = 0.0f;
+
+        for (int s = 0; s < numSamples; ++s)
+        {
+            float inPeak = 0.0f;
+            for (int ch = 0; ch < numChannels; ++ch)
+                inPeak = juce::jmax (inPeak, std::abs (buffer.getSample (ch, s)));
+
+            float inDb = juce::Decibels::gainToDecibels (inPeak + 1.0e-6f);
+            float laT  = inDb > (threshDb + 3.0f) ? (inDb - (threshDb + 3.0f)) : 0.0f;
+            compLa2aEnv = (laT > compLa2aEnv) ? (laAtt * compLa2aEnv + (1.0f - laAtt) * laT) : (laRel * compLa2aEnv + (1.0f - laRel) * laT);
+            float laGr  = compLa2aEnv * 0.5f;
+
+            float fetT = (inDb - laGr) > threshDb ? ((inDb - laGr) - threshDb) : 0.0f;
+            comp1176Env = (fetT > comp1176Env) ? (fetAtt * comp1176Env + (1.0f - fetAtt) * fetT) : (fetRel * comp1176Env + (1.0f - fetRel) * fetT);
+            float fetGr = comp1176Env * (1.0f - 1.0f / juce::jmax (1.0f, ratio));
+
+            float totGr = laGr + fetGr;
+            maxGrDb = juce::jmax (maxGrDb, totGr);
+            float gain = juce::Decibels::decibelsToGain (-totGr) * compMakeupSmoothed.getNextValue();
+
+            for (int ch = 0; ch < numChannels; ++ch)
+                buffer.setSample (ch, s, buffer.getSample (ch, s) * gain);
+        }
+        currentGainReduction.store (-maxGrDb);
+    }
+    else { currentGainReduction.store (0.0f); }
