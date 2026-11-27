@@ -1089,3 +1089,133 @@ void AjerryChannelStripEditor::timerCallback()
 {
     repaint();
 }
+
+# Additional incoming drawing methods section
+# Received 2026-11-27; appended exactly as supplied.
+void AjerryChannelStripEditor::drawLearningMeter (juce::Graphics& g, juce::Rectangle<int> area, float markerNormPos, const juce::String& labels)
+{
+    const auto gold   = juce::Colour (0xFFD4AF37);
+    const auto lightY = juce::Colour (0xFFF5E076);
+
+    g.setColour (lightY);
+    g.setFont (juce::Font (10.5f, juce::Font::bold));
+
+    auto numArea = area.removeFromTop (14);
+    const char* nums[] = { "0", "-3", "-6", "-12", "-18" };
+    for (int i = 0; i < 5; ++i)
+    {
+        int nx = numArea.getX() + (numArea.getWidth() * i) / 4;
+        g.drawText (nums[i], nx - 15, numArea.getY(), 30, 14, juce::Justification::centred);
+    }
+
+    auto triArea = area.removeFromTop (9);
+    float mx = triArea.getX() + triArea.getWidth() * markerNormPos;
+    juce::Path tri;
+    tri.addTriangle (mx - 6.0f, (float) triArea.getY(),
+                     mx + 6.0f, (float) triArea.getY(),
+                     mx,        (float) triArea.getBottom());
+    g.setColour (juce::Colours::white);
+    g.fillPath (tri);
+
+    auto barArea = area.removeFromTop (14);
+    int w = barArea.getWidth();
+    int gW = (int) (w * 0.54f);
+    int yW = (int) (w * 0.25f);
+    int rW = w - gW - yW;
+
+    g.setColour (juce::Colour (0xFF1E824C));
+    g.fillRect (barArea.getX(), barArea.getY(), gW, barArea.getHeight());
+    g.setColour (juce::Colour (0xFFF1C40F));
+    g.fillRect (barArea.getX() + gW, barArea.getY(), yW, barArea.getHeight());
+    g.setColour (juce::Colour (0xFFD91E18));
+    g.fillRect (barArea.getX() + gW + yW, barArea.getY(), rW, barArea.getHeight());
+
+    g.setColour (gold);
+    g.drawRect (barArea, 1);
+
+    area.removeFromTop (3);
+    g.setColour (lightY);
+    g.setFont (juce::Font (10.5f, juce::Font::bold));
+    g.drawText (labels, area, juce::Justification::centred);
+}
+
+void AjerryChannelStripEditor::drawEqGraph (juce::Graphics& g, juce::Rectangle<int> area)
+{
+    const auto lightY = juce::Colour (0xFFF5E076);
+    g.setColour (juce::Colour (0xFF061326));
+    g.fillRect (area);
+
+    auto plot = area.reduced (34, 14);
+    plot.removeFromBottom (8);
+    plot.removeFromRight (-18);
+
+    g.setColour (juce::Colour (0xFF071933));
+    g.fillRect (plot);
+    g.setColour (juce::Colour (0xFF284B7A));
+    g.drawRect (plot, 1);
+
+    for (int r = 1; r <= 3; ++r)
+    {
+        int gy = plot.getY() + (plot.getHeight() * r) / 4;
+        g.setColour (r == 2 ? juce::Colour (0xFF2E5B94) : juce::Colour (0xFF18365E));
+        g.drawHorizontalLine (gy, (float) plot.getX(), (float) plot.getRight());
+    }
+    for (int c = 1; c <= 3; ++c)
+    {
+        int gx = plot.getX() + (plot.getWidth() * c) / 4;
+        g.setColour (juce::Colour (0xFF18365E));
+        g.drawVerticalLine (gx, (float) plot.getY(), (float) plot.getBottom());
+    }
+
+    g.setColour (lightY);
+    g.setFont (9.5f);
+    const char* yLabels[] = { "+12", "+6", "0", "-6", "-12" };
+    for (int i = 0; i < 5; ++i)
+    {
+        int ly = plot.getY() + (plot.getHeight() * i) / 4;
+        g.drawText (yLabels[i], area.getX() + 2, ly - 6, 28, 12, juce::Justification::centredRight);
+    }
+
+    const char* xLabels[] = { "20 Hz", "100 Hz", "1 kHz", "10 kHz", "20 kHz" };
+    for (int i = 0; i < 5; ++i)
+    {
+        int lx = plot.getX() + (plot.getWidth() * i) / 4;
+        g.drawText (xLabels[i], lx - 22, plot.getBottom() + 2, 44, 12, juce::Justification::centred);
+    }
+
+    float midY = (float) plot.getCentreY();
+    float p1x = plot.getX() + plot.getWidth() * 0.23f, p1y = midY - 18.0f;
+    float p2x = plot.getX() + plot.getWidth() * 0.39f, p2y = midY + 11.0f;
+    float p3x = plot.getX() + plot.getWidth() * 0.52f, p3y = midY - 13.0f;
+    float p4x = plot.getX() + plot.getWidth() * 0.72f, p4y = midY - 10.0f;
+
+    juce::Path curve;
+    curve.startNewSubPath ((float) plot.getX(), (float) plot.getBottom() - 4.0f);
+    curve.quadraticTo (plot.getX() + plot.getWidth() * 0.11f, midY, p1x, p1y);
+    curve.quadraticTo ((p1x + p2x) * 0.5f, midY, p2x, p2y);
+    curve.quadraticTo ((p2x + p3x) * 0.5f, midY, p3x, p3y);
+    curve.quadraticTo ((p3x + p4x) * 0.5f, midY - 4.0f, p4x, p4y);
+    curve.quadraticTo (plot.getX() + plot.getWidth() * 0.88f, midY, (float) plot.getRight(), (float) plot.getBottom() - 4.0f);
+
+    g.setColour (juce::Colour (0xFFD4AF37));
+    g.strokePath (curve, juce::PathStrokeType (2.2f));
+
+    struct BandDot { float x, y; juce::Colour col; const char* text; int textOffsetY; };
+    BandDot dots[] = {
+        { p1x, p1y, juce::Colour (0xFF00FFFF), "LOW - 120 Hz",     -16 },
+        { p2x, p2y, juce::Colour (0xFF2ECC71), "LOW-MID - 400 Hz",   6 },
+        { p3x, p3y, juce::Colour (0xFFFFA500), "MID - 1000 Hz",    -16 },
+        { p4x, p4y, juce::Colour (0xFFC77DFF), "HIGH - 5000 Hz",   -16 }
+    };
+
+    g.setFont (juce::Font (9.5f, juce::Font::bold));
+    for (auto& d : dots)
+    {
+        g.setColour (d.col);
+        g.fillEllipse (d.x - 4.5f, d.y - 4.5f, 9.0f, 9.0f);
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (d.x - 4.5f, d.y - 4.5f, 9.0f, 9.0f, 1.0f);
+        g.setColour (d.col);
+        g.drawText (d.text, (int) d.x - 48, (int) d.y + d.textOffsetY, 96, 12, juce::Justification::centred);
+    }
+}
