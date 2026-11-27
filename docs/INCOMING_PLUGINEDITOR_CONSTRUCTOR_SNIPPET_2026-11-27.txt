@@ -837,3 +837,130 @@ AjerryChannelStripEditor::AjerryChannelStripEditor (AjerryChannelStripProcessor&
         &eqLowGain, &eqLowFreq, &eqLowQ, &eqLmidGain, &eqLmidFreq, &eqLmidQ,
         &eqMidGain, &eqMidFreq, &eqMidQ, &eqHighGain, &eqHighFreq, &eqHighQ })
         addAndMakeVisible (c);
+
+
+# Continuation of additional incoming constructor section
+# Received 2026-11-27; appended exactly as supplied.
+// 4 COMP
+    setupGoldKnob (compThreshKnob);
+    setupGoldKnob (compRatioKnob);
+    setupGoldKnob (compGainKnob);
+    styleBtn (compListenBtn, red, juce::Colours::white, lightY);
+    styleBtn (compBypassBtn, darkBg, gold, gold, true);
+    for (auto* c : std::initializer_list<juce::Component*> {
+        &compThreshKnob, &compRatioKnob, &compGainKnob, &compListenBtn, &compBypassBtn })
+        addAndMakeVisible (c);
+
+    // 5 SOFTEN
+    auto updateSoftModes = [this, blue, lightY] (int idx)
+    {
+        softenSelectedMode = idx;
+        juce::TextButton* btns[] = { &softGuitarBtn, &softVocalsBtn, &softMixBusBtn };
+        for (int i = 0; i < 3; ++i)
+        {
+            btns[i]->setColour (juce::TextButton::buttonColourId, i == idx ? blue : juce::Colours::black);
+            btns[i]->setColour (juce::TextButton::textColourOffId, i == idx ? juce::Colours::white : lightY);
+        }
+        repaint();
+    };
+    softGuitarBtn.onClick = [updateSoftModes] { updateSoftModes (0); };
+    softVocalsBtn.onClick = [updateSoftModes] { updateSoftModes (1); };
+    softMixBusBtn.onClick = [updateSoftModes] { updateSoftModes (2); };
+    updateSoftModes (1);
+
+    setupGoldKnob (softAmountKnob);
+    styleBtn (softBypassBtn, darkBg, gold, gold, true);
+    for (auto* c : std::initializer_list<juce::Component*> {
+        &softGuitarBtn, &softVocalsBtn, &softMixBusBtn, &softAmountKnob, &softBypassBtn })
+        addAndMakeVisible (c);
+
+    // 6 DOUBLER
+    auto updateDblModes = [this, blue, lightY] (int idx)
+    {
+        doublerSelectedMode = idx;
+        juce::TextButton* btns[] = { &dblVerseBtn, &dblChorusBtn, &dblRapBtn, &dblTrapBtn, &dblHookBtn };
+        for (int i = 0; i < 5; ++i)
+        {
+            btns[i]->setColour (juce::TextButton::buttonColourId, i == idx ? blue : juce::Colours::black);
+            btns[i]->setColour (juce::TextButton::textColourOffId, i == idx ? juce::Colours::white : lightY);
+        }
+        repaint();
+    };
+    dblVerseBtn.onClick  = [updateDblModes] { updateDblModes (0); };
+    dblChorusBtn.onClick = [updateDblModes] { updateDblModes (1); };
+    dblRapBtn.onClick    = [updateDblModes] { updateDblModes (2); };
+    dblTrapBtn.onClick   = [updateDblModes] { updateDblModes (3); };
+    dblHookBtn.onClick   = [updateDblModes] { updateDblModes (4); };
+    updateDblModes (1);
+
+    setupGoldKnob (dblAmountKnob);
+    styleBtn (dblBypassBtn, darkBg, gold, gold, true);
+    for (auto* c : std::initializer_list<juce::Component*> {
+        &dblVerseBtn, &dblChorusBtn, &dblRapBtn, &dblTrapBtn, &dblHookBtn, &dblAmountKnob, &dblBypassBtn })
+        addAndMakeVisible (c);
+
+    // 7 DELAY
+    setupGoldKnob (dlyTimeKnob);
+    setupGoldKnob (dlyMixKnob);
+    styleBtn (dlyBypassBtn, darkBg, gold, gold, true);
+    addAndMakeVisible (dlyTimeKnob);
+    addAndMakeVisible (dlyMixKnob);
+    addAndMakeVisible (dlyBypassBtn);
+
+    // 8 REVERB
+    setupGoldKnob (revTimeKnob);
+    setupGoldKnob (revMixKnob);
+    styleBtn (revBypassBtn, darkBg, gold, gold, true);
+    addAndMakeVisible (revTimeKnob);
+    addAndMakeVisible (revMixKnob);
+    addAndMakeVisible (revBypassBtn);
+
+    // APVTS Attachments
+    attGateThresh = std::make_unique<SliderAtt> (audioProcessor.apvts, "gateThreshold", gateThreshKnob);
+    attGateRange  = std::make_unique<SliderAtt> (audioProcessor.apvts, "gateRange", gateRangeKnob);
+    attGateByp    = std::make_unique<ButtonAtt> (audioProcessor.apvts, "gateBypass", gateBypassBtn);
+
+    attSpotAmount = std::make_unique<SliderAtt> (audioProcessor.apvts, "spotonAmount", spotAmountKnob);
+    attSpotSpeed  = std::make_unique<SliderAtt> (audioProcessor.apvts, "spotonSpeed", spotSpeedKnob);
+    attSpotKey    = std::make_unique<ComboAtt> (audioProcessor.apvts, "spotonKey", spotKeyBox);
+    attSpotScale  = std::make_unique<ComboAtt> (audioProcessor.apvts, "spotonScale", spotScaleBox);
+    attSpotByp    = std::make_unique<ButtonAtt> (audioProcessor.apvts, "spotonBypass", spotBypassBtn);
+
+    attEqHp       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqHP", eqHpKnob);
+    attEqLp       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLP", eqLpKnob);
+    attLowG       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowGain", eqLowGain);
+    attLowF       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowFreq", eqLowFreq);
+    attLowQ       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowQ", eqLowQ);
+    attLmidG      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowMidGain", eqLmidGain);
+    attLmidF      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowMidFreq", eqLmidFreq);
+    attLmidQ      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqLowMidQ", eqLmidQ);
+    attMidG       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqMidGain", eqMidGain);
+    attMidF       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqMidFreq", eqMidFreq);
+    attMidQ       = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqMidQ", eqMidQ);
+    attHighG      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqHighGain", eqHighGain);
+    attHighF      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqHighFreq", eqHighFreq);
+    attHighQ      = std::make_unique<SliderAtt> (audioProcessor.apvts, "eqHighQ", eqHighQ);
+    attEqByp      = std::make_unique<ButtonAtt> (audioProcessor.apvts, "eqBypass", eqBypassBtn);
+
+    attCompThresh = std::make_unique<SliderAtt> (audioProcessor.apvts, "compThreshold", compThreshKnob);
+    attCompRatio  = std::make_unique<SliderAtt> (audioProcessor.apvts, "compRatio", compRatioKnob);
+    attCompGain   = std::make_unique<SliderAtt> (audioProcessor.apvts, "compGain", compGainKnob);
+    attCompByp    = std::make_unique<ButtonAtt> (audioProcessor.apvts, "compBypass", compBypassBtn);
+
+    attSoftAmount = std::make_unique<SliderAtt> (audioProcessor.apvts, "softenAmount", softAmountKnob);
+    attSoftByp    = std::make_unique<ButtonAtt> (audioProcessor.apvts, "softenBypass", softBypassBtn);
+
+    attDblAmount  = std::make_unique<SliderAtt> (audioProcessor.apvts, "doublerAmount", dblAmountKnob);
+    attDblByp     = std::make_unique<ButtonAtt> (audioProcessor.apvts, "doublerBypass", dblBypassBtn);
+
+    attDlyTime    = std::make_unique<SliderAtt> (audioProcessor.apvts, "delayTime", dlyTimeKnob);
+    attDlyMix     = std::make_unique<SliderAtt> (audioProcessor.apvts, "delayMix", dlyMixKnob);
+    attDlyByp     = std::make_unique<ButtonAtt> (audioProcessor.apvts, "delayBypass", dlyBypassBtn);
+
+    attRevTime    = std::make_unique<SliderAtt> (audioProcessor.apvts, "reverbTime", revTimeKnob);
+    attRevMix     = std::make_unique<SliderAtt> (audioProcessor.apvts, "reverbMix", revMixKnob);
+    attRevByp     = std::make_unique<ButtonAtt> (audioProcessor.apvts, "reverbBypass", revBypassBtn);
+
+    updateTabVisibility();
+    startTimerHz (20);
+}
