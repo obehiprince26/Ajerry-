@@ -563,3 +563,111 @@ void AjerryChannelStripEditor::paint (juce::Graphics& g)
         g.drawText ("THRESHOLD / 0", 488, 192, 456, 22, juce::Justification::centred);
         g.drawText ("RANGE / 0", 488, 322, 456, 22, juce::Justification::centred);
     }
+
+    else if (activeTab == 1) // 2 SPOTON
+    {
+        drawBox (16, 82, 456, 410);
+        drawBox (488, 82, 456, 410);
+
+        g.setColour (gold);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("BEAT KEY DETECTOR", 16, 88, 456, 22, juce::Justification::centred);
+        g.drawText ("VOCAL AUTO-TUNE", 488, 88, 456, 22, juce::Justification::centred);
+
+        g.setColour (lightY);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("Key: A Minor", 16, 152, 456, 22, juce::Justification::centred);
+        g.setColour (juce::Colour (0xFF2ECC71));
+        g.drawText ("Key Lock ON", 16, 178, 456, 20, juce::Justification::centred);
+        g.setColour (lightY);
+        g.drawText ("BPM: 110", 16, 206, 456, 22, juce::Justification::centred);
+        g.setFont (12.0f);
+        g.drawText ("Confidence: 95%", 16, 234, 456, 20, juce::Justification::centred);
+        g.setColour (gold);
+        g.setFont (juce::Font (12.0f, juce::Font::bold));
+        g.drawText ("AUTO APPLIED", 16, 262, 456, 20, juce::Justification::centred);
+        g.setColour (lightY);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("DETECTED: ---", 16, 424, 456, 24, juce::Justification::centred);
+
+        int px = 611, py = 116, kw = 30, kh = 52;
+        bool greenWhite[] = { true, false, true, true, false, true, false };
+        for (int w = 0; w < 7; ++w)
+        {
+            g.setColour (greenWhite[w] ? juce::Colour (0xFF2ECC71) : juce::Colours::white);
+            g.fillRect (px + w * kw, py, kw, kh);
+            g.setColour (juce::Colours::black);
+            g.drawRect (px + w * kw, py, kw, kh, 1);
+        }
+        int blackOffsets[] = { 21, 51, 111, 141, 171 };
+        bool greenBlack[]  = { false, true, false, true, false };
+        for (int b = 0; b < 5; ++b)
+        {
+            g.setColour (greenBlack[b] ? juce::Colour (0xFF1E824C) : juce::Colours::black);
+            g.fillRect (px + blackOffsets[b], py, 16, 32);
+            g.setColour (juce::Colour (0xFF333333));
+            g.drawRect (px + blackOffsets[b], py, 16, 32, 1);
+        }
+
+        g.setColour (lightY);
+        g.setFont (juce::Font (12.0f, juce::Font::bold));
+        g.drawText ("AMOUNT / 0", 560, 264, 120, 20, juce::Justification::centred);
+        g.drawText ("SPEED / 0", 750, 264, 120, 20, juce::Justification::centred);
+    }
+    else if (activeTab == 2) // 3 EQ
+    {
+        g.setColour (gold);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("AJERRY EQ PRO - CLEAN + SHAPE", 16, 76, 928, 20, juce::Justification::centred);
+
+        drawBox (16, 100, 248, 182);
+        drawBox (274, 100, 124, 182);
+        drawBox (408, 100, 536, 182);
+        drawBox (16, 290, 248, 202);
+
+        g.setColour (gold);
+        g.setFont (juce::Font (12.0f, juce::Font::bold));
+        g.drawText ("SUGGESTION", 16, 106, 248, 20, juce::Justification::centred);
+        g.drawText ("FILTERS", 274, 106, 124, 20, juce::Justification::centred);
+        g.drawText ("AJERRY LEARNING METER", 16, 316, 248, 22, juce::Justification::centred);
+
+        g.setColour (lightY);
+        g.setFont (11.5f);
+        g.drawText ("Suggested HP and LP frequencies:", 16, 168, 248, 18, juce::Justification::centred);
+        g.setFont (juce::Font (11.5f, juce::Font::bold));
+        g.drawText (juce::String::fromUTF8 ("\xE2\x80\xA2 HP: 80 Hz"), 75, 192, 140, 18, juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 ("\xE2\x80\xA2 LP: 16 kHz"), 75, 212, 140, 18, juce::Justification::centredLeft);
+
+        g.setFont (juce::Font (10.5f, juce::Font::bold));
+        g.drawText ("HP / 80 Hz", 274, 170, 124, 16, juce::Justification::centred);
+        g.drawText ("LP / 16 kHz", 274, 235, 124, 16, juce::Justification::centred);
+
+        drawEqGraph (g, { 410, 102, 532, 178 });
+        drawLearningMeter (g, { 28, 360, 224, 65 }, 0.25f, "GREEN GOOD / YELLOW WATCH / RED TOO MUCH");
+
+        struct BandRowInfo { const char* name; juce::Colour col; const char* gTxt; const char* fTxt; const char* qTxt; };
+        BandRowInfo rows[] = {
+            { "LOW",     juce::Colour (0xFF00FFFF), "+3.0 dB", "120 Hz",  "Q 0.8 (Wide)" },
+            { "LOW-MID", juce::Colour (0xFF2ECC71), "-1.5 dB", "400 Hz",  "Q 1.2 (Medium)" },
+            { "MID",     juce::Colour (0xFFFFA500), "+2.0 dB", "1000 Hz", "Q 1.0 (Medium)" },
+            { "HIGH",    juce::Colour (0xFFC77DFF), "+1.5 dB", "5000 Hz", "Q 0.9 (Wide)" }
+        };
+        int rowY[] = { 290, 337, 384, 431 };
+        for (int r = 0; r < 4; ++r)
+        {
+            g.setColour (juce::Colour (0xFF080808));
+            g.fillRect (274, rowY[r], 670, 43);
+            g.setColour (juce::Colour (0xFF5E4A10));
+            g.drawRect (274, rowY[r], 670, 43, 1);
+
+            g.setColour (rows[r].col);
+            g.setFont (juce::Font (11.5f, juce::Font::bold));
+            g.drawText (rows[r].name, 286, rowY[r], 95, 43, juce::Justification::centredLeft);
+
+            g.setColour (lightY);
+            g.setFont (10.5f);
+            g.drawText (rows[r].gTxt, 496, rowY[r], 80, 43, juce::Justification::centredLeft);
+            g.drawText (rows[r].fTxt, 656, rowY[r], 80, 43, juce::Justification::centredLeft);
+            g.drawText (rows[r].qTxt, 816, rowY[r], 115, 43, juce::Justification::centredLeft);
+        }
+    }
