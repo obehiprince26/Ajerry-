@@ -466,3 +466,100 @@ void AjerryChannelStripEditor::drawEqGraph (juce::Graphics& g, juce::Rectangle<i
         g.drawText (d.text, (int) d.x - 48, (int) d.y + d.textOffsetY, 96, 12, juce::Justification::centred);
     }
 }
+
+
+void AjerryChannelStripEditor::drawWaveform (juce::Graphics& g, juce::Rectangle<int> area, int style)
+{
+    float cy = (float) area.getCentreY();
+    g.setColour (juce::Colour (0xFF1E64D8));
+    g.drawHorizontalLine ((int) cy, (float) area.getX(), (float) area.getRight());
+
+    juce::Path wave;
+    wave.startNewSubPath ((float) area.getX(), cy);
+    int steps = 40;
+    for (int i = 1; i <= steps; ++i)
+    {
+        float t = (float) i / (float) steps;
+        float x = area.getX() + t * area.getWidth();
+        float env = 1.0f;
+
+        if (style == 0)
+            env = std::exp (-std::pow ((t - 0.5f) * 3.8f, 2.0f));
+        else if (style == 1)
+            env = (1.0f - t * 0.82f) * (std::sin (t * 22.0f) > 0.0f ? 1.0f : 0.15f);
+        else
+            env = std::exp (-t * 2.4f);
+
+        float dir = (i % 2 == 0) ? -1.0f : 1.0f;
+        float y = cy + dir * env * (area.getHeight() * 0.44f);
+        wave.lineTo (x, y);
+    }
+
+    g.setColour (juce::Colour (0xFF3498DB));
+    g.strokePath (wave, juce::PathStrokeType (2.0f));
+}
+
+void AjerryChannelStripEditor::paint (juce::Graphics& g)
+{
+    const auto gold   = juce::Colour (0xFFD4AF37);
+    const auto lightY = juce::Colour (0xFFF5E076);
+    const auto boxBg  = juce::Colour (0xFF050505);
+
+    g.fillAll (juce::Colours::black);
+    g.setColour (gold);
+    g.drawRect (getLocalBounds().reduced (1), 2);
+
+    g.setFont (juce::Font (19.0f, juce::Font::bold));
+    g.drawText ("AJERRY CHANNEL STRIP - Compact", 0, 10, 960, 26, juce::Justification::centred);
+
+    auto drawBox = [&] (int x, int y, int w, int h)
+    {
+        g.setColour (boxBg);
+        g.fillRect (x, y, w, h);
+        g.setColour (gold);
+        g.drawRect (x, y, w, h, 1);
+    };
+
+    const char* footers[] = {
+        "Step 1 of 8 - Only one opens at a time, Inbuilt: Attack Hold Release AUTO - Always ON",
+        "AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection - Always ON",
+        "Step 3 of 8",
+        "AJERRY COMP PRO - SERIAL INSIDE - NORMAL GAIN - Listen 1 min - Attack Auto Release Auto",
+        "AJERRY LEARNING METER - PRESS LISTEN - Listen 1 min - Sing S and SH words - PRESS STOP",
+        "AJERRY LEARNING METER - PRESS LISTEN - Listen 1 min - Sing S and SH words - PRESS STOP",
+        "AJERRY SIMPLE DELAY - TIME controls speed - DELAY controls echo amount",
+        "AJERRY IMPROVED REVERB - TIME shows room name - REVERB keeps voice clear"
+    };
+
+    g.setColour (gold);
+    g.drawHorizontalLine (504, 16.0f, 944.0f);
+    g.setColour (lightY);
+    g.setFont (juce::Font (11.5f, juce::Font::bold));
+    g.drawText (footers[activeTab], 16, 508, 928, 24, juce::Justification::centred);
+
+    if (activeTab == 0) // 1 GATE
+    {
+        drawBox (16, 82, 456, 410);
+        drawBox (488, 82, 456, 410);
+
+        g.setColour (lightY);
+        g.setFont (12.0f);
+        g.drawText ("Listen to room noise 1 min", 16, 182, 456, 20, juce::Justification::centred);
+        g.setFont (juce::Font (13.0f, juce::Font::bold));
+        g.drawText ("SUGGESTED THRESHOLD: ---", 16, 222, 456, 22, juce::Justification::centred);
+        g.drawText ("SUGGESTED RANGE: ---", 16, 250, 456, 22, juce::Justification::centred);
+        g.setFont (12.0f);
+        g.drawText ("Press LISTEN to show suggestion", 16, 294, 456, 20, juce::Justification::centred);
+        g.drawText ("Suggestion Only, You Set It Yourself", 16, 322, 456, 20, juce::Justification::centred);
+
+        g.setColour (gold);
+        g.drawHorizontalLine (452, 16.0f, 472.0f);
+        g.drawVerticalLine (244, 452.0f, 492.0f);
+        g.setColour (lightY);
+        g.setFont (juce::Font (12.0f, juce::Font::bold));
+        g.drawText ("GATE OPEN", 16, 452, 228, 40, juce::Justification::centred);
+        g.drawText ("GATE CLOSED", 244, 452, 228, 40, juce::Justification::centred);
+
+        g.drawText ("THRESHOLD / 0", 488, 192, 456, 22, juce::Justification::centred);
+        g.drawText ("RANGE / 0", 488, 322, 456, 22, juce::Justification::centred);
+    }
