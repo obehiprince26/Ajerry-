@@ -6,11 +6,11 @@
 
 // AJERRY 2027 PRO 200 - locked black/gold editor.
 // The processor and its parameter IDs remain the source of truth.
-class AjerryVST3AudioProcessorEditor : public juce::AudioProcessorEditor
+class AjerryChannelStripEditor : public juce::AudioProcessorEditor
 {
 public:
-    explicit AjerryVST3AudioProcessorEditor(AjerryVST3AudioProcessor&);
-    ~AjerryVST3AudioProcessorEditor() override = default;
+    explicit AjerryChannelStripEditor(AjerryChannelStripProcessor&);
+    ~AjerryChannelStripEditor() override = default;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -20,7 +20,7 @@ private:
     void hideControls();
     void attachControls(int index);
 
-    AjerryVST3AudioProcessor& proc;
+    AjerryChannelStripProcessor& proc;
     juce::Label titleLabel, subHeaderLabel, infoLabel, footerLabel;
     juce::TextButton tabButtons[8];
     juce::String tabNames[8] = {"1 GATE", "2 SPOTON", "3 EQ", "4 COMP", "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"};
@@ -43,5 +43,5 @@ private:
     int currentTab = 0;
     int activeKnobCount = 2;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryVST3AudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AjerryChannelStripEditor)
 };
