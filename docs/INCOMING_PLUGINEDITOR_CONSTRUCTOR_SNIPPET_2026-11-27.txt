@@ -1308,3 +1308,22 @@ else if (activeTab == 3) // 4 COMP
         drawWaveform (g, { 666, 180, 258, 130 }, activeTab == 6 ? 1 : 2);
     }
 }
+
+
+# Updated incoming editor callback section
+# Received 2026-11-27; appended exactly as supplied, including APVTS host notification.
+// 6 DOUBLER — UPDATED MODE CALLBACK (includes APVTS host parameter notification)
+auto updateDblModes = [this, blue, lightY] (int idx)
+{
+    doublerSelectedMode = idx;
+    if (auto* p = audioProcessor.apvts.getParameter ("doublerMode"))
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) idx));
+
+    juce::TextButton* btns[] = { &dblVerseBtn, &dblChorusBtn, &dblRapBtn, &dblTrapBtn, &dblHookBtn };
+    for (int i = 0; i < 5; ++i)
+    {
+        btns[i]->setColour (juce::TextButton::buttonColourId, i == idx ? blue : juce::Colours::black);
+        btns[i]->setColour (juce::TextButton::textColourOffId, i == idx ? juce::Colours::white : lightY);
+    }
+    repaint();
+};
