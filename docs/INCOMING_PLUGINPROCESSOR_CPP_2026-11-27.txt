@@ -258,3 +258,144 @@ void AjerryChannelStripProcessor::processBlock (juce::AudioBuffer<float>& buffer
         currentGainReduction.store (-maxGrDb);
     }
     else { currentGainReduction.store (0.0f); }
+
+
+// ===== NEXT INCOMING PROCESSOR SECTION: SOFTEN + DOUBLER + DELAY + REVERB =====
+// Archived verbatim from user message on 2026-11-27. Not integrated into Source/PluginProcessor.cpp.
+// 5 SOFTEN (Dynamic De-Esser / Harshness Controller)
+    if (! (*apvts.getRawParameterValue ("softenBypass") > 0.5f))
+    {
+        int   mode   = (int) apvts.getRawParameterValue ("softenMode")->load(); // 0=Guitar, 1=Vocals, 2=Mix Bus
+        float amount = apvts.getRawParameterValue ("softenAmount")->load() * 0.01f;
+
+        float centerFreq = (mode == 0) ? 3500.0f : (mode == 1 ? 5800.0f : 7500.0f);
+        *softenSidechainFilter.state = *juce::dsp::IIR::Coefficients<float>::makeBandPass (currentSampleRate, centerFreq, 1.8f);
+
+        juce::AudioBuffer<float> scBuffer;
+        scBuffer.makeCopyOf (buffer, true);
+        juce::dsp::AudioBlock<float> scBlock (scBuffer);
+        juce::dsp::ProcessContextReplacing<float> scCtx (scBlock);
+        softenSidechainFilter.process (scCtx);
+
+        float scRms = scBuffer.getRMSLevel (0, 0, numSamples);
+        float scDb  = juce::Decibels::gainToDecibels (scRms + 1.0e-6f);
+        float threshDb = -28.0f + (1.0f - amount) * 18.0f;
+
+        float targetCutDb = (scDb > threshDb) ? juce::jmin (14.0f, (scDb - threshDb) * amount * 1.4f) : 0.0f;
+        softenEnv = 0.82f * softenEnv + 0.18f * targetCutDb;
+        softenReductionDb.store (-softenEnv);
+
+        if (softenEnv > 0.05f)
+        {
+            *softenCutFilter.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (
+                currentSampleRate, centerFreq, 2.2f, juce::Decibels::decibelsToGain (-softenEnv));
+
+            juce::dsp::AudioBlock<float> mainBlock (buffer);
+            juce::dsp::ProcessContextReplacing<float> mainCtx (mainBlock);
+            softenCutFilter.process (mainCtx);
+        }
+    }
+    else { softenReductionDb.store (0.0f); }
+
+    // 6 DOUBLER (Stereo Pitch-Modulated Haas Engine)
+    if (! (*apvts.getRawParameterValue ("doublerBypass") > 0.5f))
+    {
+        int   mode = (int) apvts.getRawParameterValue ("doublerMode")->load(); // 0=Verse, 1=Chorus, 2=Rap, 3=Trap, 4=Hook
+        float mix  = apvts.getRawParameterValue ("doublerAmount")->load() * 0.01f;
+
+        // Mode-tailored stereo spread (ms) and LFO modulation rate (Hz)
+        float baseDelayMs = (mode == 0) ? 14.0f : (mode == 1 ? 22.0f : (mode == 2 ? 11.0f : (mode == 3 ? 18.0f : 26.0f)));
+        float lfoHz       = (mode == 0) ? 0.6f  : (mode == 1 ? 1.2f  : (mode == 2 ? 0.4f  : (mode == 3 ? 1.6f  : 1.4f)));
+        float depthMs     = (mode == 2) ? 1.2f  : 2.8f;
+
+        int bufLen = doublerBuffer.getNumSamples();
+        float lfoInc = (juce::MathConstants<float>::twoPi * lfoHz) / (float) currentSampleRate;
+
+        for (int s = 0; s < numSamples; ++s)
+        {
+            doublerLfoPhase += lfoInc;
+            if (doublerLfoPhase >= juce::MathConstants<float>::twoPi)
+                doublerLfoPhase -= juce::MathConstants<float>::twoPi;
+
+            float modL = (baseDelayMs + std::sin (doublerLfoPhase) * depthMs) * 0.001f * (float) currentSampleRate;
+            float modR = (baseDelayMs * 1.18f + std::cos (doublerLfoPhase) * depthMs) * 0.001f * (float) currentSampleRate;
+
+            float inL = buffer.getSample (0, s);
+            float inR = numChannels > 1 ? buffer.getSample (1, s) : inL;
+
+            doublerBuffer.setSample (0, doublerWritePos, inL);
+            doublerBuffer.setSample (1, doublerWritePos, inR);
+
+            float rIdxL = (float) doublerWritePos - modL;
+            if (rIdxL < 0.0f) rIdxL += (float) bufLen;
+            float rIdxR = (float) doublerWritePos - modR;
+            if (rIdxR < 0.0f) rIdxR += (float) bufLen;
+
+            float wetL = doublerBuffer.getSample (1, ((int) rIdxL) % bufLen);
+            float wetR = doublerBuffer.getSample (0, ((int) rIdxR) % bufLen);
+
+            buffer.setSample (0, s, inL + wetL * mix * 0.65f);
+            if (numChannels > 1)
+                buffer.setSample (1, s, inR + wetR * mix * 0.65f);
+
+            doublerWritePos = (doublerWritePos + 1) % bufLen;
+        }
+    }
+
+    // 7 DELAY (Stereo Feedback Echo)
+    if (! (*apvts.getRawParameterValue ("delayBypass") > 0.5f))
+    {
+        float timeMs = apvts.getRawParameterValue ("delayTime")->load();
+        float echo   = apvts.getRawParameterValue ("delayMix")->load() * 0.01f;
+
+        delayTimeSmoothed.setTargetValue (timeMs * 0.001f * (float) currentSampleRate);
+        delayMixSmoothed.setTargetValue (echo);
+
+        int bufLen = delayBuffer.getNumSamples();
+        float feedback = 0.28f;
+
+        for (int s = 0; s < numSamples; ++s)
+        {
+            float dSamps = juce::jlimit (1.0f, (float) (bufLen - 2), delayTimeSmoothed.getNextValue());
+            float mixVal = delayMixSmoothed.getNextValue();
+
+            float rPos = (float) delayWritePos - dSamps;
+            if (rPos < 0.0f) rPos += (float) bufLen;
+            int idx0 = ((int) rPos) % bufLen;
+            int idx1 = (idx0 + 1) % bufLen;
+            float frac = rPos - std::floor (rPos);
+
+            for (int ch = 0; ch < juce::jmin (2, numChannels); ++ch)
+            {
+                float dry = buffer.getSample (ch, s);
+                float del = delayBuffer.getSample (ch, idx0) * (1.0f - frac) + delayBuffer.getSample (ch, idx1) * frac;
+
+                delayBuffer.setSample (ch, delayWritePos, dry + del * feedback);
+                buffer.setSample (ch, s, dry + del * mixVal);
+            }
+            delayWritePos = (delayWritePos + 1) % bufLen;
+        }
+    }
+
+    // 8 REVERB (Studio Algorithmic Room Reverb)
+    if (! (*apvts.getRawParameterValue ("reverbBypass") > 0.5f))
+    {
+        float sizeMs = apvts.getRawParameterValue ("reverbTime")->load();
+        float wet    = apvts.getRawParameterValue ("reverbMix")->load() * 0.01f;
+
+        reverbParams.roomSize   = juce::jlimit (0.1f, 0.95f, sizeMs / 2000.0f);
+        reverbParams.damping    = 0.45f;
+        reverbParams.wetLevel   = wet * 0.65f;
+        reverbParams.dryLevel   = 1.0f;
+        reverbParams.width      = 1.0f;
+        reverbParams.freezeMode = 0.0f;
+
+        studioReverb.setParameters (reverbParams);
+
+        if (numChannels >= 2)
+            studioReverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
+        else
+            studioReverb.processMono (buffer.getWritePointer (0), numSamples);
+    }
+
+    currentInputLevel.store (buffer.getRMSLevel (0, 0, numSamples));
