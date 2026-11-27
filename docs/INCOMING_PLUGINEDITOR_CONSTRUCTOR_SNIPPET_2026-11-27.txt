@@ -743,3 +743,97 @@ void AjerryChannelStripEditor::paint (juce::Graphics& g)
         drawWaveform (g, { 666, 180, 258, 130 }, activeTab == 6 ? 1 : 2);
     }
 }
+
+# Additional incoming constructor section
+# Received 2026-11-27; appended exactly as supplied.
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+AjerryChannelStripEditor::AjerryChannelStripEditor (AjerryChannelStripProcessor& p)
+    : AudioProcessorEditor (&p), audioProcessor (p)
+{
+    setLookAndFeel (&goldLnf);
+    setResizable (false, false);
+    setSize (960, 540);
+
+    const juce::StringArray tabNames {
+        "1 GATE", "2 SPOTON", "3 EQ", "4 COMP",
+        "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB"
+    };
+
+    for (int i = 0; i < 8; ++i)
+    {
+        auto* btn = tabButtons.add (new juce::TextButton (tabNames[i]));
+        btn->onClick = [this, i] { activeTab = i; updateTabVisibility(); repaint(); };
+        addAndMakeVisible (btn);
+    }
+
+    auto styleBtn = [] (juce::TextButton& b, juce::Colour bg, juce::Colour fg, juce::Colour border, bool toggle = false)
+    {
+        b.setClickingTogglesState (toggle);
+        b.setColour (juce::TextButton::buttonColourId, bg);
+        b.setColour (juce::TextButton::buttonOnColourId, toggle ? juce::Colour (0xFFD91E18) : bg);
+        b.setColour (juce::TextButton::textColourOffId, fg);
+        b.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+        b.setColour (juce::ComboBox::outlineColourId, border);
+    };
+
+    const auto gold   = juce::Colour (0xFFD4AF37);
+    const auto lightY = juce::Colour (0xFFF5E076);
+    const auto red    = juce::Colour (0xFFD91E18);
+    const auto blue   = juce::Colour (0xFF1E64D8);
+    const auto green  = juce::Colour (0xFF1E824C);
+    const auto darkBg = juce::Colour (0xFF141414);
+
+    // 1 GATE
+    styleBtn (gateListenBtn, red, juce::Colours::white, lightY);
+    setupGoldKnob (gateThreshKnob);
+    setupGoldKnob (gateRangeKnob);
+    styleBtn (gateBypassBtn, darkBg, gold, gold, true);
+    addAndMakeVisible (gateListenBtn);
+    addAndMakeVisible (gateThreshKnob);
+    addAndMakeVisible (gateRangeKnob);
+    addAndMakeVisible (gateBypassBtn);
+
+    // 2 SPOTON
+    styleBtn (spotListenBtn, red, juce::Colours::white, lightY);
+    styleBtn (spotAutoDetectBtn, blue, juce::Colours::white, juce::Colour (0xFF6BA4FF));
+    styleBtn (spotLockKeyBtn, green, juce::Colours::white, juce::Colour (0xFF52D681));
+    setupGoldKnob (spotAmountKnob);
+    setupGoldKnob (spotSpeedKnob);
+
+    spotKeyBox.addItemList ({ "KEY: C", "KEY: C#", "KEY: D", "KEY: D#", "KEY: E", "KEY: F",
+                              "KEY: F#", "KEY: G", "KEY: G#", "KEY: A", "KEY: A#", "KEY: B" }, 1);
+    spotKeyBox.setSelectedId (1, juce::dontSendNotification);
+    spotKeyBox.setJustificationType (juce::Justification::centred);
+
+    spotScaleBox.addItemList ({ "SCALE: MAJOR", "SCALE: MINOR", "SCALE: CHROMATIC" }, 1);
+    spotScaleBox.setSelectedId (1, juce::dontSendNotification);
+    spotScaleBox.setJustificationType (juce::Justification::centred);
+
+    styleBtn (spotBypassBtn, darkBg, gold, gold, true);
+    addAndMakeVisible (spotListenBtn);
+    addAndMakeVisible (spotAutoDetectBtn);
+    addAndMakeVisible (spotLockKeyBtn);
+    addAndMakeVisible (spotAmountKnob);
+    addAndMakeVisible (spotSpeedKnob);
+    addAndMakeVisible (spotKeyBox);
+    addAndMakeVisible (spotScaleBox);
+    addAndMakeVisible (spotBypassBtn);
+
+    // 3 EQ
+    styleBtn (eqListenBtn, gold, juce::Colours::black, juce::Colours::white);
+    styleBtn (eqApplyBtn, juce::Colours::black, gold, gold);
+    setupGoldKnob (eqHpKnob);
+    setupGoldKnob (eqLpKnob);
+    styleBtn (eqBypassBtn, darkBg, gold, gold, true);
+
+    for (auto* k : { &eqLowGain, &eqLowFreq, &eqLowQ, &eqLmidGain, &eqLmidFreq, &eqLmidQ,
+                     &eqMidGain, &eqMidFreq, &eqMidQ, &eqHighGain, &eqHighFreq, &eqHighQ })
+        setupGoldKnob (*k);
+
+    for (auto* c : std::initializer_list<juce::Component*> {
+        &eqListenBtn, &eqApplyBtn, &eqHpKnob, &eqLpKnob, &eqBypassBtn,
+        &eqLowGain, &eqLowFreq, &eqLowQ, &eqLmidGain, &eqLmidFreq, &eqLmidQ,
+        &eqMidGain, &eqMidFreq, &eqMidQ, &eqHighGain, &eqHighFreq, &eqHighQ })
+        addAndMakeVisible (c);
