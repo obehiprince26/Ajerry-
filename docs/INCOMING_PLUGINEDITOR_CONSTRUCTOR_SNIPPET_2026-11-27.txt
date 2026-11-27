@@ -213,3 +213,127 @@ AjerryChannelStripEditor::AjerryChannelStripEditor (AjerryChannelStripProcessor&
     updateTabVisibility();
     startTimerHz (20);
 }
+
+
+AjerryChannelStripEditor::~AjerryChannelStripEditor()
+{
+    stopTimer();
+    setLookAndFeel (nullptr);
+}
+
+void AjerryChannelStripEditor::setupGoldKnob (juce::Slider& s, double startDeg, double endDeg)
+{
+    s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    s.setRotaryParameters (juce::degreesToRadians ((float) startDeg),
+                           juce::degreesToRadians ((float) endDeg), true);
+}
+
+void AjerryChannelStripEditor::updateTabVisibility()
+{
+    const auto gold = juce::Colour (0xFFD4AF37);
+    for (int i = 0; i < 8; ++i)
+    {
+        bool isAct = (i == activeTab);
+        tabButtons[i]->setColour (juce::TextButton::buttonColourId, isAct ? gold : juce::Colours::black);
+        tabButtons[i]->setColour (juce::TextButton::textColourOffId, isAct ? juce::Colours::black : gold);
+    }
+
+    auto setVis = [] (bool show, std::initializer_list<juce::Component*> comps)
+    {
+        for (auto* c : comps) c->setVisible (show);
+    };
+
+    setVis (activeTab == 0, { &gateListenBtn, &gateThreshKnob, &gateRangeKnob, &gateBypassBtn });
+    setVis (activeTab == 1, { &spotListenBtn, &spotAutoDetectBtn, &spotLockKeyBtn, &spotAmountKnob, &spotSpeedKnob, &spotKeyBox, &spotScaleBox, &spotBypassBtn });
+    setVis (activeTab == 2, { &eqListenBtn, &eqApplyBtn, &eqHpKnob, &eqLpKnob, &eqBypassBtn,
+                              &eqLowGain, &eqLowFreq, &eqLowQ, &eqLmidGain, &eqLmidFreq, &eqLmidQ,
+                              &eqMidGain, &eqMidFreq, &eqMidQ, &eqHighGain, &eqHighFreq, &eqHighQ });
+    setVis (activeTab == 3, { &compThreshKnob, &compRatioKnob, &compGainKnob, &compListenBtn, &compBypassBtn });
+    setVis (activeTab == 4, { &softGuitarBtn, &softVocalsBtn, &softMixBusBtn, &softAmountKnob, &softBypassBtn });
+    setVis (activeTab == 5, { &dblVerseBtn, &dblChorusBtn, &dblRapBtn, &dblTrapBtn, &dblHookBtn, &dblAmountKnob, &dblBypassBtn });
+    setVis (activeTab == 6, { &dlyTimeKnob, &dlyMixKnob, &dlyBypassBtn });
+    setVis (activeTab == 7, { &revTimeKnob, &revMixKnob, &revBypassBtn });
+}
+
+void AjerryChannelStripEditor::resized()
+{
+    int tabW = (960 - 32 - 28) / 8;
+    for (int i = 0; i < 8; ++i)
+        tabButtons[i]->setBounds (16 + i * (tabW + 4), 42, tabW, 28);
+
+    // 1 GATE
+    gateListenBtn.setBounds  (210, 96, 76, 76);
+    gateThreshKnob.setBounds (685, 110, 74, 74);
+    gateRangeKnob.setBounds  (685, 240, 74, 74);
+    gateBypassBtn.setBounds  (662, 438, 120, 28);
+
+    // 2 SPOTON
+    spotListenBtn.setBounds     (198, 114, 100, 24);
+    spotAutoDetectBtn.setBounds (68,  346, 360, 26);
+    spotLockKeyBtn.setBounds    (68,  378, 360, 26);
+    spotAmountKnob.setBounds    (585, 188, 70, 70);
+    spotSpeedKnob.setBounds     (775, 188, 70, 70);
+    spotKeyBox.setBounds        (632, 338, 175, 26);
+    spotScaleBox.setBounds      (632, 372, 175, 26);
+    spotBypassBtn.setBounds     (660, 412, 120, 26);
+
+    // 3 EQ
+    eqListenBtn.setBounds (85,  134, 110, 26);
+    eqApplyBtn.setBounds  (60,  248, 160, 26);
+    eqHpKnob.setBounds    (315, 126, 42, 42);
+    eqLpKnob.setBounds    (315, 192, 42, 42);
+    eqBypassBtn.setBounds (291, 252, 90, 22);
+
+    int rowY[] = { 296, 343, 390, 437 };
+    juce::Slider* bandKnobs[4][3] = {
+        { &eqLowGain,  &eqLowFreq,  &eqLowQ },
+        { &eqLmidGain, &eqLmidFreq, &eqLmidQ },
+        { &eqMidGain,  &eqMidFreq, &eqMidQ },
+        { &eqHighGain, &eqHighFreq, &eqHighQ }
+    };
+    for (int r = 0; r < 4; ++r)
+    {
+        bandKnobs[r][0]->setBounds (460, rowY[r], 30, 30);
+        bandKnobs[r][1]->setBounds (620, rowY[r], 30, 30);
+        bandKnobs[r][2]->setBounds (780, rowY[r], 30, 30);
+    }
+
+    // 4 COMP
+    compThreshKnob.setBounds (130, 148, 74, 74);
+    compListenBtn.setBounds  (430, 94, 100, 24);
+    compRatioKnob.setBounds  (443, 142, 74, 74);
+    compGainKnob.setBounds   (755, 148, 74, 74);
+    compBypassBtn.setBounds  (420, 458, 120, 26);
+
+    // 5 SOFTEN
+    softGuitarBtn.setBounds  (46, 132, 240, 32);
+    softVocalsBtn.setBounds  (46, 174, 240, 32);
+    softMixBusBtn.setBounds  (46, 216, 240, 32);
+    softAmountKnob.setBounds (443, 145, 76, 76);
+    softBypassBtn.setBounds  (420, 446, 120, 28);
+
+    // 6 DOUBLER
+    dblVerseBtn.setBounds  (46, 122, 240, 26);
+    dblChorusBtn.setBounds (46, 153, 240, 26);
+    dblRapBtn.setBounds    (46, 184, 240, 26);
+    dblTrapBtn.setBounds   (46, 215, 240, 26);
+    dblHookBtn.setBounds   (46, 246, 240, 26);
+    dblAmountKnob.setBounds(443, 155, 76, 76);
+    dblBypassBtn.setBounds (420, 450, 120, 28);
+
+    // 7 DELAY
+    dlyTimeKnob.setBounds  (130, 195, 82, 82);
+    dlyMixKnob.setBounds   (439, 195, 82, 82);
+    dlyBypassBtn.setBounds (420, 446, 120, 28);
+
+    // 8 REVERB
+    revTimeKnob.setBounds  (130, 195, 82, 82);
+    revMixKnob.setBounds   (439, 195, 82, 82);
+    revBypassBtn.setBounds (420, 446, 120, 28);
+}
+
+void AjerryChannelStripEditor::timerCallback()
+{
+    repaint();
+}
