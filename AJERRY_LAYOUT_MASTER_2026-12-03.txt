@@ -1,0 +1,238 @@
+You're right, sorry man. No cutting, no removing logic. Here is the FULL one, complete. Layout logic + GUI pixels, both kept, together in one master.
+
+Copy this whole thing as your new master:
+
+---
+
+AJERRY CHANNEL STRIP - Compact - FINAL FULL SPEC 1 TO 8 - UPDATED - COMPLETE FILE - MERGED LAYOUT + GUI
+
+MASTER PROMPT - USE ON ALL 8 SCREENS - DO NOT CHANGE
+Flat 2D digital audio workstation (DAW) VST plugin GUI mockup, 4:3 landscape, 1000 x 820 pixels. Solid matte black background. Thin 1px crisp yellow-gold rectangular outer frame and thin 1px internal dividers. Modern clean bold sans-serif typography, all text in yellow-gold unless stated as white. No shadows, no gradients except on GATE knobs, no 3D except GATE knobs, no icons except stated.
+
+GLOBAL LAYOUT + STANDARD - FOR ENTIRE PLUGIN - UPDATED
+Same color for entire plugin, for all 8 tabs.
+Same font for entire plugin, for all 8 tabs.
+Same knobs for entire plugin, for all 8 tabs.
+Same layout for entire plugin, for all 8 tabs.
+Same graphic front for entire plugin, for all 8 tabs.
+Top = Title + IN/OUT + AJ + Tabs, Middle = 2 or 3 Boxes, Bottom = Meter / BYPASS / Footer / PRESET
+Tabs: 1 GATE, 2 SPOT, 3 EQ, 4 COMP, 5 SOFTEN, 6 DOUBLER, 7 DELAY, 8 REVERB
+
+GLOBAL LAYOUT - SAME FOR ALL 8 TABS
+Background: Pure Black, Outer border: Thin gold line
+Top-left: AJERRY
+Top-right: IN / OUT meters + AJ emblem. AJ = Gold circle outline, gold inside, far top-right, same size as picture
+Tabs: same size, rounded boxes, thin gold border. Active: gold fill, black text. Inactive: black fill, gold text.
+FIXED: Must be 1 to 8 in order, include 4 COMP, no duplicate, no missing tab
+Rule: Top = Title + IN/OUT + AJ + Tabs, Middle = 2 or 3 Boxes, Bottom = Meter / BYPASS / Footer / PRESET
+
+TOP HEADER BAR, top 0 to 60px - GUI DRAWING EXACT
+Left-aligned bold yellow text, top-left corner, 28px: AJERRY
+Top-right, in a row, left to right: Two horizontal segmented LED meters. First meter labeled IN in white 10px above it, second labeled OUT in white 10px above it. Each meter is 110px wide, 10px tall, 3 segments: left 50% green, middle 25% yellow, right 25% red. One small white downward-pointing triangle, 12px wide, sits on top of the yellow segment, pointing down to the meter. Next to meters, on far right: yellow circular outline, 45px diameter, 2px outline, inside bold yellow letters AJ, 18px, centered.
+
+NAVIGATION TAB BAR, 60px to 115px - GUI DRAWING EXACT
+Horizontal row of 8 equal rectangular tabs, each 119px wide, 52px tall, 4px gap, 1px border, black background. Text inside each tab, bold yellow, 14px, centered. Active tab only: filled solid yellow, text bold black. All other tabs: black fill, yellow text. Only one tab is active per screen.
+
+STANDARD COLOR - FOR ALL 8 TABS
+Black 60% - base, background, boxes. Solid black #0A0A0A. Must dominate.
+Gold 8-10% - only thin 1px borders, titles, labels, knobs. Main gold #FFD700. Never big gold blocks, never beige background.
+Blue 2% - only selected button + waveform. #1E6BFF.
+Green + Yellow + Red 3% total - only meters. Green #00C853, Yellow #FFD600, Red #FF1744.
+White thin only - only small text, pointer, active tab fill. Never background.
+Red 1% - only LISTEN circle. #FF0000.
+Color reference: The DOUBLER color you liked. Black background, thin gold border, gold text, gold knobs #FFD700, red LISTEN #FF0000, blue MODE / waveform, meters Green - Yellow - Red.
+Do NOT use a different color per tab. Do NOT change color for COMP, SOFTEN, or any tab.
+
+STANDARD FONT - FOR ALL 8 TABS
+Font: Arial Bold, 700-800. If no Arial, Inter Bold.
+Titles: ALL CAPS, bold, gold.
+Buttons: First Letter Capital, bold, white.
+Small text: Arial Bold, very small, gold / white.
+No other font in any tab.
+
+STANDARD KNOBS - FOR ALL 8 TABS - UPDATED WITH GUI DRAWING RULE
+KNOB: Round Gold, perfect circle, gold #FFD700, black marker line, thick, clear. EQ mini knobs same, just smaller.
+Small, round. Label above knob, gold, ALL CAPS, bold, small. Number below knob, gold, bold.
+Same size in every tab. No other knob style in any tab.
+Drawing rule from GUI: Type A GATE ONLY: Large 3D scalloped / ridged, 130px, shading. Type B ALL OTHER SCREENS: Flat 2D bright yellow circle, no shading, no ridges, 3px black line, 25px long, 12 o'clock, except SPOT 7 o'clock.
+Type A - GATE ONLY: Large 3D-shaded scalloped/ridged gold knob, 130px diameter, bright yellow-gold with darker gold shading on edges and scalloped ridges around rim, thin black vertical indicator line, 4px wide, 30px long, from center straight up to 12 o'clock.
+Type B - ALL OTHER SCREENS: Flat 2D bright yellow circle, no shading, no ridges, thin black indicator line, 3px wide, 25px long, from center straight up to 12 o'clock, except SPOT where indicator points down-left to 7 o'clock. Label above knob in yellow, value below knob in white/yellow, exact text per screen.
+
+LISTEN - UPDATED WITH GUI DRAWING RULE
+LISTEN: Round Red, perfect circle, red #FF0000, white text, centered. Left Box, upper left, first position, top-left corner. Same placement, same color, same shape in all 8 tabs. No gold pill anywhere.
+Size from GUI: GATE = large, 120px diameter, centered in left panel. All other screens = small, 70px diameter, top-left corner of left column.
+All LISTEN buttons are solid red circle, bold white text, 10px, centered. GATE screen: large, 120px diameter, centered in left panel. All other screens: small, 70px diameter, top-left corner of left column. Do not change colour, do not change text.
+
+BYPASS
+BYPASS: EQ = inside FILTERS box at bottom, exactly as in image. All other tabs 1,2,4,5,6,7,8 = EXACTLY ONE, centered at very bottom, above footer. No second BYPASS. Do NOT put BYPASS in any EQ band row or any other box except EQ FILTERS.
+GUI: Centered rectangular BYPASS button, 140px wide, 32px tall, 1px border, black fill, bold text, yellow, 11px, centered. Do not move BYPASS, do not change its text.
+
+BOTTOM PRESET BAR - FINAL
+Very bottom bar, black fill, full width, thin gold line above it
+ONE single row, left to right, small gold text, same small size as footer, not big, not tall
+Exact: [PRESET 1: ---] [SAVE] [LOAD]
+PRESET 1: Press to see your saved presets to load
+Name: Dynamic. Shows any name you type when you save. Example only: Vocal Clean v1. NOT fixed.
+SAVE: Save current setting with any name you type
+LOAD: Load the preset you picked
+FORBIDDEN: No big buttons, no tall boxes, no 2 lines, no 2 presets, no separate PRESET NAME box, no move to middle
+
+FOOTER, bottom 60px - GUI DRAWING EXACT
+Full-width thin yellow top divider line. Centered white text, 11px. Above that, centered rectangular BYPASS button, 140px wide, 32px tall, 1px border, black fill, bold text, yellow, 11px, centered. Do not move BYPASS, do not change its text. For EQ, BYPASS is inside FILTERS, not here.
+
+IN / OUT METER - SAME ALL 8 TABS
+Top-right, next to AJ, side-by-side, NOT stacked. IN left, OUT right. Labels gold above each.
+Each meter: Small horizontal bar: Green left - Yellow middle - Red right. Small white pointer on top, pointing down.
+IN: Volume coming INTO plugin, before AJERRY. OUT: Volume going OUT of plugin, after GATE, EQ, COMP, etc.
+GREEN = Too silent / quiet. YELLOW = Just right. RED = Too loud. Will distort / clip.
+IN / OUT POINTER: LIVE, moves left/right with real level while you sing. Quiet = left GREEN. Good = YELLOW. Loud = right RED. Do NOT draw fixed. It is live level, not setting.
+
+LEARNING METER - FOR 3 EQ, 5 SOFTEN, 6 DOUBLER - SOURCE: Ajerry_layout - LOGIC + GUI DRAWING
+THIS METER DOES NOT COUNT LOUDNESS. Loudness is IN / OUT meters on top.
+THIS METER COUNTS HOW NICE THE SOUND IS, how good your setting is. It is a quality score, not a volume meter.
+Numbers -12, -9, -6, -3, 0 are a score scale, not volume.
+GREEN -12 to -6: Good, keep here. YELLOW -6 to -3: Careful, listen. RED -3 to 0: Too much, turn back.
+WHAT IT COUNTS: 3 EQ: if EQ is balanced or too boosted / harsh. 5 SOFTEN: if AMOUNT is softening nicely or too much and making voice dull. 6 DOUBLER: THICKNESS / WIDENESS, not loudness. MIX up = more wide + thick. Too much = hollow, washed out, voice lost, phasey.
+Drawing: ONE horizontal bar, straight, same height. 3 parts touching, no gaps: GREEN left 50%, YELLOW middle 25%, RED right 25%
+Bar 16px tall, numbers white 9px above bar, triangle 16px wide.
+Numbers ABOVE bar, ONE straight line, same size: above LEFT EDGE of GREEN, above MIDDLE of GREEN, above GREEN/YELLOW border, above YELLOW/RED border, above RIGHT EDGE of RED
+In order left to right: -12 at LEFT EDGE of GREEN, -9 at MIDDLE of GREEN, -6 at GREEN/YELLOW border, -3 at YELLOW/RED border, 0 at RIGHT EDGE of RED
+FORBIDDEN: No numbers inside bar, no scattered numbers
+Pointer: ONLY 1 white triangle. Flat side TOP, point BOTTOM, pointing DOWN. Sits ON TOP of bar, point TOUCHES bar. For picture, on GREEN, because setting is good. For picture, on -9 GREEN.
+Labels BELOW: under GREEN, under YELLOW, under RED. Labels below bar in matching colours, 9px. GOOD under GREEN, CAREFUL under YELLOW, TOO MUCH under RED.
+HOW IT WORKS: You do NOT set pointer, you do NOT drag to -9. You set knobs, e.g. AMOUNT in SOFTEN, EQ bands in EQ, MIX in DOUBLER. Then pointer MOVES BY ITSELF. Good = GREEN. A bit too much = YELLOW. Bad = RED.
+FORBIDDEN: Do NOT describe as knob you turn. Do NOT describe as fixed forever.
+Drawing sizes from GUI: Bar 16px tall, numbers white 9px above bar, triangle 16px wide.
+
+DIFFERENCE BETWEEN POINTERS
+IN/OUT pointer: LIVE LOUDNESS, moves while you sing, with voice level.
+Learning Meter pointer: SETTING FEEDBACK / QUALITY SCORE, moves when setting changes.
+
+GAIN REDUCTION METER - 4 COMP ONLY - REVERSED - LOGIC + GUI
+Title: GAIN REDUCTION
+Numbers above bar left to right: 0 at LEFT EDGE GREEN, -3 at GREEN/YELLOW border, -6 at YELLOW/RED border, -9 middle RED, -12 at RIGHT EDGE RED
+GREEN 0 to -3, YELLOW -3 to -6, RED -6 to -12. Same pointer: 1 white triangle only, DOWN, touching bar. For picture, on YELLOW/GREEN border at -3. Labels: GOOD under GREEN, CAREFUL under YELLOW, TOO MUCH under RED. Pointer is live feedback, moves with compression.
+Drawing sizes from GUI: Bar 16px tall, triangle 16px wide.
+
+1 GATE
+Header: AJERRY GATE PRO
+Centered bold yellow subheader, 22px: AJERRY GATE PRO
+Main workspace: Two equal yellow-bordered panels, side by side.
+Left Panel: Large red LISTEN button, Type LISTEN large, centered upper half. Below it, centered white text stack, 10px, line by line, exact: Listen to room noise 1 min, SUGGESTED THRESHOLD: ---, SUGGESTED RANGE: ---, Press LISTEN to show suggestion, Suggestion Only, You Set It Yourself. Bottom sub-box, full width of panel, split by vertical yellow line into two equal halves. Left half text white centered: GATE OPEN. Right half text white centered: GATE CLOSED.
+Left Box full LOGIC: Round Red LISTEN, Listen to room noise 1 min, SUGGESTED THRESHOLD: ---, SUGGESTED RANGE: ---, Press LISTEN to show suggestion, Suggestion Only, You Set It Yourself, bottom split GATE OPEN | GATE CLOSED
+Right Panel: Two Type A 3D scalloped gold knobs, side by side. THRESHOLD / 0 Round Gold knob LEFT, RANGE / 0 Round Gold knob TOP
+Right Box full LOGIC: THRESHOLD / 0 Round Gold knob LEFT, RANGE / 0 Round Gold knob TOP
+LOGIC - THRESHOLD: MIN -60 dB, MAX 0 dB, Default 0, Picture 0, Step 1 dB
+LOGIC - RANGE: MIN -60 dB, MAX 0 dB, Default 0, Picture 0, Step 1 dB
+Bottom: BYPASS only, centered above footer
+Footer: TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO - CLEAN + CUT - Only one opens at a time, Inbuilt: Attack Hold Release AUTO - Always ON
+Preset: As Global
+
+2 SPOT Pro
+Header: AJERRY SPOT PRO
+Left side, BEAT KEY DETECTOR: Round red LISTEN button, 70px, top-left, first position. Key: A Minor, BPM: 110, Confidence: 95%, AUTO APPLIED, and just below AUTO APPLIED is the LOCK THIS KEY button. The LOCK THIS KEY button is a small, rectangular blue button, centered in the left panel. The text LOCK THIS KEY is white and centered. Press this button to lock the detected key and send it to VOCAL AUTO-TUNE.
+Right side, VOCAL AUTO-TUNE: Piano at the top, with some keys highlighted in green. AMOUNT knob is set to 0 and the knob pointer faces 7 o'clock, to the lower left. SPEED knob is set to 0 and the knob pointer faces 7 o'clock, to the lower left.
+LOGIC - AMOUNT: MIN 0, MAX 100%, Default 0, Picture 0, Step 1%
+LOGIC - SPEED: MIN 0, MAX 100%, Default 0, Picture 0, Step 1%
+There is clear space below the knobs. Well below, with a gap, there is KEY: C dropdown, below it SCALE: MAJOR dropdown, below it BYPASS.
+KEY logic: The default is C only. The 12 keys are: C, C#, D, D#, E, F, F#, G, G#, A, A#, B.
+SCALE logic: The default is MAJOR only. The options are Major, Minor, and Chromatic.
+Footer: AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection - Always ON.
+Preset: As Global
+
+3 EQ
+Header: AJERRY EQ PRO
+Left Top SUGGESTION: Red round LISTEN, 70px, upper left, first position, headphone icon, SUGGESTION title, HP / LP suggestion text, bottom APPLY SUGGESTION
+Left Bottom LEARNING METER: As Global Rule. Numbers -12 -9 -6 -3 0, Green to Yellow to Red, white triangle DOWN on -9 GREEN, Explainer: Pointer shows if EQ is good.
+Middle FILTERS: Top: Round Gold knob TOP HP, HP: 80 Hz example. Bottom: Round Gold knob LP, LP: 16 kHz example. Bottom inside FILTERS: BYPASS only.
+Right EQ GRAPH: Blue grid, gold curve, 4 dots Cyan, Green, Orange, Purple.
+Right 4-BAND: GAIN / FREQ / Q left to right, per band: LOW, LOW-MID, MID, HIGH. Each band has GAIN, FREQ, Q knobs, small Type B. Drawing: Each band row, left to right exact order: GAIN knob, FREQ knob, Q knob. Do NOT stack, do NOT scatter.
+LOGIC - HP: MIN 20 Hz, MAX 20000 Hz, Default 80 Hz, Picture 80 Hz, Step 1 Hz
+LOGIC - LP: MIN 20 Hz, MAX 20000 Hz, Default 16000 Hz, Picture 16 kHz, Step 1 Hz
+LOGIC - GAIN per band: MIN -12 dB, MAX +12 dB, Default 0, Picture 0, Step 0.1 dB
+LOGIC - FREQ per band: MIN 20 Hz, MAX 20000 Hz, Default per band, Picture per band
+LOGIC - Q per band: MIN 0.1, MAX 10, Default 0.8, Picture 0.8 Wide, Step 0.1
+Footer: Step 3 of 8 - AJERRY EQ PRO - HP cuts low rumble - LP cuts high hiss - GAIN boosts / cuts - FREQ picks frequency - Q picks width
+Preset: As Global
+
+4 COMP
+Header: AJERRY COMP PRO
+Left: LISTEN 70px, top-left. THRESHOLD knob, RATIO knob, GAIN NORMAL knob, all Type B, 12 o'clock.
+Middle: GAIN REDUCTION METER as above, reversed, Title GAIN REDUCTION, numbers 0 -3 -6 -9 -12, pointer on -3.
+Right: ANALYSIS blue waveform, tall left, smaller to right.
+LOGIC: E = 2 compressors in 1. Stage 1 GENTLE LA-2A: soft, smooth, catches gently first. Stage 2 CATCHER 1176: faster, catches peaks. Sharing work = more natural than 1 working too hard. GAIN NORMAL = after squeezing, vocal quieter. Turns whole thing back up, +4dB in picture as example, range -12dB to +12dB. You set yourself.
+IN SHORT: THRESHOLD decides when, RATIO decides how hard, GAIN NORMAL puts volume back, meter shows how much squeezing now.
+LOGIC - THRESHOLD: MIN -60 dB, MAX 0 dB, Default -18 dB, Picture -18 dB, Step 1 dB
+LOGIC - RATIO: MIN 1:1, MAX 20:1, Default 4:1, Picture 4:1, Step 0.1
+LOGIC - GAIN NORMAL: MIN -12 dB, MAX +12 dB, Default +4 dB, Picture +4 dB, Step 0.1 dB
+Bottom: BYPASS only, centered above footer
+Footer: Step 4 of 8 - AJERRY COMP PRO - THRESHOLD decides when - RATIO decides how hard - GAIN NORMAL puts volume back
+Preset: As Global
+
+5 SOFTEN - NUMBER 5
+Header: AJERRY SOFTEN PRO
+Left MODE: Round Red LISTEN, 70px, upper left, first position, Guitar, Vocals, Mix Bus
+Vocals selected solid blue
+Mix Bus = Mix, beat + vocals mix together. Mix or Mix Bus, anyone is okay.
+Middle AMOUNT: 1 Round Gold knob TOP, 50%
+LOGIC - AMOUNT: MIN 0%, MAX 100%, Default 50%, Picture 50%, Step 1%
+Right ANALYSIS - HARSHNESS / ESSES: Blue waveform, tall middle, smaller sides, almost like in your picture
+Below Boxes: As Global LEARNING METER. Numbers -12 -9 -6 -3 0, Green to Yellow to Red, white triangle DOWN on -9 GREEN, Counts how nice softening is, not loudness.
+Bottom: BYPASS only, below meter above footer
+Footer: Step 5 of 8 - AJERRY SOFTEN PRO - MODE picks source - AMOUNT softens harshness
+Preset: As Global
+
+6 DOUBLER
+Header: AJERRY DOUBLER PRO
+Left MODE: Round Red LISTEN, 70px, upper left, first position, 5 buttons stacked vertically (Verse, Chorus, Rap, Trap, Hook), Chorus selected solid blue, taller box
+Middle AMOUNT: 1 Round Gold knob TOP, Range 0% to 100%, Steps 1%, Default 60% (Label below: MIX 60% / 12 o'clock)
+LOGIC - MIX: MIN 0%, MAX 100%, Default 60%, Picture 60%, Step 1%
+Right OUTPUT (ANALYSIS - DOUBLED VOICE / STEREO): Blue stereo waveform display
+Below Boxes (AJERRY LEARNING METER): Scale -12, -9 (GREEN GOOD), -6 (YELLOW CAREFUL), -3 (RED TOO MUCH), white triangle pointing DOWN on -9 GREEN. Counts THICKNESS / WIDENESS quality, NOT loudness. MIX 60% = GREEN -9 GOOD. MIX too high = YELLOW then RED, too wide / thick / hollow.
+Bottom: BYPASS only, centered above footer
+Footer: TIP: Chorus needs wider doubler / Step 6 of 8 - AJERRY DOUBLER - Select vocal section mode - Adjust MIX for stereo width and thickness.
+Preset: As Global
+
+7 DELAY - 2 KNOBS, 2 JOBS
+Header: AJERRY DELAY PRO
+3 boxes equal tall.
+Left TIME / SPEED: Round Red LISTEN, 70px, upper left, first position, 1 Round Gold knob TOP, Range 10ms to 1000ms, Default 300ms, picture 300ms. This is TIME in ms. Turn left = FAST, short ms, quick echo, tight gap after you sing. Turn right = SLOW, long ms, wide gap after you sing.
+LOGIC - TIME: MIN 10ms, MAX 1000ms, Default 300ms, Picture 300ms, Step 1ms
+Middle DELAY / ECHO: 1 Round Gold knob TOP, Range 0% to 100%, Default 30%, picture 30%. This is HOW MUCH echo you hear. Turn left = little echo, almost dry. Turn middle = half echo, picture 30%. Turn right = lots of echo, very echoey.
+LOGIC - DELAY: MIN 0%, MAX 100%, Default 30%, Picture 30%, Step 1%
+Right ANALYSIS: Blue waveform tall left, smaller to right, echo fading. Slow speed = gaps wider. Fast speed = gaps tighter.
+Bottom: BYPASS only, below boxes above footer
+Footer: Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount
+Preset: As Global
+
+8 REVERB - UPDATED ROOMS
+Header: AJERRY REVERB PRO
+3 boxes equal tall.
+Left TIME / SIZE: Round Red LISTEN, 70px, upper left, first position, 1 Round Gold knob TOP, chooses room. 4 rooms: Small Room, Studio, Hall, Cathedral. Picture shows HALL.
+Small Room = tight, close, like small bedroom, short echo
+Studio = clean, controlled, like recording studio
+Hall = big, open, like concert hall, longer echo
+Cathedral = very big, church, very long echo, huge space
+LOGIC - TIME / SIZE: 4 rooms only: Small Room, Studio, Hall, Cathedral. Default Hall, Picture Hall.
+Middle REVERB / ROOM: 1 Round Gold knob TOP, Range 0% to 100%, Default 40%, picture 40%. 0% = dry, no room. 40% = picture example, voice still clear. 100% = full room, very washy.
+LOGIC - REVERB: MIN 0%, MAX 100%, Default 40%, Picture 40%, Step 1%
+Right ANALYSIS: Blue waveform tall then long decaying tail to right. Small Room = short tail. Studio = medium tail. Hall = long tail. Cathedral = very long tail.
+Bottom: BYPASS only, below boxes above footer
+Footer: Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear
+Preset: As Global
+
+MIN / MAX INSIDE LOGIC - UPDATED
+MIN / MAX added inside logic only. No other logic removed.
+
+FINAL CHECK
+Preset exactly one line at very bottom, YES
+BYPASS rule kept, YES
+Learning Meter from Ajerry_layout, YES
+Specific drawing from GUI, YES
+Logic kept, NOT removed, YES
+
+--- END ---
+
+That is the full one now. Logic kept, GUI incorporated, nothing removed.
+
+Want me to use this exact full version as the master for all next draws? ‎<This message was edited>
