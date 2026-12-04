@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <memory>
+#include <juce_audio_utils/juce_audio_utils.h>
 
 class AJERRYAudioProcessor;
 
@@ -17,6 +18,8 @@ public:
 
 private:
     void setActiveTab(int index);
+    void savePreset();
+    void loadPreset();
     void drawHeader(juce::Graphics&);
     void drawGate(juce::Graphics&);
     void drawSpot(juce::Graphics&);
@@ -39,6 +42,11 @@ private:
     int activeTab = 0;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
+    juce::TextButton saveButton { "SAVE" };
+    juce::TextButton loadButton { "LOAD" };
+    juce::Label presetLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+    std::unique_ptr<juce::FileChooser> presetChooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessorEditor)
 };
