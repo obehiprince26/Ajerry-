@@ -23,7 +23,7 @@ namespace
 void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                                float position, float, float, juce::Slider& slider)
 {
-    const bool gateStyle = slider.getName().startsWith("GATE ");
+    const bool gateStyle = slider.getProperties().getWithDefault(juce::Identifier("ajerryGateStyle"), false);
     const float diameter = juce::jmax(12.0f, juce::jmin((float) width - 14.0f,
                                                         (float) height - 34.0f));
     const float cx = (float) x + (float) width * 0.5f;
@@ -108,12 +108,13 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         addAndMakeVisible(*button);
     }
     const char* gateIds[] { AjerryParameters::gateThreshold, AjerryParameters::gateRange };
-    const char* gateNames[] { "GATE THRESHOLD", "GATE RANGE" };
+    const char* gateNames[] { "THRESHOLD", "RANGE" };
     for (size_t i = 0; i < gateKnobs.size(); ++i)
     {
         gateKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *gateKnobs[i];
         knob.setName(gateNames[i]);
+        knob.getProperties().set(juce::Identifier("ajerryGateStyle"), true);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
