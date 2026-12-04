@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
+#include <array>
 #include "Parameters.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
@@ -41,12 +42,21 @@ public:
     std::atomic<float> outputPeakLinear { 0.0f };
     std::atomic<float> inputQuality { 0.5f };
     std::atomic<bool> inputSignalPresent { false };
+    std::atomic<float> detectedBpm { 0.0f };
+    std::atomic<float> beatConfidence { 0.0f };
 
 private:
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
+    std::array<float, 512> beatOnsetHistory {};
+    int beatOnsetWritePosition = 0;
+    int beatOnsetFramesCollected = 0;
+    int beatOnsetAnalysisCountdown = 0;
+    int beatFrameSampleCount = 0;
+    double beatFrameSquareSum = 0.0;
+    float previousBeatFrameEnergy = 0.0f;
     juce::IIRFilter eqHighPassFilters[2];
     juce::IIRFilter eqLowPassFilters[2];
     juce::IIRFilter eqPeakFilters[4][2];
