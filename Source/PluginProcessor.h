@@ -28,7 +28,6 @@ public:
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
@@ -44,7 +43,7 @@ public:
     std::atomic<bool> inputSignalPresent { false };
 
 private:
-    // Audio-thread-only state for the first parameter-driven DSP stage (GATE).
+    // Audio-thread-only DSP state. Buffers are allocated in prepareToPlay, never processBlock.
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
@@ -52,6 +51,8 @@ private:
     juce::IIRFilter eqHighPassFilters[2];
     juce::IIRFilter eqLowPassFilters[2];
     juce::IIRFilter eqPeakFilters[4][2];
+    juce::AudioBuffer<float> delayBuffer;
+    int delayWritePosition = 0;
     double activeSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
