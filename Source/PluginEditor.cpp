@@ -633,9 +633,11 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     const juce::String screenTitles[] { "AJERRY GATE PRO", "AJERRY SPOT PRO", "AJERRY EQ PRO",
         "AJERRY COMP PRO", "AJERRY SOFTEN PRO", "AJERRY DOUBLER PRO",
         "AJERRY DELAY PRO", "AJERRY REVERB PRO" };
-    g.setFont(uiFont(22));
+    g.setFont(uiFont(18));
     g.setColour(gold);
-    g.drawText(screenTitles[activeTab], 250, 122, 500, 30, juce::Justification::centred);
+    // Keep the screen title in the narrow strip below the tabs so it never
+    // overlaps the panel headings in any of the eight layouts.
+    g.drawText(screenTitles[activeTab], 250, 113, 500, 21, juce::Justification::centred);
 
     switch (activeTab)
     {
@@ -860,13 +862,7 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     g.setFont(uiFont(11)); g.setColour(gold);
     g.drawText("AUTO APPLIED: WAITING FOR KEY DETECTION",
                150, 304, 300, 22, juce::Justification::centredLeft);
-    g.setFont(uiFont(10)); g.setColour(gold);
-    g.drawFittedText(detected
-        ? (listening ? "Listening: live BPM and confidence are updating." : "Last measured result. Press LISTEN to measure again.")
-        : (listening ? "Listening now. Play a clear, steady beat for analysis." : "Press LISTEN to start BPM and confidence analysis."),
-        150, 330, 270, 32, juce::Justification::centredLeft, 2);
-
-    const int pianoX = 555, pianoY = 195, keyW = 38;
+    const int pianoX = 555, pianoY = 195, keyW = 34;
     for (int i = 0; i < 12; ++i)
     {
         g.setColour(i == 0 || i == 4 || i == 7 ? green : juce::Colours::white);
