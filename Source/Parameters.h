@@ -13,6 +13,7 @@ namespace AjerryParameters
     inline constexpr auto spotSpeed = "spot.speed";
     inline constexpr auto spotKey = "spot.key";
     inline constexpr auto spotScale = "spot.scale";
+    inline constexpr auto spotLock = "spot.lock";
     inline constexpr auto spotBypass = "spot.bypass";
 
     inline constexpr auto eqHighPass = "eq.hp";
@@ -65,6 +66,7 @@ namespace AjerryParameters
         layout.add(std::make_unique<AudioParameterChoice>(ParameterID{spotKey, 1}, "SPOT Key", keys, 0));
         layout.add(std::make_unique<AudioParameterChoice>(ParameterID{spotScale, 1}, "SPOT Scale",
                                                            StringArray{"Major", "Minor", "Chromatic"}, 0));
+        addBool(spotLock, "SPOT Lock Key");
         addBool(spotBypass, "SPOT Bypass");
 
         addFloat(eqHighPass, "EQ High Pass", {20.0f, 20000.0f, 1.0f, 0.35f}, 80.0f);
