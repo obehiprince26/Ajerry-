@@ -54,8 +54,16 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
         g.fillEllipse(cx - radius, cy - radius, diameter, diameter);
     }
 
-    // The indicator follows the real APVTS-backed slider value.
-    const float angle = juce::MathConstants<float>::pi * (1.25f + position * 1.5f);
+    // Keep the master-reference pointer orientation at each parameter's default.
+    // SPOT is the sole Type-B exception: its default marker points down-left (7 o'clock).
+    const float defaultPosition = (float) slider.getProperties().getWithDefault(
+        juce::Identifier("ajerryDefaultPosition"), 0.5);
+    const bool spotMarker = slider.getProperties().getWithDefault(
+        juce::Identifier("ajerrySpotMarker"), false);
+    const float defaultAngle = spotMarker ? juce::MathConstants<float>::pi * 4.0f / 3.0f
+                                          : -juce::MathConstants<float>::halfPi;
+    const float angle = defaultAngle
+        + (position - defaultPosition) * juce::MathConstants<float>::pi * 1.5f;
     g.setColour(juce::Colour(0xff0a0a0a));
     g.drawLine(cx, cy, cx + std::cos(angle) * radius * 0.72f,
                cy + std::sin(angle) * radius * 0.72f, gateStyle ? 4.0f : 3.0f);
@@ -273,6 +281,22 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         eqKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             audioProcessor.parameters, eqIds[i], knob);
     }
+    // Capture each parameter's actual startup position so every flat knob points
+    // straight up at its master-reference default; SPOT points down-left at 7 o'clock.
+    const auto setMasterPointerDefault = [](juce::Slider& slider, bool isSpot = false)
+    {
+        slider.getProperties().set(juce::Identifier("ajerryDefaultPosition"),
+                                   slider.getValueToProportionOfLength(slider.getValue()));
+        slider.getProperties().set(juce::Identifier("ajerrySpotMarker"), isSpot);
+    };
+    for (auto& knob : gateKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
+    for (auto& knob : spotKnobs) if (knob != nullptr) setMasterPointerDefault(*knob, true);
+    for (auto& knob : mixAmountKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
+    for (auto& knob : compKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
+    for (auto& knob : delayKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
+    for (auto& knob : eqKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
+    if (reverbAmountKnob != nullptr) setMasterPointerDefault(*reverbAmountKnob);
+
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
