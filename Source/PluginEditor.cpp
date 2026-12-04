@@ -124,6 +124,17 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         button->onClick = [this, i] { setActiveTab(i); };
         addAndMakeVisible(*button);
     }
+    // Store each parameter's normalized factory value so the marker points
+    // straight up at the default setting. SPOT alone uses the master 7 o'clock marker.
+    const auto setKnobReference = [this](juce::Slider& knob, const char* parameterId,
+                                         bool spotMarker = false)
+    {
+        const auto* parameter = audioProcessor.parameters.getParameter(parameterId);
+        const float defaultPosition = parameter != nullptr ? parameter->getDefaultValue() : 0.5f;
+        knob.getProperties().set(juce::Identifier("ajerryDefaultPosition"), defaultPosition);
+        knob.getProperties().set(juce::Identifier("ajerrySpotMarker"), spotMarker);
+    };
+
     const char* gateIds[] { AjerryParameters::gateThreshold, AjerryParameters::gateRange };
     const char* gateNames[] { "THRESHOLD", "RANGE" };
     for (size_t i = 0; i < gateKnobs.size(); ++i)
@@ -132,6 +143,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         auto& knob = *gateKnobs[i];
         knob.setName(gateNames[i]);
         knob.getProperties().set(juce::Identifier("ajerryGateStyle"), true);
+        setKnobReference(knob, gateIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
@@ -149,6 +161,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         spotKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *spotKnobs[i];
         knob.setName(spotNames[i]);
+        setKnobReference(knob, spotIds[i], true);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
@@ -198,6 +211,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         mixAmountKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *mixAmountKnobs[i];
         knob.setName(mixAmountNames[i]);
+        setKnobReference(knob, mixAmountIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
@@ -216,6 +230,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         compKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *compKnobs[i];
         knob.setName(compNames[i]);
+        setKnobReference(knob, compIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 76, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
@@ -233,6 +248,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         delayKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *delayKnobs[i];
         knob.setName(delayNames[i]);
+        setKnobReference(knob, delayIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
         knob.setLookAndFeel(&knobLookAndFeel);
@@ -245,6 +261,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     }
     reverbAmountKnob = std::make_unique<juce::Slider>();
     reverbAmountKnob->setName("REVERB");
+    setKnobReference(*reverbAmountKnob, AjerryParameters::reverbAmount);
     reverbAmountKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     reverbAmountKnob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
     reverbAmountKnob->setLookAndFeel(&knobLookAndFeel);
@@ -280,6 +297,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         eqKnobs[i] = std::make_unique<juce::Slider>();
         auto& knob = *eqKnobs[i];
         knob.setName(eqNames[i]);
+        setKnobReference(knob, eqIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, i < 2 ? 82 : 68, 16);
         knob.setLookAndFeel(&knobLookAndFeel);
