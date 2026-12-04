@@ -24,7 +24,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 5.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -36,14 +36,12 @@ public:
 
     juce::AudioProcessorValueTreeState parameters;
 
-    // Lock-free peak values shared with the editor's timer-driven meter display.
     std::atomic<float> inputPeakLinear { 0.0f };
     std::atomic<float> outputPeakLinear { 0.0f };
     std::atomic<float> inputQuality { 0.5f };
     std::atomic<bool> inputSignalPresent { false };
 
 private:
-    // Audio-thread-only DSP state. Buffers are allocated in prepareToPlay, never processBlock.
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
@@ -53,6 +51,9 @@ private:
     juce::IIRFilter eqPeakFilters[4][2];
     juce::AudioBuffer<float> delayBuffer;
     int delayWritePosition = 0;
+    juce::AudioBuffer<float> doublerBuffer;
+    int doublerWritePosition = 0;
+    juce::Reverb reverbProcessor;
     double activeSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
