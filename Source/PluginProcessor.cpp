@@ -46,16 +46,26 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
 void AJERRYAudioProcessor::getStateInformation(juce::MemoryBlock& destinationData)
 {
-    const auto state = parameters.copyState();
-    std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    copyXmlToBinary(*xml, destinationData);
+    auto state = parameters.copyState();
+    state.setProperty("stateVersion", currentStateVersion, nullptr);
+
+    if (const auto xml = state.createXml())
+        copyXmlToBinary(*xml, destinationData);
 }
 
 void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
-    if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
+        return;
+
+    auto restoredState = juce::ValueTree::fromXml(*xml);
+    // States created before versioning are treated as schema version 1.
+    const auto stateVersion = static_cast<int>(restoredState.getProperty("stateVersion", 1));
+
+    // Never load a state written by a newer, potentially incompatible schema.
+    if (stateVersion == currentStateVersion)
+        parameters.replaceState(restoredState);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
