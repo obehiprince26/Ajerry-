@@ -76,6 +76,13 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawRect(getLocalBounds().reduced(1), 1.0f);
     drawHeader(g);
 
+    const juce::String screenTitles[] { "AJERRY GATE PRO", "AJERRY SPOT PRO", "AJERRY EQ PRO",
+        "AJERRY COMP PRO", "AJERRY SOFTEN PRO", "AJERRY DOUBLER PRO",
+        "AJERRY DELAY PRO", "AJERRY REVERB PRO" };
+    g.setFont(uiFont(22));
+    g.setColour(gold);
+    g.drawText(screenTitles[activeTab], 250, 122, 500, 30, juce::Justification::centred);
+
     switch (activeTab)
     {
         case 0: drawGate(g); break;
@@ -92,7 +99,7 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(gold);
     g.drawLine(1.0f, 766.0f, 999.0f, 766.0f, 1.0f);
     g.setFont(uiFont(11));
-    g.setColour(juce::Colours::white);
+    g.setColour(gold);
     g.drawFittedText("PRESET 1: ---       [SAVE]       [LOAD]", 12, 780, 976, 24,
                      juce::Justification::centred, 1);
 }
@@ -232,8 +239,6 @@ void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::Strin
 
 void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
 {
-    g.setFont(uiFont(22)); g.setColour(gold);
-    g.drawText("AJERRY GATE PRO", 250, 122, 500, 30, juce::Justification::centred);
     drawPanel(g, { 28, 160, 462, 520 }, "ROOM NOISE / GATE STATUS");
     drawPanel(g, { 510, 160, 462, 520 }, "GATE CONTROLS");
     drawListen(g, 259, 320, 120);
