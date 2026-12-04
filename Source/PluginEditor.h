@@ -63,8 +63,7 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 2> spotKnobAttachments;
     std::array<std::unique_ptr<juce::ComboBox>, 2> spotChoices;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 2> spotChoiceAttachments;
-    std::array<std::unique_ptr<juce::ComboBox>, 2> modeChoices;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 2> modeChoiceAttachments;
+    std::array<std::array<std::unique_ptr<juce::TextButton>, 5>, 2> modeButtons;
     std::array<std::unique_ptr<juce::Slider>, 2> mixAmountKnobs;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 2> mixAmountAttachments;
     std::array<std::unique_ptr<juce::Slider>, 3> compKnobs;
