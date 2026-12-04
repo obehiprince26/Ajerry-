@@ -487,8 +487,8 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setVisible(true);
     applyEqSuggestionButton.setBounds(65, 352, 165, 30);
     applyEqSuggestionButton.setVisible(activeTab == 2);
-    savePresetButton.setBounds(600, 778, 76, 26);
-    loadPresetButton.setBounds(690, 778, 76, 26);
+    savePresetButton.setBounds(610, 784, 62, 20);
+    loadPresetButton.setBounds(680, 784, 62, 20);
     const juce::Rectangle<int> gateBounds[] {
         { 588, 294, 144, 180 }, { 763, 294, 144, 180 }
     };
@@ -578,10 +578,10 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     }
 
     g.setColour(gold);
-    g.drawLine(1.0f, 766.0f, 999.0f, 766.0f, 1.0f);
+    g.drawLine(1.0f, 778.0f, 999.0f, 778.0f, 1.0f);
     g.setFont(uiFont(11));
     g.setColour(gold);
-    g.drawText("[PRESET 1: ---]", 300, 780, 285, 22, juce::Justification::centredRight);
+    g.drawText("[PRESET 1: ---]", 300, 783, 290, 20, juce::Justification::centredRight);
 }
 
 void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
@@ -716,9 +716,9 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
 {
     g.setFont(uiFont(9)); g.setColour(juce::Colours::white);
     const float w = r.getWidth();
-    // This is an input-quality / learning score, never a loudness or dB meter.
-    // The pointer travels from clean input (left) toward detected issues (right).
-    const juce::String labels[] { "100%", "75%", "50%", "25%", "0%" };
+    // Master scale: -12 to 0, with -12..-6 green, -6..-3 yellow, -3..0 red.
+    // This is setting quality feedback, never a loudness meter.
+    const juce::String labels[] { "-12", "-9", "-6", "-3", "0" };
     const float xs[] { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
     for (int i = 0; i < 5; ++i)
         g.drawText(labels[i], (int)(r.getX() + w * xs[i] - 12), (int)r.getY() - 16, 24, 14,
@@ -740,9 +740,9 @@ void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::Strin
 {
     // BYPASS is a live APVTS-attached component positioned by resized().
     // Footer painting is reserved for the separator and reference text.
-    g.setColour(gold); g.drawLine(1.0f, 704.0f, 999.0f, 704.0f, 1.0f);
+    g.setColour(gold); g.drawLine(1.0f, 752.0f, 999.0f, 752.0f, 1.0f);
     g.setColour(juce::Colours::white); g.setFont(uiFont(10));
-    g.drawFittedText(text, 12, 748, 976, 15, juce::Justification::centred, 1);
+    g.drawFittedText(text, 12, 755, 976, 16, juce::Justification::centred, 1);
 }
 
 void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
@@ -833,7 +833,8 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.setColour(gold);
     g.drawText("LEARNING METER", 35, 435, 224, 20, juce::Justification::centred);
     drawLearningMeter(g, { 42, 485, 210, 16 },
-                      1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
+                      audioProcessor.inputSignalPresent.load(std::memory_order_relaxed)
+                           ? 1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed) : 0.25f);
     g.setFont(uiFont(9));
     g.setColour(juce::Colours::white);
     const bool hasSignal = audioProcessor.inputSignalPresent.load(std::memory_order_relaxed);
