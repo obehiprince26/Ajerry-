@@ -34,14 +34,45 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         button->onClick = [this, i] { setActiveTab(i); };
         addAndMakeVisible(*button);
     }
-    bypassButton.onClick = [] {};
-    addChildComponent(bypassButton);
+    bypassButton.setClickingTogglesState(true);
+    bypassButton.setColour(juce::TextButton::buttonColourId, black);
+    bypassButton.setColour(juce::TextButton::textColourOffId, gold);
+    bypassButton.setColour(juce::TextButton::textColourOnId, gold);
+    addAndMakeVisible(bypassButton);
+
+    for (auto* button : { &saveButton, &loadButton })
+    {
+        button->setColour(juce::TextButton::buttonColourId, black);
+        button->setColour(juce::TextButton::buttonColourId, black);
+        button->setColour(juce::TextButton::textColourOffId, gold);
+        button->setColour(juce::TextButton::textColourOnId, gold);
+        addAndMakeVisible(*button);
+    }
+    presetLabel.setText("PRESET 1: ---", juce::dontSendNotification);
+    presetLabel.setFont(uiFont(11));
+    presetLabel.setColour(juce::Label::textColourId, gold);
+    presetLabel.setJustificationType(juce::Justification::centred);
+    addAndMakeVisible(presetLabel);
+    saveButton.onClick = [this] { savePreset(); };
+    loadButton.onClick = [this] { loadPreset(); };
     setActiveTab(0);
 }
 
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
 {
     activeTab = juce::jlimit(0, 7, index);
+    const juce::String bypassIds[] {
+        AjerryParameters::gateBypass, AjerryParameters::spotBypass,
+        AjerryParameters::eqBypass, AjerryParameters::compBypass,
+        AjerryParameters::softenBypass, AjerryParameters::doublerBypass,
+        AjerryParameters::delayBypass, AjerryParameters::reverbBypass
+    };
+    bypassAttachment.reset();
+    bypassButton.setToggleState(
+        audioProcessor.parameters.getRawParameterValue(bypassIds[activeTab])->load() > 0.5f,
+        juce::dontSendNotification);
+    bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, bypassIds[activeTab], bypassButton);
     for (int i = 0; i < 8; ++i)
     {
         const bool active = i == activeTab;
@@ -62,11 +93,70 @@ void AJERRYAudioProcessorEditor::resized()
     const int tabY = 62, tabH = 49, gap = 4, tabW = 119;
     for (int i = 0; i < 8; ++i)
         tabButtons[(size_t) i]->setBounds(10 + i * (tabW + gap), tabY, tabW, tabH);
-    bypassButton.setBounds(430, 715, 140, 32);
+    bypassButton.setBounds(activeTab == 2 ? juce::Rectangle<int>(311, 620, 140, 32)
+                                          : juce::Rectangle<int>(430, 715, 140, 32));
     bypassButton.setColour(juce::TextButton::buttonColourId, black);
     bypassButton.setColour(juce::TextButton::textColourOffId, gold);
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
-    bypassButton.setVisible(activeTab != 2);
+    bypassButton.setVisible(true);
+    presetLabel.setBounds(260, 779, 300, 24);
+    saveButton.setBounds(585, 779, 90, 24);
+    loadButton.setBounds(685, 779, 90, 24);
+}
+
+
+void AJERRYAudioProcessorEditor::savePreset()
+{
+    presetChooser = std::make_unique<juce::FileChooser>(
+        "Save AJERRY preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+        "*.ajerry");
+    juce::Component::SafePointer<AJERRYAudioProcessorEditor> safeThis(this);
+    presetChooser->launchAsync(juce::FileBrowserComponent::saveMode |
+                               juce::FileBrowserComponent::canSelectFiles,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto file = chooser.getResult();
+            if (file != juce::File{})
+            {
+                juce::MemoryBlock state;
+                safeThis->audioProcessor.getStateInformation(state);
+                if (file.replaceWithData(state.getData(), state.getSize()))
+                    safeThis->presetLabel.setText("PRESET 1: " + file.getFileNameWithoutExtension(),
+                                                   juce::dontSendNotification);
+            }
+            safeThis->presetChooser.reset();
+        });
+}
+
+void AJERRYAudioProcessorEditor::loadPreset()
+{
+    presetChooser = std::make_unique<juce::FileChooser>(
+        "Load AJERRY preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+        "*.ajerry");
+    juce::Component::SafePointer<AJERRYAudioProcessorEditor> safeThis(this);
+    presetChooser->launchAsync(juce::FileBrowserComponent::openMode |
+                               juce::FileBrowserComponent::canSelectFiles,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto file = chooser.getResult();
+            if (file.existsAsFile())
+            {
+                juce::MemoryBlock state;
+                if (file.loadFileAsData(state))
+                {
+                    safeThis->audioProcessor.setStateInformation(state.getData(),
+                                                                  (int) state.getSize());
+                    safeThis->presetLabel.setText("PRESET 1: " + file.getFileNameWithoutExtension(),
+                                                   juce::dontSendNotification);
+                    safeThis->repaint();
+                }
+            }
+            safeThis->presetChooser.reset();
+        });
 }
 
 void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
@@ -98,10 +188,6 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(gold);
     g.drawLine(1.0f, 766.0f, 999.0f, 766.0f, 1.0f);
-    g.setFont(uiFont(11));
-    g.setColour(gold);
-    g.drawFittedText("PRESET 1: ---       [SAVE]       [LOAD]", 12, 780, 976, 24,
-                     juce::Justification::centred, 1);
 }
 
 void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
