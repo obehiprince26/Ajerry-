@@ -108,6 +108,55 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         gateKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             audioProcessor.parameters, gateIds[i], knob);
     }
+    const char* spotIds[] { AjerryParameters::spotAmount, AjerryParameters::spotSpeed };
+    const char* spotNames[] { "AMOUNT", "SPEED" };
+    for (size_t i = 0; i < spotKnobs.size(); ++i)
+    {
+        spotKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *spotKnobs[i];
+        knob.setName(spotNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
+        knob.setColour(juce::Slider::textBoxOutlineColourId, gold);
+        addAndMakeVisible(knob);
+        spotKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, spotIds[i], knob);
+    }
+    const char* spotChoiceIds[] { AjerryParameters::spotKey, AjerryParameters::spotScale };
+    const juce::StringArray spotItems[] {
+        { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" },
+        { "MAJOR", "MINOR", "CHROMATIC" }
+    };
+    for (size_t i = 0; i < spotChoices.size(); ++i)
+    {
+        spotChoices[i] = std::make_unique<juce::ComboBox>();
+        spotChoices[i]->addItemList(spotItems[i], 1);
+        spotChoices[i]->setColour(juce::ComboBox::backgroundColourId, black);
+        spotChoices[i]->setColour(juce::ComboBox::textColourId, gold);
+        spotChoices[i]->setColour(juce::ComboBox::outlineColourId, gold);
+        addAndMakeVisible(*spotChoices[i]);
+        spotChoiceAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            audioProcessor.parameters, spotChoiceIds[i], *spotChoices[i]);
+    }
+    const char* modeIds[] { AjerryParameters::softenMode, AjerryParameters::doublerMode };
+    const juce::StringArray modeItems[] {
+        { "GUITAR", "VOCALS", "MIX BUS" },
+        { "VERSE", "CHORUS", "RAP", "TRAP", "HOOK" }
+    };
+    for (size_t i = 0; i < modeChoices.size(); ++i)
+    {
+        modeChoices[i] = std::make_unique<juce::ComboBox>();
+        modeChoices[i]->addItemList(modeItems[i], 1);
+        modeChoices[i]->setColour(juce::ComboBox::backgroundColourId, black);
+        modeChoices[i]->setColour(juce::ComboBox::textColourId, gold);
+        modeChoices[i]->setColour(juce::ComboBox::outlineColourId, gold);
+        addAndMakeVisible(*modeChoices[i]);
+        modeChoiceAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            audioProcessor.parameters, modeIds[i], *modeChoices[i]);
+    }
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
@@ -122,6 +171,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
     for (auto& knob : gateKnobs)
+        if (knob != nullptr)
+            knob->setLookAndFeel(nullptr);
+    for (auto& knob : spotKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
 }
@@ -178,6 +230,20 @@ void AJERRYAudioProcessorEditor::resized()
         gateKnobs[i]->setBounds(gateBounds[i]);
         gateKnobs[i]->setVisible(activeTab == 0);
     }
+    const juce::Rectangle<int> spotBounds[] { { 615, 360, 110, 135 }, { 770, 360, 110, 135 } };
+    for (size_t i = 0; i < spotKnobs.size(); ++i)
+    {
+        spotKnobs[i]->setBounds(spotBounds[i]);
+        spotKnobs[i]->setVisible(activeTab == 1);
+    }
+    spotChoices[0]->setBounds(590, 555, 300, 26);
+    spotChoices[1]->setBounds(590, 590, 300, 26);
+    for (auto& choice : spotChoices)
+        choice->setVisible(activeTab == 1);
+    modeChoices[0]->setBounds(80, 330, 180, 148);
+    modeChoices[1]->setBounds(95, 270, 160, 258);
+    for (size_t i = 0; i < modeChoices.size(); ++i)
+        modeChoices[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
 }
 
 void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
@@ -395,11 +461,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
         g.fillRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
         g.setColour(black); g.drawRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
     }
-    drawKnob(g, 670, 410, 90, "AMOUNT", "0%", false, true);
-    drawKnob(g, 825, 410, 90, "SPEED", "0%", false, true);
+    // Live rotary slider attached to SPOT amount parameter.
+    // Live rotary slider attached to SPOT speed parameter.
     g.setFont(uiFont(12)); g.setColour(gold);
-    g.drawText("KEY: C  ▼", 590, 555, 300, 24, juce::Justification::centred);
-    g.drawText("SCALE: MAJOR  ▼", 590, 590, 300, 24, juce::Justification::centred);
+    // KEY selector is a live parameter-attached ComboBox.
+    // SCALE selector is a live parameter-attached ComboBox.
     drawFooter(g, "AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection - Always ON");
 }
 
@@ -524,14 +590,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 470 }, "MODE");
     drawListen(g, 90, 225);
-    const juce::String modes[] { "Guitar", "Vocals", "Mix Bus" };
-    for (int i = 0; i < 3; ++i)
-    {
-        g.setColour(i == 1 ? blue : black); g.fillRect(80, 330 + i * 55, 180, 38);
-        g.setColour(gold); g.drawRect(80, 330 + i * 55, 180, 38, 1);
-        g.setColour(juce::Colours::white); g.setFont(uiFont(12));
-        g.drawText(modes[i], 80, 330 + i * 55, 180, 38, juce::Justification::centred);
-    }
+    // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "AMOUNT");
     drawKnob(g, 488, 365, 120, "AMOUNT", "50%");
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
@@ -552,14 +611,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 470 }, "MODE");
     drawListen(g, 90, 220);
-    const juce::String modes[] { "Verse", "Chorus", "Rap", "Trap", "Hook" };
-    for (int i = 0; i < 5; ++i)
-    {
-        g.setColour(i == 1 ? blue : black); g.fillRect(95, 270 + i * 55, 160, 38);
-        g.setColour(gold); g.drawRect(95, 270 + i * 55, 160, 38, 1);
-        g.setColour(juce::Colours::white); g.setFont(uiFont(12));
-        g.drawText(modes[i], 95, 270 + i * 55, 160, 38, juce::Justification::centred);
-    }
+    // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "MIX");
     drawKnob(g, 488, 365, 120, "MIX", "60%");
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
