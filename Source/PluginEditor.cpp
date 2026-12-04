@@ -15,7 +15,8 @@ namespace
 
     juce::Font uiFont(float size, bool bold = true)
     {
-        return juce::Font("Arial", size, bold ? juce::Font::bold : juce::Font::plain);
+        return juce::Font(juce::FontOptions(size).withName("Arial")
+                          .withStyle(bold ? "Bold" : "Regular"));
     }
 }
 
@@ -65,7 +66,6 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setColour(juce::TextButton::buttonColourId, black);
     bypassButton.setColour(juce::TextButton::textColourOffId, gold);
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
-    bypassButton.setColour(juce::TextButton::outlineColourId, gold);
     bypassButton.setVisible(activeTab != 2);
 }
 
@@ -223,7 +223,7 @@ void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::Strin
     g.setColour(gold); g.drawLine(1.0f, 704.0f, 999.0f, 704.0f, 1.0f);
     if (bypassInFooter)
     {
-        g.setColour(gold); g.drawRect(430, 715, 140, 32, 1.0f);
+        g.setColour(gold); g.drawRect(430, 715, 140, 32, 1);
         g.setFont(uiFont(11)); g.drawText("BYPASS", 430, 715, 140, 32, juce::Justification::centred);
     }
     g.setColour(juce::Colours::white); g.setFont(uiFont(10));
@@ -289,7 +289,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
     drawKnob(g, 380, 305, 76, "HP", "80 Hz");
     drawKnob(g, 380, 485, 76, "LP", "16 kHz");
-    g.setColour(gold); g.drawRect(310, 620, 140, 32, 1.0f);
+    g.setColour(gold); g.drawRect(310, 620, 140, 32, 1);
     g.setFont(uiFont(11)); g.drawText("BYPASS", 310, 620, 140, 32, juce::Justification::centred);
     drawPanel(g, { 490, 135, 482, 230 }, "EQ GRAPH");
     g.setColour(juce::Colour(0xff14315b));
@@ -348,7 +348,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     for (int i = 0; i < 3; ++i)
     {
         g.setColour(i == 1 ? blue : black); g.fillRect(80, 330 + i * 55, 180, 38);
-        g.setColour(gold); g.drawRect(80, 330 + i * 55, 180, 38, 1.0f);
+        g.setColour(gold); g.drawRect(80, 330 + i * 55, 180, 38, 1);
         g.setColour(juce::Colours::white); g.setFont(uiFont(12));
         g.drawText(modes[i], 80, 330 + i * 55, 180, 38, juce::Justification::centred);
     }
@@ -369,7 +369,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     for (int i = 0; i < 5; ++i)
     {
         g.setColour(i == 1 ? blue : black); g.fillRect(95, 270 + i * 55, 160, 38);
-        g.setColour(gold); g.drawRect(95, 270 + i * 55, 160, 38, 1.0f);
+        g.setColour(gold); g.drawRect(95, 270 + i * 55, 160, 38, 1);
         g.setColour(juce::Colours::white); g.setFont(uiFont(12));
         g.drawText(modes[i], 95, 270 + i * 55, 160, 38, juce::Justification::centred);
     }
