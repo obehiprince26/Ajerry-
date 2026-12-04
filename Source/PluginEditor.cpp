@@ -34,7 +34,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         button->onClick = [this, i] { setActiveTab(i); };
         addAndMakeVisible(*button);
     }
-    bypassButton.onClick = [] {};
+    bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
     setActiveTab(0);
     startTimerHz(30);
@@ -48,6 +48,15 @@ void AJERRYAudioProcessorEditor::timerCallback()
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
 {
     activeTab = juce::jlimit(0, 7, index);
+    bypassAttachment.reset();
+    const char* bypassIds[] {
+        AjerryParameters::gateBypass, AjerryParameters::spotBypass, AjerryParameters::eqBypass,
+        AjerryParameters::compBypass, AjerryParameters::softenBypass, AjerryParameters::doublerBypass,
+        AjerryParameters::delayBypass, AjerryParameters::reverbBypass
+    };
+    bypassButton.setButtonText("BYPASS");
+    bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, bypassIds[activeTab], bypassButton);
     for (int i = 0; i < 8; ++i)
     {
         const bool active = i == activeTab;
@@ -68,11 +77,12 @@ void AJERRYAudioProcessorEditor::resized()
     const int tabY = 60, tabH = 52, gap = 4, tabW = 119;
     for (int i = 0; i < 8; ++i)
         tabButtons[(size_t) i]->setBounds(10 + i * (tabW + gap), tabY, tabW, tabH);
-    bypassButton.setBounds(430, 715, 140, 32);
+    bypassButton.setBounds(activeTab == 2 ? juce::Rectangle<int>(311, 620, 140, 32)
+                                          : juce::Rectangle<int>(430, 715, 140, 32));
     bypassButton.setColour(juce::TextButton::buttonColourId, black);
     bypassButton.setColour(juce::TextButton::textColourOffId, gold);
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
-    bypassButton.setVisible(activeTab != 2);
+    bypassButton.setVisible(true);
 }
 
 void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
