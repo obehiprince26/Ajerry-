@@ -388,7 +388,8 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         // indicator at 12 o'clock at that default, while the dial remains live
         // when the user selects Small Room, Studio or Cathedral.
         reverbRoomKnob->getProperties().set(
-            juce::Identifier("ajerryDefaultPosition"), parameter->getDefaultValue());
+            juce::Identifier("ajerryDefaultPosition"),
+            reverbRoomKnob->valueToProportionOfLength(2.0));
     }
     addAndMakeVisible(*reverbRoomKnob);
 
