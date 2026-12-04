@@ -130,13 +130,20 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         g.setFont(uiFont(10));
         g.setColour(gold);
         g.drawText(label, x, 2, 110, 12, juce::Justification::centred);
-        g.setColour(green); g.fillRect(x, 18, 55, 10);
-        g.setColour(yellow); g.fillRect(x + 55, 18, 27, 10);
-        g.setColour(meterRed); g.fillRect(x + 82, 18, 28, 10);
+        // Master-reference meter: 50% green, 25% yellow, 25% red.
+        constexpr float meterWidth = 110.0f;
+        constexpr float greenWidth = meterWidth * 0.50f;
+        constexpr float yellowWidth = meterWidth * 0.25f;
+        constexpr float redWidth = meterWidth - greenWidth - yellowWidth;
+        g.setColour(green);    g.fillRect((float)x, 18.0f, greenWidth, 10.0f);
+        g.setColour(yellow);   g.fillRect((float)x + greenWidth, 18.0f, yellowWidth, 10.0f);
+        g.setColour(meterRed); g.fillRect((float)x + greenWidth + yellowWidth, 18.0f, redWidth, 10.0f);
 
-        const float db = juce::Decibels::gainToDecibels(linearPeak, -60.0f);
+        // Clamp the live peak pointer so its full triangle remains visible at either end.
+        const float db = juce::Decibels::gainToDecibels(juce::jmax(0.0f, linearPeak), -60.0f);
         const float position = juce::jmap(juce::jlimit(-60.0f, 0.0f, db), -60.0f, 0.0f, 0.0f, 1.0f);
-        const float pointerX = (float)x + position * 110.0f;
+        const float pointerX = juce::jlimit((float)x + 5.0f, (float)x + meterWidth - 5.0f,
+                                            (float)x + position * meterWidth);
         juce::Path pointer;
         pointer.addTriangle(pointerX - 5.0f, 13.0f, pointerX + 5.0f, 13.0f,
                             pointerX, 18.0f);
