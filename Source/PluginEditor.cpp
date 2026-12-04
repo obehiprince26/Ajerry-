@@ -277,41 +277,92 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
 
 void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
 {
-    drawPanel(g, { 22, 135, 250, 545 }, "SUGGESTION / LEARNING");
-    drawListen(g, 88, 220);
-    g.setFont(uiFont(11)); g.setColour(gold);
-    g.drawText("HP / LP SUGGESTION", 35, 275, 220, 24, juce::Justification::centred);
-    g.setColour(blue); g.fillRect(65, 320, 165, 30);
-    g.setColour(juce::Colours::white); g.drawText("APPLY SUGGESTION", 65, 320, 165, 30, juce::Justification::centred);
-    g.setFont(uiFont(11)); g.setColour(gold);
-    g.drawText("LEARNING METER", 35, 440, 220, 20, juce::Justification::centred);
-    drawLearningMeter(g, { 42, 485, 210, 16 });
+    // Screen 3 follows the locked AJERRY master: suggestion/learning on the
+    // left, HP/LP filters in the middle, and graph + four-band controls right.
+    drawPanel(g, { 22, 135, 250, 545 }, "SUGGESTION");
+
+    // Headphone mark and LISTEN control occupy the first position in the box.
+    g.setColour(gold);
+    g.drawEllipse(49.0f, 166.0f, 34.0f, 34.0f, 2.0f);
+    g.setColour(black);
+    g.fillRect(47, 182, 8, 22);
+    g.fillRect(77, 182, 8, 22);
+    g.setColour(gold);
+    g.drawLine(51, 183, 51, 194, 2.0f);
+    g.drawLine(81, 183, 81, 194, 2.0f);
+    drawListen(g, 116, 220, 70.0f);
+
+    g.setFont(uiFont(11));
+    g.setColour(gold);
+    g.drawText("HP / LP SUGGESTION", 35, 275, 224, 22, juce::Justification::centred);
+    g.setFont(uiFont(10));
+    g.setColour(juce::Colours::white);
+    g.drawFittedText("HP: 80 Hz\\nLP: 16 kHz", 48, 300, 198, 44,
+                     juce::Justification::centred, 2);
+    g.setColour(blue);
+    g.fillRect(65, 352, 165, 30);
+    g.setColour(juce::Colours::white);
+    g.setFont(uiFont(10));
+    g.drawText("APPLY SUGGESTION", 65, 352, 165, 30, juce::Justification::centred);
+
+    g.setFont(uiFont(11));
+    g.setColour(gold);
+    g.drawText("LEARNING METER", 35, 435, 224, 20, juce::Justification::centred);
+    drawLearningMeter(g, { 42, 485, 210, 16 }, 0.25f);
+    g.setFont(uiFont(9));
+    g.setColour(juce::Colours::white);
+    g.drawFittedText("Pointer shows if EQ is good.", 38, 530, 218, 34,
+                     juce::Justification::centred, 2);
+
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
-    drawKnob(g, 380, 305, 76, "HP", "80 Hz");
-    drawKnob(g, 380, 485, 76, "LP", "16 kHz");
-    g.setColour(gold); g.drawRect(310, 620, 140, 32, 1);
-    g.setFont(uiFont(11)); g.drawText("BYPASS", 310, 620, 140, 32, juce::Justification::centred);
+    drawKnob(g, 381, 300, 76, "HP", "80 Hz");
+    drawKnob(g, 381, 475, 76, "LP", "16 kHz");
+    g.setColour(gold);
+    g.drawRect(311, 620, 140, 32, 1);
+    g.setFont(uiFont(11));
+    g.drawText("BYPASS", 311, 620, 140, 32, juce::Justification::centred);
+
     drawPanel(g, { 490, 135, 482, 230 }, "EQ GRAPH");
     g.setColour(juce::Colour(0xff14315b));
-    for (int i = 1; i < 8; ++i) g.drawHorizontalLine(145 + i * 24, 500, 962);
-    for (int i = 1; i < 12; ++i) g.drawVerticalLine(500 + i * 38, 145, 355);
+    for (int i = 1; i < 8; ++i)
+        g.drawHorizontalLine(145 + i * 24, 500, 962);
+    for (int i = 1; i < 12; ++i)
+        g.drawVerticalLine(500 + i * 38, 145, 355);
     g.setColour(gold);
-    juce::Path curve; curve.startNewSubPath(505, 320); curve.cubicTo(560, 310, 580, 170, 650, 205);
-    curve.cubicTo(730, 245, 790, 180, 850, 225); curve.cubicTo(900, 270, 930, 290, 960, 300);
+    juce::Path curve;
+    curve.startNewSubPath(505, 320);
+    curve.cubicTo(560, 310, 580, 170, 650, 205);
+    curve.cubicTo(730, 245, 790, 180, 850, 225);
+    curve.cubicTo(900, 270, 930, 290, 960, 300);
     g.strokePath(curve, juce::PathStrokeType(2.0f));
-    const juce::Colour dots[] { juce::Colours::cyan, green, juce::Colours::orange, juce::Colours::purple };
-    for (int i = 0; i < 4; ++i) { g.setColour(dots[i]); g.fillEllipse(590 + i * 95, 205 + (i % 2) * 25, 12, 12); }
-    drawPanel(g, { 490, 380, 482, 300 }, "4-BAND EQ  /  GAIN     FREQ     Q");
-    const juce::String bands[] { "LOW", "LOW-MID", "MID", "HIGH" };
+    const juce::Colour dots[] {
+        juce::Colours::cyan, green, juce::Colours::orange, juce::Colours::purple
+    };
     for (int i = 0; i < 4; ++i)
     {
-        const int y = 445 + i * 58;
-        g.setFont(uiFont(10)); g.setColour(gold);
-        g.drawText(bands[i], 500, y - 7, 80, 20, juce::Justification::centredLeft);
-        for (int j = 0; j < 3; ++j)
-            drawKnob(g, 650 + j * 130, y + 8, 34, juce::StringArray{"GAIN","FREQ","Q"}[j], j == 0 ? "0 dB" : (j == 1 ? "1 kHz" : "0.8"));
+        g.setColour(dots[i]);
+        g.fillEllipse(590 + i * 95, 205 + (i % 2) * 25, 12, 12);
     }
-    drawFooter(g, "Step 3 of 8 - AJERRY EQ PRO - HP cuts low rumble - LP cuts high hiss - GAIN boosts / cuts - FREQ picks frequency - Q picks width", false);
+
+    drawPanel(g, { 490, 380, 482, 300 }, "4-BAND EQ");
+    const juce::String bands[] { "LOW", "LOW-MID", "MID", "HIGH" };
+    const juce::String controls[] { "GAIN", "FREQ", "Q" };
+    for (int i = 0; i < 4; ++i)
+    {
+        const int y = 438 + i * 59;
+        g.setFont(uiFont(10));
+        g.setColour(gold);
+        g.drawText(bands[i], 500, y - 8, 86, 20, juce::Justification::centredLeft);
+        for (int j = 0; j < 3; ++j)
+        {
+            const juce::String value = j == 0 ? "0 dB" : (j == 1 ? "1 kHz" : "0.8");
+            drawKnob(g, 650 + j * 130, y + 8, 34, controls[j], value);
+        }
+    }
+
+    drawFooter(g,
+        "Step 3 of 8 - AJERRY EQ PRO - HP cuts low rumble - LP cuts high hiss - GAIN boosts / cuts - FREQ picks frequency - Q picks width",
+        false);
 }
 
 void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
