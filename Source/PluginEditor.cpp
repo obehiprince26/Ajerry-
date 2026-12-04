@@ -249,7 +249,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     const char* spotChoiceIds[] { AjerryParameters::spotKey, AjerryParameters::spotScale };
     const juce::StringArray spotItems[] {
         { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" },
-        { "MAJOR", "MINOR", "CHROMATIC" }
+        { "Major", "Minor", "Chromatic" }
     };
     for (size_t i = 0; i < spotChoices.size(); ++i)
     {
@@ -264,8 +264,8 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     }
     const char* modeIds[] { AjerryParameters::softenMode, AjerryParameters::doublerMode };
     const juce::StringArray modeItems[] {
-        { "GUITAR", "VOCALS", "MIX BUS" },
-        { "VERSE", "CHORUS", "RAP", "TRAP", "HOOK" }
+        { "Guitar", "Vocals", "Mix Bus" },
+        { "Verse", "Chorus", "Rap", "Trap", "Hook" }
     };
     for (size_t group = 0; group < modeButtons.size(); ++group)
     {
