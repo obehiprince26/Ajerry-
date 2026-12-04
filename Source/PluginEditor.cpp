@@ -627,7 +627,9 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
 {
     g.setFont(uiFont(9)); g.setColour(juce::Colours::white);
     const float w = r.getWidth();
-    const juce::String labels[] { "-12", "-9", "-6", "-3", "0" };
+    // This is an input-quality / learning score, never a loudness or dB meter.
+    // The pointer travels from clean input (left) toward detected issues (right).
+    const juce::String labels[] { "100%", "75%", "50%", "25%", "0%" };
     const float xs[] { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
     for (int i = 0; i < 5; ++i)
         g.drawText(labels[i], (int)(r.getX() + w * xs[i] - 12), (int)r.getY() - 16, 24, 14,
