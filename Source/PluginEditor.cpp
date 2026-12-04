@@ -152,6 +152,20 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         repaint();
     };
     addAndMakeVisible(spotListenButton);
+
+    // Shared LISTEN control for GATE, EQ, COMP, SOFTEN, DOUBLER, DELAY and REVERB.
+    // It is an actual JUCE button, not a painted circle. Its toggle state is
+    // intentionally UI-only until each page's analysis capture engine is wired.
+    analysisListenButton.setLookAndFeel(&flatButtonLookAndFeel);
+    analysisListenButton.setClickingTogglesState(true);
+    analysisListenButton.getProperties().set(juce::Identifier("ajerryRoundListen"), true);
+    analysisListenButton.setColour(juce::TextButton::buttonColourId, red);
+    analysisListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
+    analysisListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    analysisListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+    analysisListenButton.setTooltip("LISTEN control - analysis capture engine connection pending");
+    addAndMakeVisible(analysisListenButton);
+
     const juce::StringArray names { "1 GATE", "2 SPOT", "3 EQ", "4 COMP",
                                     "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB" };
     for (int i = 0; i < 8; ++i)
@@ -468,6 +482,7 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
+    analysisListenButton.setLookAndFeel(nullptr);
     applyEqSuggestionButton.setLookAndFeel(nullptr);
     spotLockButton.setLookAndFeel(nullptr);
     savePresetButton.setLookAndFeel(nullptr);
@@ -563,6 +578,31 @@ void AJERRYAudioProcessorEditor::resized()
     }
     spotListenButton.setBounds(65, 195, 70, 70);
     spotListenButton.setVisible(activeTab == 1);
+
+    // Master LISTEN placement: GATE is 120 px and centred in its left panel;
+    // the remaining processing pages use the 70 px upper-left control.
+    const juce::Rectangle<int> analysisListenBounds[] {
+        { 199, 260, 120, 120 }, // GATE
+        { 81, 185, 70, 70 },    // EQ
+        { 55, 190, 70, 70 },    // COMP
+        { 55, 190, 70, 70 },    // SOFTEN
+        { 55, 185, 70, 70 },    // DOUBLER
+        { 55, 190, 70, 70 },    // DELAY
+        { 55, 190, 70, 70 }     // REVERB
+    };
+    const int analysisTabIndices[] { 0, 2, 3, 4, 5, 6, 7 };
+    const auto listenIndex = std::find(std::begin(analysisTabIndices),
+                                       std::end(analysisTabIndices), activeTab);
+    if (listenIndex != std::end(analysisTabIndices))
+    {
+        const auto index = static_cast<size_t>(std::distance(std::begin(analysisTabIndices), listenIndex));
+        analysisListenButton.setBounds(analysisListenBounds[index]);
+        analysisListenButton.setVisible(true);
+    }
+    else
+    {
+        analysisListenButton.setVisible(false);
+    }
     spotLockButton.setBounds(165, 350, 180, 34);
     spotLockButton.setVisible(activeTab == 1);
     spotChoices[0]->setBounds(590, 555, 300, 26);
@@ -831,7 +871,7 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
 {
     drawPanel(g, { 28, 160, 462, 520 }, "ROOM NOISE / GATE STATUS");
     drawPanel(g, { 510, 160, 462, 520 }, "GATE CONTROLS");
-    drawListen(g, 259, 320, 120);
+    // The live GATE LISTEN control is a child component.
     g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
     g.drawFittedText("Listen to room noise 1 min\nSUGGESTED THRESHOLD: ---\nSUGGESTED RANGE: ---\nPress LISTEN to show suggestion\nSuggestion Only\nYou Set It Yourself",
                      70, 400, 380, 130, juce::Justification::centred, 6);
@@ -899,7 +939,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.setColour(gold);
     g.drawLine(51, 183, 51, 194, 2.0f);
     g.drawLine(81, 183, 81, 194, 2.0f);
-    drawListen(g, 116, 220, 70.0f);
+    // The live EQ LISTEN control is a child component.
 
     g.setFont(uiFont(11));
     g.setColour(gold);
@@ -1021,7 +1061,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
 void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "COMPRESSOR CONTROLS");
-    drawListen(g, 90, 225);
+    // The live LISTEN control is a child component.
     // Threshold, ratio and gain-normal are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "GAIN REDUCTION");
     g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
@@ -1048,7 +1088,7 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
 void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 470 }, "MODE");
-    drawListen(g, 90, 225);
+    // The live LISTEN control is a child component.
     // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "AMOUNT");
     // Live APVTS-attached rotary component supplies the SOFTEN amount.
@@ -1087,7 +1127,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
 void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SPEED");
-    drawListen(g, 90, 225);
+    // The live LISTEN control is a child component.
     // TIME and DELAY are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "DELAY / ECHO");
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
@@ -1098,7 +1138,7 @@ void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
 void AJERRYAudioProcessorEditor::drawReverb(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SIZE");
-    drawListen(g, 90, 225);
+    // The live LISTEN control is a child component.
     // Room selection is a live APVTS-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 545 }, "REVERB / ROOM");
     // Reverb amount is a live APVTS-attached rotary control.
