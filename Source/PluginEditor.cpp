@@ -470,6 +470,7 @@ void AJERRYAudioProcessorEditor::resized()
         spotKnobs[i]->setVisible(activeTab == 1);
     }
     spotLockButton.setBounds(165, 350, 180, 34);
+    spotLockButton.setVisible(activeTab == 1);
     spotChoices[0]->setBounds(590, 555, 300, 26);
     spotChoices[1]->setBounds(590, 590, 300, 26);
     for (auto& choice : spotChoices)
