@@ -239,6 +239,34 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     }
 
+    // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
+    // This is a lightweight real-time soft-knee stage; no allocation or locking occurs here.
+    const auto* softenAmountParameter = parameters.getRawParameterValue(AjerryParameters::softenAmount);
+    const auto* softenModeParameter = parameters.getRawParameterValue(AjerryParameters::softenMode);
+    const auto* softenBypassParameter = parameters.getRawParameterValue(AjerryParameters::softenBypass);
+    const bool softenBypassed = softenBypassParameter != nullptr
+        && softenBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float softenAmount = juce::jlimit(0.0f, 1.0f,
+        (softenAmountParameter != nullptr ? softenAmountParameter->load(std::memory_order_relaxed) : 50.0f) * 0.01f);
+    const int softenMode = softenModeParameter != nullptr
+        ? static_cast<int>(softenModeParameter->load(std::memory_order_relaxed)) : 1;
+    const float modeDrive = softenMode == 0 ? 2.2f : softenMode == 2 ? 1.45f : 1.8f;
+    const float softenDrive = 1.0f + softenAmount * (modeDrive - 1.0f);
+    const float softenNormaliser = std::tanh(softenDrive);
+    if (!softenBypassed && softenAmount > 0.0f)
+    {
+        for (int channel = 0; channel < inputChannels; ++channel)
+        {
+            auto* channelData = buffer.getWritePointer(channel);
+            for (int sample = 0; sample < samples; ++sample)
+            {
+                const float dry = channelData[sample];
+                const float softened = std::tanh(dry * softenDrive) / softenNormaliser;
+                channelData[sample] = dry + (softened - dry) * softenAmount;
+            }
+        }
+    }
+
     // DELAY stage: preallocated circular buffer, adjustable 10-1000 ms tap,
     // wet/dry mix, and a conservative fixed feedback path for audible repeats.
     const auto* delayTimeParameter = parameters.getRawParameterValue(AjerryParameters::delayTime);
