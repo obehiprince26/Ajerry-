@@ -68,7 +68,7 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
         juce::Identifier("ajerryDefaultPosition"), 0.5);
     const bool spotMarker = slider.getProperties().getWithDefault(
         juce::Identifier("ajerrySpotMarker"), false);
-    const float defaultAngle = spotMarker ? juce::MathConstants<float>::pi * 4.0f / 3.0f
+    const float defaultAngle = spotMarker ? juce::MathConstants<float>::pi * 0.75f
                                           : -juce::MathConstants<float>::halfPi;
     const float angle = defaultAngle
         + (position - defaultPosition) * juce::MathConstants<float>::pi * 1.5f;
