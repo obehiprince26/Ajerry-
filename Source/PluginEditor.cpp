@@ -479,7 +479,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     drawKnob(g, 488, 365, 120, "AMOUNT", "50%");
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     drawWaveform(g, { 675, 240, 275, 300 });
-    drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - SOUND QUALITY, NOT LOUDNESS");
+    drawPanel(g, { 22, 620, 950, 70 }, "INPUT INTEGRITY - CLIPPING / DC OFFSET");
     drawLearningMeter(g, { 150, 660, 690, 16 },
                       1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
     if (!audioProcessor.inputSignalPresent.load(std::memory_order_relaxed))
@@ -507,10 +507,16 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     drawKnob(g, 488, 365, 120, "MIX", "60%");
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     drawWaveform(g, { 675, 235, 275, 315 }, true);
-    drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - THICKNESS / WIDENESS QUALITY, NOT LOUDNESS");
+    drawPanel(g, { 22, 620, 950, 70 }, "INPUT INTEGRITY - CLIPPING / DC OFFSET");
     drawLearningMeter(g, { 150, 660, 690, 16 },
                       1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
-    drawFooter(g, "TIP: Chorus needs wider doubler / Step 6 of 8 - Select vocal section mode - Adjust MIX for stereo width and thickness");
+    if (!audioProcessor.inputSignalPresent.load(std::memory_order_relaxed))
+    {
+        g.setFont(uiFont(9));
+        g.setColour(juce::Colours::white);
+        g.drawText("WAITING FOR INPUT", 420, 680, 270, 12, juce::Justification::centred);
+    }
+    drawFooter(g, "Step 6 of 8 - AJERRY DOUBLER PRO - Select vocal section mode - Adjust MIX for stereo width and thickness");
 }
 
 void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
