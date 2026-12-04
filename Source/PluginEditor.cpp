@@ -117,11 +117,9 @@ void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::
         g.setColour(juce::Colour(0xffffd700));
         g.drawRect(bounds, 1.0f);
     }
-    if (highlighted || down)
-    {
-        g.setColour(juce::Colour(0x22ffffff));
-        g.fillRect(bounds.reduced(1.0f));
-    }
+    // Keep the locked master palette exact while hovering or pressing:
+    // active tabs stay gold, inactive tabs stay black, and selected modes stay blue.
+    juce::ignoreUnused(highlighted, down);
 }
 
 void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
