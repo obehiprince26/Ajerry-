@@ -734,9 +734,22 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     drawListen(g, 100, 230);
     g.setFont(uiFont(13)); g.setColour(gold);
     g.drawText("LIVE DETECTOR STATUS", 150, 190, 270, 24, juce::Justification::centredLeft);
-    g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
-    g.drawFittedText("Key and scale selection are active.\nPitch / BPM analysis will appear when the detector DSP is connected.\nNo estimated BPM or confidence is displayed until measured.",
-                     150, 220, 270, 112, juce::Justification::centredLeft, 4);
+
+    const float bpm = audioProcessor.detectedBpm.load(std::memory_order_relaxed);
+    const float confidence = audioProcessor.beatConfidence.load(std::memory_order_relaxed);
+    const bool detected = bpm > 0.0f && confidence >= 0.12f;
+    g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
+    g.drawText(detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
+               150, 224, 125, 24, juce::Justification::centredLeft);
+    g.drawText(detected ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "%"
+                        : "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "% (LOW)",
+               150, 252, 270, 24, juce::Justification::centredLeft);
+    g.setFont(uiFont(10)); g.setColour(gold);
+    g.drawFittedText(detected
+        ? "Beat estimate updates from the incoming audio."
+        : "Play a clear, steady beat. Readings appear after enough audio is analysed.",
+        150, 286, 270, 48, juce::Justification::centredLeft, 2);
+
     const int pianoX = 555, pianoY = 195, keyW = 38;
     for (int i = 0; i < 12; ++i)
     {
