@@ -240,8 +240,8 @@ void AJERRYAudioProcessorEditor::resized()
     spotChoices[1]->setBounds(590, 590, 300, 26);
     for (auto& choice : spotChoices)
         choice->setVisible(activeTab == 1);
-    modeChoices[0]->setBounds(80, 330, 180, 148);
-    modeChoices[1]->setBounds(95, 270, 160, 258);
+    modeChoices[0]->setBounds(80, 365, 180, 38);
+    modeChoices[1]->setBounds(95, 360, 160, 38);
     for (size_t i = 0; i < modeChoices.size(); ++i)
         modeChoices[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
 }
