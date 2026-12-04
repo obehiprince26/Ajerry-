@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - build/vst3-source-foundation
+      - gui-functional-controls-2026-12-04
   workflow_dispatch:
 
 permissions:
