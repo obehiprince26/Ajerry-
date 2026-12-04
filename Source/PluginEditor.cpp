@@ -313,6 +313,7 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
 void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::String& text,
                                               bool bypassInFooter)
 {
+    juce::ignoreUnused(bypassInFooter);
     g.setColour(gold); g.drawLine(1.0f, 704.0f, 999.0f, 704.0f, 1.0f);
     g.setColour(juce::Colours::white); g.setFont(uiFont(10));
     g.drawFittedText(text, 12, 748, 976, 15, juce::Justification::centred, 1);
