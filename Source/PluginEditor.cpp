@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
+#include <cmath>
+
 namespace
 {
     const juce::Colour black { 0xff0a0a0a };
