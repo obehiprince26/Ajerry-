@@ -20,6 +20,33 @@ namespace
     }
 }
 
+void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
+                                                        const juce::Colour& background,
+                                                        bool highlighted, bool down)
+{
+    auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(background);
+    g.fillRect(bounds);
+    g.setColour(juce::Colour(0xffffd700));
+    g.drawRect(bounds, 1.0f);
+    if (highlighted || down)
+    {
+        g.setColour(juce::Colour(0x22ffffff));
+        g.fillRect(bounds.reduced(1.0f));
+    }
+}
+
+void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
+                                                  bool, bool)
+{
+    const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId
+                                                   : juce::TextButton::textColourOffId;
+    g.setColour(button.findColour(colourId));
+    g.setFont(uiFont(12));
+    g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4),
+                     juce::Justification::centred, 1);
+}
+
 AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
@@ -30,14 +57,24 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     {
         tabButtons[(size_t) i] = std::make_unique<juce::TextButton>(names[i]);
         auto* button = tabButtons[(size_t) i].get();
+        button->setLookAndFeel(&flatButtonLookAndFeel);
         button->setClickingTogglesState(false);
         button->onClick = [this, i] { setActiveTab(i); };
         addAndMakeVisible(*button);
     }
+    bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
     setActiveTab(0);
     startTimerHz(30);
+}
+
+AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
+{
+    for (auto& button : tabButtons)
+        if (button != nullptr)
+            button->setLookAndFeel(nullptr);
+    bypassButton.setLookAndFeel(nullptr);
 }
 
 void AJERRYAudioProcessorEditor::timerCallback()
@@ -351,10 +388,8 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
     drawKnob(g, 381, 300, 76, "HP", "80 Hz");
     drawKnob(g, 381, 475, 76, "LP", "16 kHz");
-    g.setColour(gold);
-    g.drawRect(311, 620, 140, 32, 1);
-    g.setFont(uiFont(11));
-    g.drawText("BYPASS", 311, 620, 140, 32, juce::Justification::centred);
+    // The real APVTS-attached BYPASS button is placed in this FILTERS box by resized().
+    // Do not paint a second, non-interactive label over the live control.
 
     drawPanel(g, { 490, 135, 482, 230 }, "EQ GRAPH");
     g.setColour(juce::Colour(0xff14315b));
