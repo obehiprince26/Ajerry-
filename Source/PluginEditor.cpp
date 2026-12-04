@@ -335,6 +335,39 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
+
+    // EQ suggestion is a real control: apply the master-reference HP/LP starting points.
+    applyEqSuggestionButton.setLookAndFeel(&flatButtonLookAndFeel);
+    applyEqSuggestionButton.setColour(juce::TextButton::buttonColourId, blue);
+    applyEqSuggestionButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    applyEqSuggestionButton.setTooltip("Apply the suggested 80 Hz high-pass and 16 kHz low-pass");
+    applyEqSuggestionButton.onClick = [this]
+    {
+        if (auto* hp = audioProcessor.parameters.getParameter(AjerryParameters::eqHighPass))
+            hp->setValueNotifyingHost(hp->getNormalisableRange().convertTo0to1(80.0f));
+        if (auto* lp = audioProcessor.parameters.getParameter(AjerryParameters::eqLowPass))
+            lp->setValueNotifyingHost(lp->getNormalisableRange().convertTo0to1(16000.0f));
+    };
+    addAndMakeVisible(applyEqSuggestionButton);
+
+    savePresetButton.setLookAndFeel(&flatButtonLookAndFeel);
+    loadPresetButton.setLookAndFeel(&flatButtonLookAndFeel);
+    savePresetButton.setTooltip("Save all current AJERRY parameter values to the temporary preset slot");
+    loadPresetButton.setTooltip("Restore the values saved in the temporary preset slot");
+    savePresetButton.onClick = [this]
+    {
+        savedPresetState = audioProcessor.parameters.copyState();
+        loadPresetButton.setEnabled(savedPresetState.isValid());
+    };
+    loadPresetButton.onClick = [this]
+    {
+        if (savedPresetState.isValid())
+            audioProcessor.parameters.replaceState(savedPresetState.createCopy());
+    };
+    loadPresetButton.setEnabled(false);
+    addAndMakeVisible(savePresetButton);
+    addAndMakeVisible(loadPresetButton);
+
     setActiveTab(0);
     startTimerHz(30);
 }
@@ -345,6 +378,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
+    applyEqSuggestionButton.setLookAndFeel(nullptr);
+    savePresetButton.setLookAndFeel(nullptr);
+    loadPresetButton.setLookAndFeel(nullptr);
     for (auto& knob : eqKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
@@ -403,6 +439,10 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setColour(juce::TextButton::textColourOffId, gold);
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
     bypassButton.setVisible(true);
+    applyEqSuggestionButton.setBounds(65, 352, 165, 30);
+    applyEqSuggestionButton.setVisible(activeTab == 2);
+    savePresetButton.setBounds(600, 778, 76, 26);
+    loadPresetButton.setBounds(690, 778, 76, 26);
     const juce::Rectangle<int> gateBounds[] {
         { 588, 294, 144, 180 }, { 763, 294, 144, 180 }
     };
@@ -491,8 +531,7 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawLine(1.0f, 766.0f, 999.0f, 766.0f, 1.0f);
     g.setFont(uiFont(11));
     g.setColour(gold);
-    g.drawFittedText("[PRESET 1: ---]   [SAVE]   [LOAD]", 12, 780, 976, 24,
-                     juce::Justification::centred, 1);
+    g.drawText("[PRESET 1: ---]", 300, 780, 285, 22, juce::Justification::centredRight);
 }
 
 void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
@@ -723,11 +762,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.setColour(juce::Colours::white);
     g.drawFittedText("HP: 80 Hz\nLP: 16 kHz", 48, 300, 198, 44,
                      juce::Justification::centred, 2);
-    g.setColour(blue);
-    g.fillRect(65, 352, 165, 30);
-    g.setColour(juce::Colours::white);
-    g.setFont(uiFont(10));
-    g.drawText("APPLY SUGGESTION", 65, 352, 165, 30, juce::Justification::centred);
+    // APPLY SUGGESTION is a live button component positioned in this panel.
 
     g.setFont(uiFont(11));
     g.setColour(gold);
