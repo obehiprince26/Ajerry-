@@ -113,6 +113,25 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
     setSize(1000, 820);
+    spotListenButton.setLookAndFeel(&flatButtonLookAndFeel);
+    spotListenButton.setClickingTogglesState(true);
+    spotListenButton.setColour(juce::TextButton::buttonColourId, red);
+    spotListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
+    spotListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    spotListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+    spotListenButton.onClick = [this]
+    {
+        const bool listening = spotListenButton.getToggleState();
+        audioProcessor.spotListenEnabled.store(listening, std::memory_order_relaxed);
+        if (listening)
+        {
+            audioProcessor.detectedBpm.store(0.0f, std::memory_order_relaxed);
+            audioProcessor.beatConfidence.store(0.0f, std::memory_order_relaxed);
+        }
+        spotListenButton.setButtonText(listening ? "LISTENING..." : "LISTEN");
+        repaint();
+    };
+    addAndMakeVisible(spotListenButton);
     const juce::StringArray names { "1 GATE", "2 SPOT", "3 EQ", "4 COMP",
                                     "5 SOFTEN", "6 DOUBLER", "7 DELAY", "8 REVERB" };
     for (int i = 0; i < 8; ++i)
@@ -409,6 +428,10 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
 
 void AJERRYAudioProcessorEditor::timerCallback()
 {
+    const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
+    if (spotListenButton.getToggleState() != listening)
+        spotListenButton.setToggleState(listening, juce::dontSendNotification);
+    spotListenButton.setButtonText(listening ? "LISTENING..." : "LISTEN");
     repaint();
 }
 
@@ -469,6 +492,8 @@ void AJERRYAudioProcessorEditor::resized()
         spotKnobs[i]->setBounds(spotBounds[i]);
         spotKnobs[i]->setVisible(activeTab == 1);
     }
+    spotListenButton.setBounds(65, 195, 70, 70);
+    spotListenButton.setVisible(activeTab == 1);
     spotLockButton.setBounds(165, 350, 180, 34);
     spotLockButton.setVisible(activeTab == 1);
     spotChoices[0]->setBounds(590, 555, 300, 26);
@@ -731,23 +756,24 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
 {
     drawPanel(g, { 28, 135, 450, 545 }, "BEAT KEY DETECTOR");
     drawPanel(g, { 498, 135, 474, 545 }, "VOCAL AUTO-TUNE");
-    drawListen(g, 100, 230);
+
     g.setFont(uiFont(13)); g.setColour(gold);
     g.drawText("LIVE DETECTOR STATUS", 150, 190, 270, 24, juce::Justification::centredLeft);
 
     const float bpm = audioProcessor.detectedBpm.load(std::memory_order_relaxed);
     const float confidence = audioProcessor.beatConfidence.load(std::memory_order_relaxed);
+    const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool detected = bpm > 0.0f && confidence >= 0.12f;
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
     g.drawText(detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 224, 125, 24, juce::Justification::centredLeft);
     g.drawText(detected ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "%"
-                        : "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "% (LOW)",
+                        : (bpm > 0.0f ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "% (LOW)" : "CONFIDENCE: --"),
                150, 252, 270, 24, juce::Justification::centredLeft);
     g.setFont(uiFont(10)); g.setColour(gold);
     g.drawFittedText(detected
-        ? "Beat estimate updates from the incoming audio."
-        : "Play a clear, steady beat. Readings appear after enough audio is analysed.",
+        ? (listening ? "Listening: live BPM and confidence are updating." : "Last measured result. Press LISTEN to measure again.")
+        : (listening ? "Listening now. Play a clear, steady beat for analysis." : "Press LISTEN to start BPM and confidence analysis."),
         150, 286, 270, 48, juce::Justification::centredLeft, 2);
 
     const int pianoX = 555, pianoY = 195, keyW = 38;
