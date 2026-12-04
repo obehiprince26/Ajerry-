@@ -283,11 +283,19 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     }
     // Capture each parameter's actual startup position so every flat knob points
     // straight up at its master-reference default; SPOT points down-left at 7 o'clock.
-    const auto setMasterPointerDefault = [](juce::Slider& slider, bool isSpot = false)
+    const auto setMasterPointerDefault = [this](juce::Slider& slider, bool isSpot = false)
     {
         slider.getProperties().set(juce::Identifier("ajerryDefaultPosition"),
                                    slider.valueToProportionOfLength(slider.getValue()));
         slider.getProperties().set(juce::Identifier("ajerrySpotMarker"), isSpot);
+
+        // Professional interaction: every rotary is keyboard-focusable, has a
+        // value popup while adjusting, and double-click returns to its startup value.
+        slider.setMouseDragSensitivity(180);
+        slider.setDoubleClickReturnValue(true, slider.getValue());
+        slider.setPopupDisplayEnabled(true, true, this);
+        slider.setTooltip(slider.getName() + " - drag to adjust; double-click to reset");
+        slider.setWantsKeyboardFocus(true);
     };
     for (auto& knob : gateKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
     for (auto& knob : spotKnobs) if (knob != nullptr) setMasterPointerDefault(*knob, true);
