@@ -72,8 +72,7 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 2> delayKnobAttachments;
     std::unique_ptr<juce::Slider> reverbAmountKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> reverbAmountAttachment;
-    std::unique_ptr<juce::ComboBox> reverbRoomChoice;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> reverbRoomAttachment;
+    std::unique_ptr<juce::Slider> reverbRoomKnob;
     std::array<std::unique_ptr<juce::Slider>, 14> eqKnobs;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 14> eqKnobAttachments;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
