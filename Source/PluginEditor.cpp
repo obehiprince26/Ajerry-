@@ -776,17 +776,22 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool detected = bpm > 0.0f && confidence >= 0.12f;
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
+    // Key detection is not yet implemented; never display a fabricated key.
+    g.drawText("KEY: --", 150, 220, 270, 22, juce::Justification::centredLeft);
     g.drawText(listening && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
-               150, 224, 125, 24, juce::Justification::centredLeft);
+               150, 246, 125, 22, juce::Justification::centredLeft);
     g.drawText(listening && (detected || confidence > 0.0f)
                         ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + (detected ? "%" : "% (LOW)")
                         : "CONFIDENCE: --",
-               150, 252, 270, 24, juce::Justification::centredLeft);
+               150, 272, 270, 22, juce::Justification::centredLeft);
+    g.setFont(uiFont(11)); g.setColour(gold);
+    g.drawText("AUTO APPLIED: WAITING FOR KEY DETECTION",
+               150, 304, 300, 22, juce::Justification::centredLeft);
     g.setFont(uiFont(10)); g.setColour(gold);
     g.drawFittedText(detected
         ? (listening ? "Listening: live BPM and confidence are updating." : "Last measured result. Press LISTEN to measure again.")
         : (listening ? "Listening now. Play a clear, steady beat for analysis." : "Press LISTEN to start BPM and confidence analysis."),
-        150, 286, 270, 48, juce::Justification::centredLeft, 2);
+        150, 330, 270, 32, juce::Justification::centredLeft, 2);
 
     const int pianoX = 555, pianoY = 195, keyW = 38;
     for (int i = 0; i < 12; ++i)
