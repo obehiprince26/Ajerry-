@@ -28,6 +28,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int)
     }
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
+    compressorEnvelopeDb = -120.0f;
+    compressorGain = 1.0f;
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     inputSignalPresent.store(false, std::memory_order_relaxed);
@@ -184,6 +186,52 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                     value = eqPeakFilters[band][channel].processSingleSampleRaw(value);
                 channelData[sample] = value;
             }
+        }
+    }
+
+    // COMP stage: linked detector, smooth gain reduction, and makeup gain.
+    const auto* compThresholdParameter = parameters.getRawParameterValue(AjerryParameters::compThreshold);
+    const auto* compRatioParameter = parameters.getRawParameterValue(AjerryParameters::compRatio);
+    const auto* compGainParameter = parameters.getRawParameterValue(AjerryParameters::compGain);
+    const auto* compBypassParameter = parameters.getRawParameterValue(AjerryParameters::compBypass);
+    const bool compBypassed = compBypassParameter != nullptr
+        && compBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float compThresholdDb = compThresholdParameter != nullptr
+        ? compThresholdParameter->load(std::memory_order_relaxed) : -18.0f;
+    const float compRatio = juce::jmax(1.0f, compRatioParameter != nullptr
+        ? compRatioParameter->load(std::memory_order_relaxed) : 4.0f);
+    const float makeupGain = juce::Decibels::decibelsToGain(compGainParameter != nullptr
+        ? compGainParameter->load(std::memory_order_relaxed) : 4.0f);
+    const float compAttackCoefficient = static_cast<float>(
+        std::exp(-1.0 / (0.010 * juce::jmax(1.0, activeSampleRate))));
+    const float compReleaseCoefficient = static_cast<float>(
+        std::exp(-1.0 / (0.100 * juce::jmax(1.0, activeSampleRate))));
+    const float compGainSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.005 * juce::jmax(1.0, activeSampleRate))));
+    if (!compBypassed)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            float detectorPeak = 0.0f;
+            for (int channel = 0; channel < inputChannels; ++channel)
+                detectorPeak = juce::jmax(detectorPeak,
+                    std::abs(buffer.getReadPointer(channel)[sample]));
+
+            const float detectorDb = juce::Decibels::gainToDecibels(
+                juce::jmax(detectorPeak, 1.0e-6f), -120.0f);
+            const float detectorCoefficient = detectorDb > compressorEnvelopeDb
+                ? compAttackCoefficient : compReleaseCoefficient;
+            compressorEnvelopeDb = detectorCoefficient * compressorEnvelopeDb
+                                  + (1.0f - detectorCoefficient) * detectorDb;
+
+            const float overThresholdDb = juce::jmax(0.0f, compressorEnvelopeDb - compThresholdDb);
+            const float reductionDb = overThresholdDb * (1.0f / compRatio - 1.0f);
+            const float targetGain = juce::Decibels::decibelsToGain(reductionDb);
+            compressorGain = compGainSmoothing * compressorGain
+                           + (1.0f - compGainSmoothing) * targetGain;
+            const float appliedGain = compressorGain * makeupGain;
+            for (int channel = 0; channel < inputChannels; ++channel)
+                buffer.getWritePointer(channel)[sample] *= appliedGain;
         }
     }
 
