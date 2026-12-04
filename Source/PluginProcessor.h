@@ -6,6 +6,8 @@
 class AJERRYAudioProcessor final : public juce::AudioProcessor
 {
 public:
+    static constexpr int currentStateVersion = 1;
+
     AJERRYAudioProcessor();
     ~AJERRYAudioProcessor() override = default;
 
