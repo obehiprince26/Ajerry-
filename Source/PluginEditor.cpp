@@ -87,10 +87,20 @@ void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::
                                                         bool highlighted, bool down)
 {
     auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(background);
-    g.fillRect(bounds);
-    g.setColour(juce::Colour(0xffffd700));
-    g.drawRect(bounds, 1.0f);
+    if (button.getProperties().getWithDefault(juce::Identifier("ajerryRoundListen"), false))
+    {
+        g.setColour(background);
+        g.fillEllipse(bounds);
+        g.setColour(juce::Colour(0xffff0000));
+        g.drawEllipse(bounds, 1.0f);
+    }
+    else
+    {
+        g.setColour(background);
+        g.fillRect(bounds);
+        g.setColour(juce::Colour(0xffffd700));
+        g.drawRect(bounds, 1.0f);
+    }
     if (highlighted || down)
     {
         g.setColour(juce::Colour(0x22ffffff));
@@ -115,6 +125,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     setSize(1000, 820);
     spotListenButton.setLookAndFeel(&flatButtonLookAndFeel);
     spotListenButton.setClickingTogglesState(true);
+    spotListenButton.getProperties().set(juce::Identifier("ajerryRoundListen"), true);
     spotListenButton.setColour(juce::TextButton::buttonColourId, red);
     spotListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
     spotListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
@@ -128,7 +139,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             audioProcessor.detectedBpm.store(0.0f, std::memory_order_relaxed);
             audioProcessor.beatConfidence.store(0.0f, std::memory_order_relaxed);
         }
-        spotListenButton.setButtonText(listening ? "LISTENING..." : "LISTEN");
+        spotListenButton.setButtonText("LISTEN");
         repaint();
     };
     addAndMakeVisible(spotListenButton);
@@ -431,7 +442,7 @@ void AJERRYAudioProcessorEditor::timerCallback()
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
-    spotListenButton.setButtonText(listening ? "LISTENING..." : "LISTEN");
+    spotListenButton.setButtonText("LISTEN");
     repaint();
 }
 
@@ -765,10 +776,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool detected = bpm > 0.0f && confidence >= 0.12f;
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
-    g.drawText(detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
+    g.drawText(listening && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 224, 125, 24, juce::Justification::centredLeft);
-    g.drawText(detected ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "%"
-                        : (bpm > 0.0f ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + "% (LOW)" : "CONFIDENCE: --"),
+    g.drawText(listening && (detected || confidence > 0.0f)
+                        ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + (detected ? "%" : "% (LOW)")
+                        : "CONFIDENCE: --",
                150, 252, 270, 24, juce::Justification::centredLeft);
     g.setFont(uiFont(10)); g.setColour(gold);
     g.drawFittedText(detected
