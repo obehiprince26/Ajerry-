@@ -6,12 +6,20 @@
 
 class AJERRYAudioProcessor;
 
+class AJERRYFlatButtonLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
+                              bool highlighted, bool down) override;
+    void drawButtonText(juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
+};
+
 class AJERRYAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::Timer
 {
 public:
     explicit AJERRYAudioProcessorEditor(AJERRYAudioProcessor&);
-    ~AJERRYAudioProcessorEditor() override = default;
+    ~AJERRYAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -39,6 +47,7 @@ private:
 
     AJERRYAudioProcessor& audioProcessor;
     int activeTab = 0;
+    AJERRYFlatButtonLookAndFeel flatButtonLookAndFeel;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
