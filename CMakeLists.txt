@@ -27,7 +27,7 @@ target_sources(AJERRY
         Source/PluginEditor.cpp
 )
 
-target_compile_features(AJERRY PRIVATE cxx_std_23)
+target_compile_features(AJERRY PRIVATE cxx_std_20)
 
 target_compile_definitions(AJERRY
     PUBLIC
