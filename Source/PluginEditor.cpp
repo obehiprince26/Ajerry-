@@ -316,8 +316,8 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
     g.setFont(uiFont(13)); g.setColour(juce::Colours::white);
     g.drawText("GATE OPEN", 48, 590, 211, 30, juce::Justification::centred);
     g.drawText("GATE CLOSED", 259, 590, 211, 30, juce::Justification::centred);
-    drawKnob(g, 660, 390, 130, "THRESHOLD", "0", true);
-    drawKnob(g, 835, 390, 130, "RANGE", "0", true);
+    drawKnob(g, 660, 390, 120, "THRESHOLD", "0", true);
+    drawKnob(g, 835, 390, 120, "RANGE", "0", true);
     drawFooter(g, "TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO - CLEAN + CUT - Attack Hold Release AUTO - Always ON");
 }
 
