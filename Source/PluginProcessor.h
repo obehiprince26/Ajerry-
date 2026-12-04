@@ -47,6 +47,9 @@ private:
     // Audio-thread-only state for the first parameter-driven DSP stage (GATE).
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
+    juce::IIRFilter eqHighPassFilters[2];
+    juce::IIRFilter eqLowPassFilters[2];
+    double activeSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
 };
