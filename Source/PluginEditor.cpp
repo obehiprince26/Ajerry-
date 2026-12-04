@@ -379,7 +379,8 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.setFont(uiFont(11));
     g.setColour(gold);
     g.drawText("LEARNING METER", 35, 435, 224, 20, juce::Justification::centred);
-    drawLearningMeter(g, { 42, 485, 210, 16 }, 0.25f);
+    drawLearningMeter(g, { 42, 485, 210, 16 },
+                      1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
     g.setFont(uiFont(9));
     g.setColour(juce::Colours::white);
     g.drawFittedText("Live input integrity estimate: clipping + DC offset; not loudness.", 38, 530, 218, 34,
@@ -498,7 +499,8 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - THICKNESS / WIDENESS QUALITY, NOT LOUDNESS");
-    drawLearningMeter(g, { 150, 660, 690, 16 });
+    drawLearningMeter(g, { 150, 660, 690, 16 },
+                      1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
     drawFooter(g, "TIP: Chorus needs wider doubler / Step 6 of 8 - Select vocal section mode - Adjust MIX for stereo width and thickness");
 }
 
