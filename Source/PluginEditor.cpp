@@ -586,7 +586,7 @@ void AJERRYAudioProcessorEditor::resized()
     savePresetButton.setBounds(610, 784, 62, 20);
     loadPresetButton.setBounds(680, 784, 62, 20);
     const juce::Rectangle<int> gateBounds[] {
-        { 588, 294, 144, 180 }, { 763, 294, 144, 180 }
+        { 588, 294, 144, 198 }, { 763, 294, 144, 198 }
     };
     for (size_t i = 0; i < gateKnobs.size(); ++i)
     {
