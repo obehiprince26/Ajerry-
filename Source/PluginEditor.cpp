@@ -77,6 +77,7 @@ void AJERRYAudioProcessorEditor::resized()
     const int tabY = 60, tabH = 52, gap = 4, tabW = 119;
     for (int i = 0; i < 8; ++i)
         tabButtons[(size_t) i]->setBounds(10 + i * (tabW + gap), tabY, tabW, tabH);
+    // One real, parameter-attached BYPASS control per page; never paint a duplicate.
     bypassButton.setBounds(activeTab == 2 ? juce::Rectangle<int>(311, 620, 140, 32)
                                           : juce::Rectangle<int>(430, 715, 140, 32));
     bypassButton.setColour(juce::TextButton::buttonColourId, black);
@@ -256,14 +257,11 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
 }
 
 void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::String& text,
-                                              bool bypassInFooter)
+                                              bool)
 {
+    // BYPASS is a live APVTS-attached component positioned by resized().
+    // Footer painting is reserved for the separator and reference text.
     g.setColour(gold); g.drawLine(1.0f, 704.0f, 999.0f, 704.0f, 1.0f);
-    if (bypassInFooter)
-    {
-        g.setColour(gold); g.drawRect(430, 715, 140, 32, 1);
-        g.setFont(uiFont(11)); g.drawText("BYPASS", 430, 715, 140, 32, juce::Justification::centred);
-    }
     g.setColour(juce::Colours::white); g.setFont(uiFont(10));
     g.drawFittedText(text, 12, 748, 976, 15, juce::Justification::centred, 1);
 }
