@@ -31,11 +31,11 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
     // EQ's four-band controls reserve their full 58 px row for a readable
     // label, flat dial, 25 px pointer and value. Other pages retain full-size dials.
     const float diameter = compactControl
-        ? juce::jmax(24.0f, juce::jmin((float) width - 14.0f, (float) height - 22.0f))
+        ? juce::jmax(24.0f, juce::jmin((float) width - 14.0f, (float) height - 24.0f))
         : juce::jmax(12.0f, juce::jmin((float) width - 14.0f,
                                       (float) height - (gateStyle ? 50.0f : 50.0f)));
     const float cx = (float) x + (float) width * 0.5f;
-    const float topInset = compactControl ? 12.0f : 22.0f;
+    const float topInset = compactControl ? 11.0f : 22.0f;
     const float cy = (float) y + topInset + diameter * 0.5f;
     const float radius = diameter * 0.5f;
 
@@ -74,8 +74,9 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
     const float angle = defaultAngle
         + (position - defaultPosition) * juce::MathConstants<float>::pi * 1.5f;
     g.setColour(juce::Colour(0xff0a0a0a));
-    g.drawLine(cx, cy, cx + std::cos(angle) * radius * 0.72f,
-               cy + std::sin(angle) * radius * 0.72f, gateStyle ? 4.0f : 3.0f);
+    const float pointerLength = compactControl ? 25.0f : radius * 0.72f;
+    g.drawLine(cx, cy, cx + std::cos(angle) * pointerLength,
+               cy + std::sin(angle) * pointerLength, gateStyle ? 4.0f : 3.0f);
 
     g.setFont(uiFont(compactControl ? 9.0f : 11.0f));
     g.setColour(juce::Colour(0xffffd700));
