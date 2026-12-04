@@ -79,6 +79,7 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 14> eqKnobAttachments;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
+    juce::TextButton applyEqSuggestionButton { "APPLY SUGGESTION" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessorEditor)
