@@ -175,6 +175,60 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, mixAmountIds[i], knob);
     }
+    const char* compIds[] { AjerryParameters::compThreshold, AjerryParameters::compRatio, AjerryParameters::compGain };
+    const char* compNames[] { "THRESHOLD", "RATIO", "GAIN NORMAL" };
+    for (size_t i = 0; i < compKnobs.size(); ++i)
+    {
+        compKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *compKnobs[i];
+        knob.setName(compNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 76, 18);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
+        knob.setColour(juce::Slider::textBoxOutlineColourId, gold);
+        addAndMakeVisible(knob);
+        compKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, compIds[i], knob);
+    }
+    const char* delayIds[] { AjerryParameters::delayTime, AjerryParameters::delayAmount };
+    const char* delayNames[] { "TIME", "DELAY" };
+    for (size_t i = 0; i < delayKnobs.size(); ++i)
+    {
+        delayKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *delayKnobs[i];
+        knob.setName(delayNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
+        knob.setColour(juce::Slider::textBoxOutlineColourId, gold);
+        addAndMakeVisible(knob);
+        delayKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, delayIds[i], knob);
+    }
+    reverbAmountKnob = std::make_unique<juce::Slider>();
+    reverbAmountKnob->setName("REVERB");
+    reverbAmountKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    reverbAmountKnob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+    reverbAmountKnob->setLookAndFeel(&knobLookAndFeel);
+    reverbAmountKnob->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    reverbAmountKnob->setColour(juce::Slider::textBoxBackgroundColourId, black);
+    reverbAmountKnob->setColour(juce::Slider::textBoxOutlineColourId, gold);
+    addAndMakeVisible(*reverbAmountKnob);
+    reverbAmountAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        audioProcessor.parameters, AjerryParameters::reverbAmount, *reverbAmountKnob);
+    reverbRoomChoice = std::make_unique<juce::ComboBox>();
+    reverbRoomChoice->addItemList({ "SMALL ROOM", "STUDIO", "HALL", "CATHEDRAL" }, 1);
+    reverbRoomChoice->setColour(juce::ComboBox::backgroundColourId, black);
+    reverbRoomChoice->setColour(juce::ComboBox::textColourId, gold);
+    reverbRoomChoice->setColour(juce::ComboBox::outlineColourId, gold);
+    addAndMakeVisible(*reverbRoomChoice);
+    reverbRoomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, AjerryParameters::reverbRoom, *reverbRoomChoice);
+
     const char* eqIds[] {
         AjerryParameters::eqHighPass, AjerryParameters::eqLowPass,
         "eq.low.gain", "eq.low.freq", "eq.low.q",
@@ -301,6 +355,22 @@ void AJERRYAudioProcessorEditor::resized()
         mixAmountKnobs[i]->setBounds(mixAmountBounds[i]);
         mixAmountKnobs[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
     }
+    const juce::Rectangle<int> compBounds[] { { 45, 355, 82, 150 }, { 135, 355, 82, 150 }, { 225, 500, 82, 150 } };
+    for (size_t i = 0; i < compKnobs.size(); ++i)
+    {
+        compKnobs[i]->setBounds(compBounds[i]);
+        compKnobs[i]->setVisible(activeTab == 3);
+    }
+    const juce::Rectangle<int> delayBounds[] { { 115, 355, 120, 150 }, { 428, 355, 120, 150 } };
+    for (size_t i = 0; i < delayKnobs.size(); ++i)
+    {
+        delayKnobs[i]->setBounds(delayBounds[i]);
+        delayKnobs[i]->setVisible(activeTab == 6);
+    }
+    reverbRoomChoice->setBounds(55, 535, 235, 32);
+    reverbRoomChoice->setVisible(activeTab == 7);
+    reverbAmountKnob->setBounds(428, 355, 120, 150);
+    reverbAmountKnob->setVisible(activeTab == 7);
     eqKnobs[0]->setBounds(331, 235, 100, 130);
     eqKnobs[1]->setBounds(331, 410, 100, 130);
     eqKnobs[0]->setVisible(activeTab == 2);
@@ -630,9 +700,7 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "COMPRESSOR CONTROLS");
     drawListen(g, 90, 225);
-    drawKnob(g, 105, 420, 75, "THRESHOLD", "-18 dB");
-    drawKnob(g, 205, 420, 75, "RATIO", "4:1");
-    drawKnob(g, 155, 585, 75, "GAIN NORMAL", "+4 dB");
+    // Threshold, ratio and gain-normal are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "GAIN REDUCTION");
     g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
     g.drawText("0             -3             -6             -9            -12", 355, 300, 265, 18, juce::Justification::centred);
@@ -698,9 +766,8 @@ void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SPEED");
     drawListen(g, 90, 225);
-    drawKnob(g, 175, 430, 115, "TIME", "300 ms");
+    // TIME and DELAY are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "DELAY / ECHO");
-    drawKnob(g, 488, 430, 115, "DELAY", "30%");
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount");
@@ -710,12 +777,9 @@ void AJERRYAudioProcessorEditor::drawReverb(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SIZE");
     drawListen(g, 90, 225);
-    drawKnob(g, 175, 430, 115, "ROOM", "HALL");
-    g.setFont(uiFont(10)); g.setColour(gold);
-    g.drawFittedText("Small Room   Studio\nHall   Cathedral", 55, 530, 235, 50,
-                     juce::Justification::centred, 2);
+    // Room selection is a live APVTS-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 545 }, "REVERB / ROOM");
-    drawKnob(g, 488, 430, 115, "REVERB", "40%");
+    // Reverb amount is a live APVTS-attached rotary control.
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS - DECAY TAIL");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear");
