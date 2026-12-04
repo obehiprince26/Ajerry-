@@ -240,7 +240,7 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
     g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
     g.drawFittedText("Listen to room noise 1 min\nSUGGESTED THRESHOLD: ---\nSUGGESTED RANGE: ---\nPress LISTEN to show suggestion\nSuggestion Only\nYou Set It Yourself",
                      70, 400, 380, 130, juce::Justification::centred, 6);
-    g.setColour(gold); g.drawRect(48, 565, 422, 90, 1.0f);
+    g.setColour(gold); g.drawRect(48, 565, 422, 90, 1);
     g.drawVerticalLine(259, 565, 655);
     g.setFont(uiFont(13)); g.setColour(juce::Colours::white);
     g.drawText("GATE OPEN", 48, 590, 211, 30, juce::Justification::centred);
