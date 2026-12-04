@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - build/vst3-source-foundation
+      - gui/master-reference-alignment
   workflow_dispatch:
 
 permissions:
