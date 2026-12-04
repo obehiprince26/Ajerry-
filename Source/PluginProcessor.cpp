@@ -16,10 +16,14 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 
 void AJERRYAudioProcessor::prepareToPlay(double, int)
 {
+    inputPeakLinear.store(0.0f, std::memory_order_relaxed);
+    outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
 
 void AJERRYAudioProcessor::releaseResources()
 {
+    inputPeakLinear.store(0.0f, std::memory_order_relaxed);
+    outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
 
 bool AJERRYAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -38,10 +42,27 @@ bool AJERRYAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) co
 void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    // Foundation stage only: clean pass-through. DSP modules will be connected
-    // and tested individually before this becomes the production signal chain.
-    for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
-        buffer.clear(channel, 0, buffer.getNumSamples());
+
+    float inputPeak = 0.0f;
+    const int inputChannels = getTotalNumInputChannels();
+    const int outputChannels = getTotalNumOutputChannels();
+    const int samples = buffer.getNumSamples();
+
+    for (int channel = 0; channel < inputChannels; ++channel)
+        inputPeak = juce::jmax(inputPeak, buffer.getMagnitude(channel, 0, samples));
+
+    // Foundation stage remains clean pass-through; meter data is sampled without locks.
+    for (int channel = inputChannels; channel < outputChannels; ++channel)
+        buffer.clear(channel, 0, samples);
+
+    float outputPeak = 0.0f;
+    for (int channel = 0; channel < outputChannels; ++channel)
+        outputPeak = juce::jmax(outputPeak, buffer.getMagnitude(channel, 0, samples));
+
+    const float previousInput = inputPeakLinear.load(std::memory_order_relaxed);
+    const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
+    inputPeakLinear.store(juce::jmax(inputPeak, previousInput * 0.88f), std::memory_order_relaxed);
+    outputPeakLinear.store(juce::jmax(outputPeak, previousOutput * 0.88f), std::memory_order_relaxed);
 }
 
 void AJERRYAudioProcessor::getStateInformation(juce::MemoryBlock& destinationData)
@@ -60,10 +81,7 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         return;
 
     auto restoredState = juce::ValueTree::fromXml(*xml);
-    // States created before versioning are treated as schema version 1.
     const auto stateVersion = static_cast<int>(restoredState.getProperty("stateVersion", 1));
-
-    // Never load a state written by a newer, potentially incompatible schema.
     if (stateVersion == currentStateVersion)
         parameters.replaceState(restoredState);
 }
