@@ -24,7 +24,7 @@ jobs:
         run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
 
       - name: Configure Release build
-        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 -DCMAKE_CXX_STANDARD_REQUIRED=ON
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD_REQUIRED=ON
 
       - name: Compile VST3
         run: cmake --build build --config Release --target AJERRY_VST3 --parallel
