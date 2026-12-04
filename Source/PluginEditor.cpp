@@ -46,7 +46,7 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
                cy + std::sin(angle) * radius * 0.72f, 3.0f);
     g.setFont(juce::Font(juce::FontOptions(11.0f).withName("Arial").withStyle("Bold")));
     g.setColour(juce::Colour(0xffffd700));
-    g.drawText(slider.getName(), x, y - 13, width, 16, juce::Justification::centred);
+    g.drawText(slider.getName(), x, y, width, 16, juce::Justification::centred);
 }
 
 void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
