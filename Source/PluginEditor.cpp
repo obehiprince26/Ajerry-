@@ -382,7 +382,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     drawLearningMeter(g, { 42, 485, 210, 16 }, 0.25f);
     g.setFont(uiFont(9));
     g.setColour(juce::Colours::white);
-    g.drawFittedText("Pointer shows if EQ is good.", 38, 530, 218, 34,
+    g.drawFittedText("Live input integrity estimate: clipping + DC offset; not loudness.", 38, 530, 218, 34,
                      juce::Justification::centred, 2);
 
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
@@ -477,7 +477,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - SOUND QUALITY, NOT LOUDNESS");
-    drawLearningMeter(g, { 150, 660, 690, 16 });
+    drawLearningMeter(g, { 150, 660, 690, 16 }, 1.0f - audioProcessor.inputQuality.load(std::memory_order_relaxed));
     drawFooter(g, "Step 5 of 8 - AJERRY SOFTEN PRO - MODE picks source - AMOUNT softens harshness");
 }
 
