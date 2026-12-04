@@ -752,20 +752,62 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
         g.drawHorizontalLine(145 + i * 24, 500, 962);
     for (int i = 1; i < 12; ++i)
         g.drawVerticalLine(500 + i * 38, 145, 355);
-    g.setColour(gold);
-    juce::Path curve;
-    curve.startNewSubPath(505, 320);
-    curve.cubicTo(560, 310, 580, 170, 650, 205);
-    curve.cubicTo(730, 245, 790, 180, 850, 225);
-    curve.cubicTo(900, 270, 930, 290, 960, 300);
-    g.strokePath(curve, juce::PathStrokeType(2.0f));
+    // Live response preview: read the same APVTS values used by the DSP.
+    // The curve is a visual estimate of HP/LP filtering and the four parametric bands.
+    const auto readParameter = [this](const juce::String& id, float fallback)
+    {
+        if (const auto* value = audioProcessor.parameters.getRawParameterValue(id))
+            return value->load(std::memory_order_relaxed);
+        return fallback;
+    };
+    const char* bandNames[] { "low", "lowmid", "mid", "high" };
     const juce::Colour dots[] {
         juce::Colours::cyan, green, juce::Colours::orange, juce::Colours::purple
     };
-    for (int i = 0; i < 4; ++i)
+    const float hp = readParameter(AjerryParameters::eqHighPass, 80.0f);
+    const float lp = readParameter(AjerryParameters::eqLowPass, 16000.0f);
+    const auto responseAt = [&](float frequency)
     {
-        g.setColour(dots[i]);
-        g.fillEllipse(590 + i * 95, 205 + (i % 2) * 25, 12, 12);
+        const float logFrequency = std::log10(juce::jmax(20.0f, frequency));
+        float gainDb = 0.0f;
+        if (frequency < hp)
+            gainDb -= juce::jlimit(0.0f, 18.0f, 18.0f * std::log10(hp / frequency));
+        if (frequency > lp)
+            gainDb -= juce::jlimit(0.0f, 18.0f, 18.0f * std::log10(frequency / lp));
+        for (int band = 0; band < 4; ++band)
+        {
+            const juce::String prefix = juce::String("eq.") + bandNames[band] + ".";
+            const float centre = readParameter(prefix + "freq", 1000.0f);
+            const float q = juce::jmax(0.1f, readParameter(prefix + "q", 0.8f));
+            const float width = juce::jmax(0.025f, 0.22f / q);
+            const float distance = (logFrequency - std::log10(juce::jmax(20.0f, centre))) / width;
+            gainDb += readParameter(prefix + "gain", 0.0f) * std::exp(-0.5f * distance * distance);
+        }
+        return juce::jlimit(-12.0f, 12.0f, gainDb);
+    };
+    juce::Path curve;
+    for (int point = 0; point <= 120; ++point)
+    {
+        const float proportion = (float) point / 120.0f;
+        const float frequency = 20.0f * std::pow(1000.0f, proportion);
+        const float x = 505.0f + proportion * 455.0f;
+        const float y = 250.0f - responseAt(frequency) * 7.0f;
+        if (point == 0)
+            curve.startNewSubPath(x, y);
+        else
+            curve.lineTo(x, y);
+    }
+    g.setColour(gold);
+    g.strokePath(curve, juce::PathStrokeType(2.0f));
+    for (int band = 0; band < 4; ++band)
+    {
+        const juce::String prefix = juce::String("eq.") + bandNames[band] + ".";
+        const float centre = readParameter(prefix + "freq", 1000.0f);
+        const float proportion = juce::jlimit(0.0f, 1.0f, std::log10(centre / 20.0f) / 3.0f);
+        const float x = 505.0f + proportion * 455.0f;
+        const float y = 250.0f - responseAt(centre) * 7.0f;
+        g.setColour(dots[band]);
+        g.fillEllipse(x - 6.0f, y - 6.0f, 12.0f, 12.0f);
     }
 
     drawPanel(g, { 490, 380, 482, 300 }, "4-BAND EQ");
