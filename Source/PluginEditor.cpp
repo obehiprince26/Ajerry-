@@ -511,18 +511,26 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         constexpr int segmentCount = 20;
         constexpr float segmentGap = 1.0f;
         const float segmentWidth = (meterWidth - segmentGap * (segmentCount - 1)) / segmentCount;
+
+        // Convert the live peak to a -60..0 dB LED position. Only reached
+        // segments illuminate; unreached cells remain visible but unlit.
+        const float db = juce::Decibels::gainToDecibels(juce::jmax(0.0f, linearPeak), -60.0f);
+        const float position = juce::jmap(juce::jlimit(-60.0f, 0.0f, db), -60.0f, 0.0f, 0.0f, 1.0f);
+        const int litSegments = juce::jlimit(0, segmentCount,
+            static_cast<int>(std::ceil(position * static_cast<float>(segmentCount))));
+
         for (int segment = 0; segment < segmentCount; ++segment)
         {
-            const auto segmentColour = segment < 10 ? green
+            const auto activeColour = segment < 10 ? green
                 : segment < 15 ? yellow : meterRed;
+            const auto inactiveColour = segment < 10 ? juce::Colour(0xff12351f)
+                : segment < 15 ? juce::Colour(0xff3b3510) : juce::Colour(0xff3b1115);
             const float segmentX = (float)x + segment * (segmentWidth + segmentGap);
-            g.setColour(segmentColour);
+            g.setColour(segment < litSegments ? activeColour : inactiveColour);
             g.fillRect(segmentX, 18.0f, segmentWidth, 10.0f);
         }
 
         // Clamp the live peak pointer so its full triangle remains visible at either end.
-        const float db = juce::Decibels::gainToDecibels(juce::jmax(0.0f, linearPeak), -60.0f);
-        const float position = juce::jmap(juce::jlimit(-60.0f, 0.0f, db), -60.0f, 0.0f, 0.0f, 1.0f);
         const float pointerX = juce::jlimit((float)x + 5.0f, (float)x + meterWidth - 5.0f,
                                             (float)x + position * meterWidth);
         juce::Path pointer;
