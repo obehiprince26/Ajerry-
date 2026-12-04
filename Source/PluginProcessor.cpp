@@ -16,13 +16,18 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 {
 }
 
-void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int)
+void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
     delayBuffer.clear();
     delayWritePosition = 0;
+    const int doublerCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate * 0.080)) + samplesPerBlock + 1);
+    doublerBuffer.setSize(2, doublerCapacity, false, true, true);
+    doublerBuffer.clear();
+    doublerWritePosition = 0;
+    reverbProcessor.reset();
     for (int channel = 0; channel < 2; ++channel)
     {
         eqHighPassFilters[channel].reset();
@@ -301,6 +306,81 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
             delayWritePosition = (delayWritePosition + 1) % delayLength;
         }
+    }
+
+    // DOUBLER stage: short stereo offsets create width without changing pitch.
+    // The selected mode adjusts the two delay taps; all storage is preallocated.
+    const auto* doublerMixParameter = parameters.getRawParameterValue(AjerryParameters::doublerMix);
+    const auto* doublerModeParameter = parameters.getRawParameterValue(AjerryParameters::doublerMode);
+    const auto* doublerBypassParameter = parameters.getRawParameterValue(AjerryParameters::doublerBypass);
+    const bool doublerBypassed = doublerBypassParameter != nullptr
+        && doublerBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float doublerWet = juce::jlimit(0.0f, 1.0f,
+        (doublerMixParameter != nullptr ? doublerMixParameter->load(std::memory_order_relaxed) : 60.0f) * 0.01f);
+    const int doublerMode = doublerModeParameter != nullptr
+        ? static_cast<int>(doublerModeParameter->load(std::memory_order_relaxed)) : 1;
+    const float modeScale = doublerMode == 0 ? 0.85f : doublerMode == 2 ? 1.0f
+                             : doublerMode == 3 ? 1.12f : doublerMode == 4 ? 1.2f : 1.0f;
+    const int doublerLength = doublerBuffer.getNumSamples();
+    const int delayLeft = juce::jlimit(1, doublerLength - 1,
+        static_cast<int>(activeSampleRate * 0.017f * modeScale));
+    const int delayRight = juce::jlimit(1, doublerLength - 1,
+        static_cast<int>(activeSampleRate * 0.023f * modeScale));
+    const int doublerChannels = juce::jmin(inputChannels, doublerBuffer.getNumChannels());
+    if (!doublerBypassed && doublerWet > 0.0f && doublerLength > 1)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            const int readLeft = (doublerWritePosition - delayLeft + doublerLength) % doublerLength;
+            const int readRight = (doublerWritePosition - delayRight + doublerLength) % doublerLength;
+            for (int channel = 0; channel < doublerChannels; ++channel)
+            {
+                const float dry = buffer.getReadPointer(channel)[sample];
+                const int readPosition = channel == 0 ? readLeft : readRight;
+                const float delayed = doublerBuffer.getSample(channel, readPosition);
+                doublerBuffer.setSample(channel, doublerWritePosition, dry);
+                buffer.getWritePointer(channel)[sample] = dry * (1.0f - doublerWet)
+                                                           + delayed * doublerWet;
+            }
+            doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
+        }
+    }
+    else if (doublerLength > 1)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            for (int channel = 0; channel < doublerChannels; ++channel)
+                doublerBuffer.setSample(channel, doublerWritePosition,
+                                        buffer.getReadPointer(channel)[sample]);
+            doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
+        }
+    }
+
+    // REVERB stage: JUCE's stereo reverb with room-dependent decay and damping.
+    const auto* reverbRoomParameter = parameters.getRawParameterValue(AjerryParameters::reverbRoom);
+    const auto* reverbAmountParameter = parameters.getRawParameterValue(AjerryParameters::reverbAmount);
+    const auto* reverbBypassParameter = parameters.getRawParameterValue(AjerryParameters::reverbBypass);
+    const bool reverbBypassed = reverbBypassParameter != nullptr
+        && reverbBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float reverbWet = juce::jlimit(0.0f, 1.0f,
+        (reverbAmountParameter != nullptr ? reverbAmountParameter->load(std::memory_order_relaxed) : 40.0f) * 0.01f);
+    const int reverbRoom = reverbRoomParameter != nullptr
+        ? static_cast<int>(reverbRoomParameter->load(std::memory_order_relaxed)) : 2;
+    juce::Reverb::Parameters reverbSettings;
+    reverbSettings.roomSize = reverbRoom == 0 ? 0.22f : reverbRoom == 1 ? 0.38f
+                              : reverbRoom == 3 ? 0.92f : 0.68f;
+    reverbSettings.damping = reverbRoom == 0 ? 0.72f : reverbRoom == 3 ? 0.28f : 0.5f;
+    reverbSettings.wetLevel = reverbWet;
+    reverbSettings.dryLevel = 1.0f - reverbWet;
+    reverbSettings.width = 1.0f;
+    reverbSettings.freezeMode = 0.0f;
+    reverbProcessor.setParameters(reverbSettings);
+    if (!reverbBypassed && reverbWet > 0.0f)
+    {
+        if (inputChannels >= 2)
+            reverbProcessor.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), samples);
+        else if (inputChannels == 1)
+            reverbProcessor.processMono(buffer.getWritePointer(0), samples);
     }
 
     for (int channel = inputChannels; channel < outputChannels; ++channel)
