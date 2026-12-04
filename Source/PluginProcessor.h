@@ -44,6 +44,7 @@ public:
     std::atomic<bool> inputSignalPresent { false };
     std::atomic<float> detectedBpm { 0.0f };
     std::atomic<float> beatConfidence { 0.0f };
+    std::atomic<bool> spotListenEnabled { false };
 
 private:
     float gateEnvelope = 0.0f;
