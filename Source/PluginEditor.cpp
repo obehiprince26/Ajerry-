@@ -336,14 +336,31 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     addAndMakeVisible(*reverbAmountKnob);
     reverbAmountAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.parameters, AjerryParameters::reverbAmount, *reverbAmountKnob);
-    reverbRoomChoice = std::make_unique<juce::ComboBox>();
-    reverbRoomChoice->addItemList({ "SMALL ROOM", "STUDIO", "HALL", "CATHEDRAL" }, 1);
-    reverbRoomChoice->setColour(juce::ComboBox::backgroundColourId, black);
-    reverbRoomChoice->setColour(juce::ComboBox::textColourId, gold);
-    reverbRoomChoice->setColour(juce::ComboBox::outlineColourId, gold);
-    addAndMakeVisible(*reverbRoomChoice);
-    reverbRoomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        audioProcessor.parameters, AjerryParameters::reverbRoom, *reverbRoomChoice);
+    reverbRoomKnob = std::make_unique<juce::Slider>();
+    reverbRoomKnob->setName("TIME / SIZE");
+    reverbRoomKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    reverbRoomKnob->setRange(0.0, 3.0, 1.0);
+    reverbRoomKnob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 100, 18);
+    reverbRoomKnob->textFromValueFunction = [](double value)
+    {
+        const juce::String rooms[] { "SMALL ROOM", "STUDIO", "HALL", "CATHEDRAL" };
+        return rooms[juce::jlimit(0, 3, juce::roundToInt(value))];
+    };
+    reverbRoomKnob->setLookAndFeel(&knobLookAndFeel);
+    reverbRoomKnob->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    reverbRoomKnob->setColour(juce::Slider::textBoxBackgroundColourId, black);
+    reverbRoomKnob->setColour(juce::Slider::textBoxOutlineColourId, gold);
+    reverbRoomKnob->onValueChange = [this]
+    {
+        if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
+                audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(
+                static_cast<float>(juce::roundToInt(reverbRoomKnob->getValue()))));
+    };
+    if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
+        reverbRoomKnob->setValue(parameter->getIndex(), juce::dontSendNotification);
+    addAndMakeVisible(*reverbRoomKnob);
 
     const char* eqIds[] {
         AjerryParameters::eqHighPass, AjerryParameters::eqLowPass,
@@ -396,6 +413,14 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     for (auto& knob : delayKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
     for (auto& knob : eqKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
     if (reverbAmountKnob != nullptr) setMasterPointerDefault(*reverbAmountKnob);
+    if (reverbRoomKnob != nullptr)
+    {
+        reverbRoomKnob->setMouseDragSensitivity(180);
+        reverbRoomKnob->setDoubleClickReturnValue(true, 2.0);
+        reverbRoomKnob->setPopupDisplayEnabled(true, true, this);
+        reverbRoomKnob->setTooltip("TIME / SIZE - drag to choose Small Room, Studio, Hall or Cathedral");
+        reverbRoomKnob->setWantsKeyboardFocus(true);
+    }
 
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
@@ -453,6 +478,8 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
     for (auto& knob : mixAmountKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
+    if (reverbRoomKnob != nullptr)
+        reverbRoomKnob->setLookAndFeel(nullptr);
     for (auto& knob : gateKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
@@ -576,8 +603,11 @@ void AJERRYAudioProcessorEditor::resized()
         delayKnobs[i]->setBounds(delayBounds[i]);
         delayKnobs[i]->setVisible(activeTab == 6);
     }
-    reverbRoomChoice->setBounds(55, 535, 235, 32);
-    reverbRoomChoice->setVisible(activeTab == 7);
+    reverbRoomKnob->setBounds(130, 359, 90, 120);
+    reverbRoomKnob->setVisible(activeTab == 7);
+    if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
+        reverbRoomKnob->setValue(parameter->getIndex(), juce::dontSendNotification);
     reverbAmountKnob->setBounds(443, 359, 90, 120);
     reverbAmountKnob->setVisible(activeTab == 7);
     eqKnobs[0]->setBounds(336, 229, 90, 120);
@@ -996,7 +1026,10 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
     g.setColour(green); g.fillRect(355, 325, 66, 16);
     g.setColour(yellow); g.fillRect(421, 325, 66, 16);
     g.setColour(meterRed); g.fillRect(487, 325, 132, 16);
-    juce::Path p; p.addTriangle(413, 307, 429, 307, 421, 325);
+    const float reductionDb = audioProcessor.gainReductionDb.load(std::memory_order_relaxed);
+    const float meterPosition = juce::jlimit(0.0f, 1.0f, reductionDb / 12.0f);
+    const float pointerX = 355.0f + meterPosition * 264.0f;
+    juce::Path p; p.addTriangle(pointerX - 8.0f, 307.0f, pointerX + 8.0f, 307.0f, pointerX, 325.0f);
     g.setColour(juce::Colours::white); g.fillPath(p);
     g.setFont(uiFont(9)); g.setColour(green); g.drawText("GOOD", 355, 348, 66, 18, juce::Justification::centred);
     g.setColour(yellow); g.drawText("CAREFUL", 421, 348, 66, 18, juce::Justification::centred);
