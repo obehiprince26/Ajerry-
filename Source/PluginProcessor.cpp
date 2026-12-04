@@ -39,6 +39,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateGain = 1.0f;
     compressorEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
+    gainReductionDb.store(0.0f, std::memory_order_relaxed);
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     inputSignalPresent.store(false, std::memory_order_relaxed);
@@ -345,6 +346,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 buffer.getWritePointer(channel)[sample] *= appliedGain;
         }
     }
+
+    gainReductionDb.store(compBypassed ? 0.0f : juce::jlimit(0.0f, 24.0f,
+        -juce::Decibels::gainToDecibels(juce::jmax(compressorGain, 1.0e-6f), -120.0f)),
+        std::memory_order_relaxed);
 
     // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
     // This is a lightweight real-time soft-knee stage; no allocation or locking occurs here.
