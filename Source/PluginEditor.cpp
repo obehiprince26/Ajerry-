@@ -244,16 +244,30 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         { "GUITAR", "VOCALS", "MIX BUS" },
         { "VERSE", "CHORUS", "RAP", "TRAP", "HOOK" }
     };
-    for (size_t i = 0; i < modeChoices.size(); ++i)
+    for (size_t group = 0; group < modeButtons.size(); ++group)
     {
-        modeChoices[i] = std::make_unique<juce::ComboBox>();
-        modeChoices[i]->addItemList(modeItems[i], 1);
-        modeChoices[i]->setColour(juce::ComboBox::backgroundColourId, black);
-        modeChoices[i]->setColour(juce::ComboBox::textColourId, gold);
-        modeChoices[i]->setColour(juce::ComboBox::outlineColourId, gold);
-        addAndMakeVisible(*modeChoices[i]);
-        modeChoiceAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-            audioProcessor.parameters, modeIds[i], *modeChoices[i]);
+        for (int item = 0; item < modeItems[group].size(); ++item)
+        {
+            auto& button = modeButtons[group][static_cast<size_t>(item)];
+            button = std::make_unique<juce::TextButton>(modeItems[group][item]);
+            button->setLookAndFeel(&flatButtonLookAndFeel);
+            button->setClickingTogglesState(false);
+            button->setColour(juce::TextButton::buttonColourId, black);
+            button->setColour(juce::TextButton::buttonOnColourId, blue);
+            button->setColour(juce::TextButton::textColourOffId, gold);
+            button->setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+            button->onClick = [this, group, item, parameterId = juce::String(modeIds[group])]
+            {
+                if (auto* parameter = audioProcessor.parameters.getParameter(parameterId))
+                    parameter->setValueNotifyingHost(parameter->getNormalisableRange().convertTo0to1(
+                        static_cast<float>(item)));
+                for (size_t index = 0; index < modeButtons[group].size(); ++index)
+                    if (modeButtons[group][index] != nullptr)
+                        modeButtons[group][index]->setToggleState(static_cast<int>(index) == item,
+                                                                  juce::dontSendNotification);
+            };
+            addAndMakeVisible(*button);
+        }
     }
     const char* mixAmountIds[] { AjerryParameters::softenAmount, AjerryParameters::doublerMix };
     const char* mixAmountNames[] { "AMOUNT", "MIX" };
@@ -521,10 +535,29 @@ void AJERRYAudioProcessorEditor::resized()
     spotChoices[1]->setBounds(590, 590, 300, 26);
     for (auto& choice : spotChoices)
         choice->setVisible(activeTab == 1);
-    modeChoices[0]->setBounds(80, 365, 180, 38);
-    modeChoices[1]->setBounds(95, 360, 160, 38);
-    for (size_t i = 0; i < modeChoices.size(); ++i)
-        modeChoices[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
+    for (size_t group = 0; group < modeButtons.size(); ++group)
+    {
+        const int count = group == 0 ? 3 : 5;
+        const int buttonX = group == 0 ? 80 : 95;
+        const int buttonWidth = group == 0 ? 180 : 160;
+        const int buttonHeight = group == 0 ? 38 : 34;
+        const int buttonGap = group == 0 ? 12 : 8;
+        const int startY = group == 0 ? 340 : 292;
+        const auto* parameter = audioProcessor.parameters.getRawParameterValue(
+            group == 0 ? AjerryParameters::softenMode : AjerryParameters::doublerMode);
+        const int selected = parameter != nullptr ? static_cast<int>(parameter->load(std::memory_order_relaxed)) : 0;
+        for (int item = 0; item < count; ++item)
+        {
+            auto& button = modeButtons[group][static_cast<size_t>(item)];
+            if (button == nullptr)
+                continue;
+            button->setBounds(buttonX, startY + item * (buttonHeight + buttonGap), buttonWidth, buttonHeight);
+            button->setToggleState(item == selected, juce::dontSendNotification);
+            button->setColour(juce::TextButton::buttonColourId, item == selected ? blue : black);
+            button->setColour(juce::TextButton::textColourOffId, item == selected ? juce::Colours::white : gold);
+            button->setVisible(activeTab == (group == 0 ? 4 : 5));
+        }
+    }
     const juce::Rectangle<int> mixAmountBounds[] { { 443, 299, 90, 120 }, { 443, 299, 90, 120 } };
     for (size_t i = 0; i < mixAmountKnobs.size(); ++i)
     {
