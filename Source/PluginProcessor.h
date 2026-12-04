@@ -44,6 +44,10 @@ public:
     std::atomic<bool> inputSignalPresent { false };
 
 private:
+    // Audio-thread-only state for the first parameter-driven DSP stage (GATE).
+    float gateEnvelope = 0.0f;
+    float gateGain = 1.0f;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
 };
 
