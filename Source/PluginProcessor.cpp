@@ -18,6 +18,8 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 
 void AJERRYAudioProcessor::prepareToPlay(double, int)
 {
+    gateEnvelope = 0.0f;
+    gateGain = 1.0f;
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     inputSignalPresent.store(false, std::memory_order_relaxed);
@@ -54,7 +56,44 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     for (int channel = 0; channel < inputChannels; ++channel)
         inputPeak = juce::jmax(inputPeak, buffer.getMagnitude(channel, 0, samples));
 
-    // Foundation stage remains clean pass-through; meter data is sampled without locks.
+    // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
+    // Attack/release are automatic as specified by the master reference.
+    const auto* thresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
+    const auto* rangeParameter = parameters.getRawParameterValue(AjerryParameters::gateRange);
+    const auto* bypassParameter = parameters.getRawParameterValue(AjerryParameters::gateBypass);
+    const bool gateBypassed = bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float thresholdDb = thresholdParameter != nullptr
+        ? thresholdParameter->load(std::memory_order_relaxed) : 0.0f;
+    const float rangeDb = rangeParameter != nullptr
+        ? rangeParameter->load(std::memory_order_relaxed) : 0.0f;
+    const float thresholdLinear = juce::Decibels::decibelsToGain(thresholdDb);
+    const float closedGain = juce::Decibels::decibelsToGain(rangeDb);
+    const double sampleRate = juce::jmax(1.0, getSampleRate());
+    const float attackCoefficient = static_cast<float>(std::exp(-1.0 / (0.010 * sampleRate)));
+    const float releaseCoefficient = static_cast<float>(std::exp(-1.0 / (0.100 * sampleRate)));
+    const float gainSmoothingCoefficient = static_cast<float>(std::exp(-1.0 / (0.005 * sampleRate)));
+
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        float linkedPeak = 0.0f;
+        for (int channel = 0; channel < inputChannels; ++channel)
+            linkedPeak = juce::jmax(linkedPeak, std::abs(buffer.getReadPointer(channel)[sample]));
+
+        const float envelopeCoefficient = linkedPeak > gateEnvelope
+            ? attackCoefficient : releaseCoefficient;
+        gateEnvelope = envelopeCoefficient * gateEnvelope
+                     + (1.0f - envelopeCoefficient) * linkedPeak;
+
+        const float targetGain = (!gateBypassed && gateEnvelope < thresholdLinear)
+            ? closedGain : 1.0f;
+        gateGain = gainSmoothingCoefficient * gateGain
+                 + (1.0f - gainSmoothingCoefficient) * targetGain;
+
+        if (!gateBypassed)
+            for (int channel = 0; channel < inputChannels; ++channel)
+                buffer.getWritePointer(channel)[sample] *= gateGain;
+    }
+
     for (int channel = inputChannels; channel < outputChannels; ++channel)
         buffer.clear(channel, 0, samples);
 
