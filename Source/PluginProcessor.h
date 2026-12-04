@@ -49,6 +49,7 @@ private:
     float gateGain = 1.0f;
     juce::IIRFilter eqHighPassFilters[2];
     juce::IIRFilter eqLowPassFilters[2];
+    juce::IIRFilter eqPeakFilters[4][2];
     double activeSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
