@@ -286,7 +286,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     const auto setMasterPointerDefault = [](juce::Slider& slider, bool isSpot = false)
     {
         slider.getProperties().set(juce::Identifier("ajerryDefaultPosition"),
-                                   slider.getValueToProportionOfLength(slider.getValue()));
+                                   slider.valueToProportionOfLength(slider.getValue()));
         slider.getProperties().set(juce::Identifier("ajerrySpotMarker"), isSpot);
     };
     for (auto& knob : gateKnobs) if (knob != nullptr) setMasterPointerDefault(*knob);
