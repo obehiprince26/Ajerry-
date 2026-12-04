@@ -375,7 +375,14 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     };
     if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
             audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
+    {
         reverbRoomKnob->setValue(parameter->getIndex(), juce::dontSendNotification);
+        // Hall (choice index 2 of 4) is the master factory default. Keep its
+        // indicator at 12 o'clock at that default, while the dial remains live
+        // when the user selects Small Room, Studio or Cathedral.
+        reverbRoomKnob->getProperties().set(
+            juce::Identifier("ajerryDefaultPosition"), parameter->getDefaultValue());
+    }
     addAndMakeVisible(*reverbRoomKnob);
 
     const char* eqIds[] {
