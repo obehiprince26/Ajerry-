@@ -494,6 +494,13 @@ void AJERRYAudioProcessorEditor::timerCallback()
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
     spotListenButton.setButtonText("LISTEN");
+
+    // Keep the room selector synchronized with host automation and restored state.
+    if (reverbRoomKnob != nullptr)
+        if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
+                audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
+            reverbRoomKnob->setValue(parameter->getIndex(), juce::dontSendNotification);
+
     repaint();
 }
 
