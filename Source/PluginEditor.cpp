@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
+#include <algorithm>
+#include <iterator>
 #include <cmath>
 
 namespace
