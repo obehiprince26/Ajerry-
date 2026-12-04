@@ -37,6 +37,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     bypassButton.onClick = [] {};
     addChildComponent(bypassButton);
     setActiveTab(0);
+    startTimerHz(30);
+}
+
+void AJERRYAudioProcessorEditor::timerCallback()
+{
+    repaint();
 }
 
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
@@ -109,7 +115,7 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
     g.setColour(gold);
     g.setFont(uiFont(28));
     g.drawText("AJERRY", 18, 8, 250, 40, juce::Justification::centredLeft);
-    const auto meter = [&g](int x, const juce::String& label)
+    const auto meter = [&g](int x, const juce::String& label, float linearPeak)
     {
         g.setFont(uiFont(10));
         g.setColour(gold);
@@ -117,11 +123,18 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         g.setColour(green); g.fillRect(x, 18, 55, 10);
         g.setColour(yellow); g.fillRect(x + 55, 18, 27, 10);
         g.setColour(meterRed); g.fillRect(x + 82, 18, 28, 10);
+
+        const float db = juce::Decibels::gainToDecibels(linearPeak, -60.0f);
+        const float position = juce::jmap(juce::jlimit(-60.0f, 0.0f, db), -60.0f, 0.0f, 0.0f, 1.0f);
+        const float pointerX = (float)x + position * 110.0f;
+        juce::Path pointer;
+        pointer.addTriangle(pointerX - 5.0f, 13.0f, pointerX + 5.0f, 13.0f,
+                            pointerX, 18.0f);
         g.setColour(juce::Colours::white);
-        juce::Path p; p.addTriangle((float)x + 50, 14, (float)x + 62, 14, (float)x + 56, 20);
-        g.fillPath(p);
+        g.fillPath(pointer);
     };
-    meter(700, "IN"); meter(820, "OUT");
+    meter(700, "IN", audioProcessor.inputPeakLinear.load(std::memory_order_relaxed));
+    meter(820, "OUT", audioProcessor.outputPeakLinear.load(std::memory_order_relaxed));
     g.setColour(gold);
     g.drawEllipse(945.0f, 5.0f, 45.0f, 45.0f, 2.0f);
     g.setFont(uiFont(18));
