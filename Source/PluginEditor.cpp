@@ -368,7 +368,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.drawText("HP / LP SUGGESTION", 35, 275, 224, 22, juce::Justification::centred);
     g.setFont(uiFont(10));
     g.setColour(juce::Colours::white);
-    g.drawFittedText("HP: 80 Hz\\nLP: 16 kHz", 48, 300, 198, 44,
+    g.drawFittedText("HP: 80 Hz\nLP: 16 kHz", 48, 300, 198, 44,
                      juce::Justification::centred, 2);
     g.setColour(blue);
     g.fillRect(65, 352, 165, 30);
