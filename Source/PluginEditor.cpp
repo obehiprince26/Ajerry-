@@ -157,6 +157,24 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         modeChoiceAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
             audioProcessor.parameters, modeIds[i], *modeChoices[i]);
     }
+    const char* mixAmountIds[] { AjerryParameters::softenAmount, AjerryParameters::doublerMix };
+    const char* mixAmountNames[] { "AMOUNT", "MIX" };
+    for (size_t i = 0; i < mixAmountKnobs.size(); ++i)
+    {
+        mixAmountKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *mixAmountKnobs[i];
+        knob.setName(mixAmountNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
+        knob.setColour(juce::Slider::textBoxOutlineColourId, gold);
+        addAndMakeVisible(knob);
+        mixAmountAttachments[i] =
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                audioProcessor.parameters, mixAmountIds[i], knob);
+    }
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
@@ -170,6 +188,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
+    for (auto& knob : mixAmountKnobs)
+        if (knob != nullptr)
+            knob->setLookAndFeel(nullptr);
     for (auto& knob : gateKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
@@ -244,6 +265,12 @@ void AJERRYAudioProcessorEditor::resized()
     modeChoices[1]->setBounds(95, 360, 160, 38);
     for (size_t i = 0; i < modeChoices.size(); ++i)
         modeChoices[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
+    const juce::Rectangle<int> mixAmountBounds[] { { 428, 295, 120, 145 }, { 428, 295, 120, 145 } };
+    for (size_t i = 0; i < mixAmountKnobs.size(); ++i)
+    {
+        mixAmountKnobs[i]->setBounds(mixAmountBounds[i]);
+        mixAmountKnobs[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
+    }
 }
 
 void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
@@ -592,7 +619,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     drawListen(g, 90, 225);
     // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "AMOUNT");
-    drawKnob(g, 488, 365, 120, "AMOUNT", "50%");
+    // Live APVTS-attached rotary component supplies the SOFTEN amount.
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "INPUT INTEGRITY - CLIPPING / DC OFFSET");
@@ -613,7 +640,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     drawListen(g, 90, 220);
     // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "MIX");
-    drawKnob(g, 488, 365, 120, "MIX", "60%");
+    // Live APVTS-attached rotary component supplies the DOUBLER mix.
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "INPUT INTEGRITY - CLIPPING / DC OFFSET");
