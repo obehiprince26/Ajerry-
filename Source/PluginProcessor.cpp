@@ -43,6 +43,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     inputSignalPresent.store(false, std::memory_order_relaxed);
     detectedBpm.store(0.0f, std::memory_order_relaxed);
+    spotListenEnabled.store(false, std::memory_order_relaxed);
     beatConfidence.store(0.0f, std::memory_order_relaxed);
     beatOnsetHistory.fill(0.0f);
     beatOnsetWritePosition = 0;
@@ -189,18 +190,18 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                     }
 
                     const float confidence = static_cast<float>(juce::jlimit(0.0, 1.0, bestScore));
-                    if (bestLag > 0 && confidence >= 0.12f)
+                    if (spotListenEnabled.load(std::memory_order_relaxed) && bestLag > 0 && confidence >= 0.12f)
                     {
                         detectedBpm.store(6000.0f / static_cast<float>(bestLag), std::memory_order_relaxed);
                         beatConfidence.store(confidence, std::memory_order_relaxed);
                     }
-                    else
+                    else if (spotListenEnabled.load(std::memory_order_relaxed))
                     {
                         detectedBpm.store(0.0f, std::memory_order_relaxed);
                         beatConfidence.store(confidence, std::memory_order_relaxed);
                     }
                 }
-                else
+                else if (spotListenEnabled.load(std::memory_order_relaxed))
                 {
                     detectedBpm.store(0.0f, std::memory_order_relaxed);
                     beatConfidence.store(0.0f, std::memory_order_relaxed);
