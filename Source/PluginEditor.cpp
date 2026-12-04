@@ -94,6 +94,13 @@ void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::
         g.setColour(juce::Colour(0xffff0000));
         g.drawEllipse(bounds, 1.0f);
     }
+    else if (button.getProperties().getWithDefault(juce::Identifier("ajerryTabButton"), false))
+    {
+        g.setColour(background);
+        g.fillRoundedRectangle(bounds, 5.0f);
+        g.setColour(juce::Colour(0xffffd700));
+        g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    }
     else
     {
         g.setColour(background);
@@ -114,7 +121,9 @@ void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextBu
     const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId
                                                    : juce::TextButton::textColourOffId;
     g.setColour(button.findColour(colourId));
-    g.setFont(uiFont(12));
+    const bool tabButton = button.getProperties().getWithDefault(
+        juce::Identifier("ajerryTabButton"), false);
+    g.setFont(uiFont(tabButton ? 14.0f : 12.0f));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4),
                      juce::Justification::centred, 1);
 }
@@ -149,6 +158,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     {
         tabButtons[(size_t) i] = std::make_unique<juce::TextButton>(names[i]);
         auto* button = tabButtons[(size_t) i].get();
+        button->getProperties().set(juce::Identifier("ajerryTabButton"), true);
         button->setLookAndFeel(&flatButtonLookAndFeel);
         button->setClickingTogglesState(false);
         button->onClick = [this, i] { setActiveTab(i); };
