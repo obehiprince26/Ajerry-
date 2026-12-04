@@ -510,9 +510,18 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         constexpr float greenWidth = meterWidth * 0.50f;
         constexpr float yellowWidth = meterWidth * 0.25f;
         constexpr float redWidth = meterWidth - greenWidth - yellowWidth;
-        g.setColour(green);    g.fillRect((float)x, 18.0f, greenWidth, 10.0f);
-        g.setColour(yellow);   g.fillRect((float)x + greenWidth, 18.0f, yellowWidth, 10.0f);
-        g.setColour(meterRed); g.fillRect((float)x + greenWidth + yellowWidth, 18.0f, redWidth, 10.0f);
+        // Twenty discrete LED cells preserve the master 50/25/25 colour split.
+        constexpr int segmentCount = 20;
+        constexpr float segmentGap = 1.0f;
+        const float segmentWidth = (meterWidth - segmentGap * (segmentCount - 1)) / segmentCount;
+        for (int segment = 0; segment < segmentCount; ++segment)
+        {
+            const auto segmentColour = segment < 10 ? green
+                : segment < 15 ? yellow : meterRed;
+            const float segmentX = (float)x + segment * (segmentWidth + segmentGap);
+            g.setColour(segmentColour);
+            g.fillRect(segmentX, 18.0f, segmentWidth, 10.0f);
+        }
 
         // Clamp the live peak pointer so its full triangle remains visible at either end.
         const float db = juce::Decibels::gainToDecibels(juce::jmax(0.0f, linearPeak), -60.0f);
