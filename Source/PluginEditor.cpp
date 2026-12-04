@@ -507,9 +507,6 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         g.drawText(label, x, 2, 110, 12, juce::Justification::centred);
         // Master-reference meter: 50% green, 25% yellow, 25% red.
         constexpr float meterWidth = 110.0f;
-        constexpr float greenWidth = meterWidth * 0.50f;
-        constexpr float yellowWidth = meterWidth * 0.25f;
-        constexpr float redWidth = meterWidth - greenWidth - yellowWidth;
         // Twenty discrete LED cells preserve the master 50/25/25 colour split.
         constexpr int segmentCount = 20;
         constexpr float segmentGap = 1.0f;
