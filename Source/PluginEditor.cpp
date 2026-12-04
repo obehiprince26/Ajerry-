@@ -55,7 +55,66 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     addAndMakeVisible(presetLabel);
     saveButton.onClick = [this] { savePreset(); };
     loadButton.onClick = [this] { loadPreset(); };
+
+    // Transparent rotary hit targets preserve the master artwork while
+    // forwarding mouse gestures to the real APVTS parameters.
+    const auto add = [this](int tab, const juce::String& id, int cx, int cy, int diameter)
+    {
+        addKnobControl(tab, id, { cx - diameter / 2, cy - diameter / 2, diameter, diameter });
+    };
+    add(0, AjerryParameters::gateThreshold, 660, 390, 130);
+    add(0, AjerryParameters::gateRange, 835, 390, 130);
+    add(1, AjerryParameters::spotAmount, 670, 410, 90);
+    add(1, AjerryParameters::spotSpeed, 825, 410, 90);
+    add(2, AjerryParameters::eqHighPass, 381, 300, 76);
+    add(2, AjerryParameters::eqLowPass, 381, 475, 76);
+    const char* bandNames[] { "low", "lowmid", "mid", "high" };
+    for (int i = 0; i < 4; ++i)
+    {
+        const int y = 438 + i * 59;
+        const juce::String prefix = "eq." + juce::String(bandNames[i]);
+        add(2, prefix + ".gain", 650, y + 8, 34);
+        add(2, prefix + ".freq", 780, y + 8, 34);
+        add(2, prefix + ".q", 910, y + 8, 34);
+    }
+    add(3, AjerryParameters::compThreshold, 105, 420, 75);
+    add(3, AjerryParameters::compRatio, 205, 420, 75);
+    add(3, AjerryParameters::compGain, 155, 585, 75);
+    add(4, AjerryParameters::softenAmount, 488, 365, 120);
+    add(5, AjerryParameters::doublerMix, 488, 365, 120);
+    add(6, AjerryParameters::delayTime, 175, 430, 115);
+    add(6, AjerryParameters::delayAmount, 488, 430, 115);
+    add(7, AjerryParameters::reverbRoom, 175, 430, 115);
+    add(7, AjerryParameters::reverbAmount, 488, 430, 115);
     setActiveTab(0);
+}
+
+void AJERRYAudioProcessorEditor::addKnobControl(int tab, const juce::String& parameterId,
+                                                   juce::Rectangle<int> bounds)
+{
+    auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(
+        audioProcessor.parameters.getParameter(parameterId));
+    if (parameter == nullptr)
+        return;
+
+    KnobControl control;
+    control.tab = tab;
+    control.bounds = bounds;
+    control.slider = std::make_unique<juce::Slider>();
+    control.slider->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    control.slider->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    const auto range = parameter->getNormalisableRange();
+    control.slider->setRange(range.start, range.end, range.interval);
+    control.slider->setRotaryParameters(-juce::MathConstants<float>::pi * 0.75f,
+                                         juce::MathConstants<float>::pi * 0.75f, true);
+    control.slider->setAlpha(0.01f);
+    control.slider->setInterceptsMouseClicks(true, false);
+    control.slider->onValueChange = [this] { repaint(); };
+    control.slider->setBounds(bounds);
+    addAndMakeVisible(*control.slider);
+    control.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        audioProcessor.parameters, parameterId, *control.slider);
+    knobControls.push_back(std::move(control));
 }
 
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
@@ -102,6 +161,11 @@ void AJERRYAudioProcessorEditor::resized()
     presetLabel.setBounds(260, 779, 300, 24);
     saveButton.setBounds(585, 779, 90, 24);
     loadButton.setBounds(685, 779, 90, 24);
+    for (auto& control : knobControls)
+    {
+        control.slider->setBounds(control.bounds);
+        control.slider->setVisible(control.tab == activeTab);
+    }
 }
 
 
@@ -225,8 +289,24 @@ void AJERRYAudioProcessorEditor::drawPanel(juce::Graphics& g, juce::Rectangle<fl
 
 void AJERRYAudioProcessorEditor::drawKnob(juce::Graphics& g, float cx, float cy, float d,
                                            const juce::String& label, const juce::String& value,
-                                           bool gateStyle, bool spotMarker)
+                                           bool gateStyle, bool spotMarker,
+                                           const juce::String& parameterId)
 {
+    float normalized = 0.5f;
+    juce::String displayedValue = value;
+    if (parameterId.isNotEmpty())
+    {
+        if (auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(
+                audioProcessor.parameters.getParameter(parameterId)))
+        {
+            if (const auto* raw = audioProcessor.parameters.getRawParameterValue(parameterId))
+            {
+                const float current = raw->load();
+                normalized = parameter->convertTo0to1(current);
+                displayedValue = parameter->getText(current, 8);
+            }
+        }
+    }
     g.setFont(uiFont(11)); g.setColour(gold);
     g.drawText(label, (int)(cx - d), (int)(cy - d - 25), (int)(d * 2), 18,
                juce::Justification::centred);
@@ -248,12 +328,15 @@ void AJERRYAudioProcessorEditor::drawKnob(juce::Graphics& g, float cx, float cy,
         g.setColour(gold); g.fillEllipse(bounds);
     }
     g.setColour(black);
-    const float angle = spotMarker ? juce::MathConstants<float>::pi * 0.75f
-                                   : -juce::MathConstants<float>::halfPi;
+    const float angle = parameterId.isNotEmpty()
+        ? (-juce::MathConstants<float>::pi * 0.75f
+           + normalized * juce::MathConstants<float>::pi * 1.5f)
+        : (spotMarker ? juce::MathConstants<float>::pi * 0.75f
+                      : -juce::MathConstants<float>::halfPi);
     g.drawLine(cx, cy, cx + std::cos(angle) * d * 0.34f,
                cy + std::sin(angle) * d * 0.34f, gateStyle ? 4.0f : 3.0f);
     g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
-    g.drawText(value, (int)(cx - d), (int)(cy + d * 0.58f), (int)(d * 2), 20,
+    g.drawText(displayedValue, (int)(cx - d), (int)(cy + d * 0.58f), (int)(d * 2), 20,
                juce::Justification::centred);
 }
 
@@ -332,8 +415,8 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
     g.setFont(uiFont(13)); g.setColour(juce::Colours::white);
     g.drawText("GATE OPEN", 48, 590, 211, 30, juce::Justification::centred);
     g.drawText("GATE CLOSED", 259, 590, 211, 30, juce::Justification::centred);
-    drawKnob(g, 660, 390, 130, "THRESHOLD", "0", true);
-    drawKnob(g, 835, 390, 130, "RANGE", "0", true);
+    drawKnob(g, 660, 390, 130, "THRESHOLD", "0", true, false, AjerryParameters::gateThreshold);
+    drawKnob(g, 835, 390, 130, "RANGE", "0", true, false, AjerryParameters::gateRange);
     drawFooter(g, "TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO - CLEAN + CUT - Attack Hold Release AUTO - Always ON");
 }
 
@@ -354,8 +437,8 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
         g.fillRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
         g.setColour(black); g.drawRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
     }
-    drawKnob(g, 670, 410, 90, "AMOUNT", "0%", false, true);
-    drawKnob(g, 825, 410, 90, "SPEED", "0%", false, true);
+    drawKnob(g, 670, 410, 90, "AMOUNT", "0%", false, true, AjerryParameters::spotAmount);
+    drawKnob(g, 825, 410, 90, "SPEED", "0%", false, true, AjerryParameters::spotSpeed);
     g.setFont(uiFont(12)); g.setColour(gold);
     g.drawText("KEY: C  ▼", 590, 555, 300, 24, juce::Justification::centred);
     g.drawText("SCALE: MAJOR  ▼", 590, 590, 300, 24, juce::Justification::centred);
@@ -402,8 +485,8 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
                      juce::Justification::centred, 2);
 
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
-    drawKnob(g, 381, 300, 76, "HP", "80 Hz");
-    drawKnob(g, 381, 475, 76, "LP", "16 kHz");
+    drawKnob(g, 381, 300, 76, "HP", "80 Hz", false, false, AjerryParameters::eqHighPass);
+    drawKnob(g, 381, 475, 76, "LP", "16 kHz", false, false, AjerryParameters::eqLowPass);
 
     drawPanel(g, { 490, 135, 482, 230 }, "EQ GRAPH");
     g.setColour(juce::Colour(0xff14315b));
@@ -439,7 +522,11 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
         for (int j = 0; j < 3; ++j)
         {
             const juce::String value = j == 0 ? "0 dB" : (j == 1 ? "1 kHz" : "0.8");
-            drawKnob(g, 650 + j * 130, y + 8, 34, controls[j], value);
+            const juce::String parameterId = juce::String("eq.")
+                + juce::StringArray { "low", "lowmid", "mid", "high" }[i]
+                + (j == 0 ? ".gain" : (j == 1 ? ".freq" : ".q"));
+            drawKnob(g, 650 + j * 130, y + 8, 34, controls[j], value,
+                     false, false, parameterId);
         }
     }
 
@@ -452,9 +539,9 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "COMPRESSOR CONTROLS");
     drawListen(g, 90, 225);
-    drawKnob(g, 105, 420, 75, "THRESHOLD", "-18 dB");
-    drawKnob(g, 205, 420, 75, "RATIO", "4:1");
-    drawKnob(g, 155, 585, 75, "GAIN NORMAL", "+4 dB");
+    drawKnob(g, 105, 420, 75, "THRESHOLD", "-18 dB", false, false, AjerryParameters::compThreshold);
+    drawKnob(g, 205, 420, 75, "RATIO", "4:1", false, false, AjerryParameters::compRatio);
+    drawKnob(g, 155, 585, 75, "GAIN NORMAL", "+4 dB", false, false, AjerryParameters::compGain);
     drawPanel(g, { 338, 135, 300, 545 }, "GAIN REDUCTION");
     g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
     g.drawText("0             -3             -6             -9            -12", 355, 300, 265, 18, juce::Justification::centred);
@@ -487,7 +574,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
         g.drawText(modes[i], 80, 330 + i * 55, 180, 38, juce::Justification::centred);
     }
     drawPanel(g, { 338, 135, 300, 470 }, "AMOUNT");
-    drawKnob(g, 488, 365, 120, "AMOUNT", "50%");
+    drawKnob(g, 488, 365, 120, "AMOUNT", "50%", false, false, AjerryParameters::softenAmount);
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - SOUND QUALITY, NOT LOUDNESS");
@@ -508,7 +595,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
         g.drawText(modes[i], 95, 270 + i * 55, 160, 38, juce::Justification::centred);
     }
     drawPanel(g, { 338, 135, 300, 470 }, "MIX");
-    drawKnob(g, 488, 365, 120, "MIX", "60%");
+    drawKnob(g, 488, 365, 120, "MIX", "60%", false, false, AjerryParameters::doublerMix);
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "AJERRY LEARNING METER - THICKNESS / WIDENESS QUALITY, NOT LOUDNESS");
@@ -520,9 +607,9 @@ void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SPEED");
     drawListen(g, 90, 225);
-    drawKnob(g, 175, 430, 115, "TIME", "300 ms");
+    drawKnob(g, 175, 430, 115, "TIME", "300 ms", false, false, AjerryParameters::delayTime);
     drawPanel(g, { 338, 135, 300, 545 }, "DELAY / ECHO");
-    drawKnob(g, 488, 430, 115, "DELAY", "30%");
+    drawKnob(g, 488, 430, 115, "DELAY", "30%", false, false, AjerryParameters::delayAmount);
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount");
@@ -532,12 +619,12 @@ void AJERRYAudioProcessorEditor::drawReverb(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 545 }, "TIME / SIZE");
     drawListen(g, 90, 225);
-    drawKnob(g, 175, 430, 115, "ROOM", "HALL");
+    drawKnob(g, 175, 430, 115, "ROOM", "HALL", false, false, AjerryParameters::reverbRoom);
     g.setFont(uiFont(10)); g.setColour(gold);
     g.drawFittedText("Small Room   Studio\nHall   Cathedral", 55, 530, 235, 50,
                      juce::Justification::centred, 2);
     drawPanel(g, { 338, 135, 300, 545 }, "REVERB / ROOM");
-    drawKnob(g, 488, 430, 115, "REVERB", "40%");
+    drawKnob(g, 488, 430, 115, "REVERB", "40%", false, false, AjerryParameters::reverbAmount);
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS - DECAY TAIL");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear");
