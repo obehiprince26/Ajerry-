@@ -1109,7 +1109,6 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
 void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
 {
     drawPanel(g, { 22, 135, 300, 470 }, "MODE");
-    drawListen(g, 90, 220);
     // Mode selection is a live parameter-attached ComboBox.
     drawPanel(g, { 338, 135, 300, 470 }, "MIX");
     // Live APVTS-attached rotary component supplies the DOUBLER mix.
