@@ -40,7 +40,8 @@ public:
     // Lock-free peak values shared with the editor's timer-driven meter display.
     std::atomic<float> inputPeakLinear { 0.0f };
     std::atomic<float> outputPeakLinear { 0.0f };
-    std::atomic<float> inputQuality { 0.25f };
+    std::atomic<float> inputQuality { 0.5f };
+    std::atomic<bool> inputSignalPresent { false };
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
