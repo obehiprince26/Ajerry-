@@ -23,28 +23,44 @@ namespace
 void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                                float position, float, float, juce::Slider& slider)
 {
-    const float diameter = juce::jmin((float) width - 14.0f, (float) height - 34.0f);
+    const bool gateStyle = slider.getName().startsWith("GATE ");
+    const float diameter = juce::jmax(12.0f, juce::jmin((float) width - 14.0f,
+                                                        (float) height - 34.0f));
     const float cx = (float) x + (float) width * 0.5f;
     const float cy = (float) y + 8.0f + diameter * 0.5f;
     const float radius = diameter * 0.5f;
-    g.setColour(juce::Colour(0xffb8860b));
-    g.fillEllipse(cx - radius - 2.0f, cy - radius - 2.0f, diameter + 4.0f, diameter + 4.0f);
-    g.setColour(juce::Colour(0xffffd700));
-    g.fillEllipse(cx - radius, cy - radius, diameter, diameter);
-    g.setColour(juce::Colour(0xffd4a900));
-    for (int i = 0; i < 24; ++i)
+
+    if (gateStyle)
     {
-        const float angle = juce::MathConstants<float>::twoPi * (float) i / 24.0f;
-        g.drawLine(cx + std::cos(angle) * radius * 0.90f,
-                   cy + std::sin(angle) * radius * 0.90f,
-                   cx + std::cos(angle) * radius * 1.04f,
-                   cy + std::sin(angle) * radius * 1.04f, 2.0f);
+        // Type A: the only 3D/scalloped knob in the master reference.
+        g.setColour(juce::Colour(0xffb8860b));
+        g.fillEllipse(cx - radius - 2.0f, cy - radius - 2.0f, diameter + 4.0f, diameter + 4.0f);
+        g.setColour(juce::Colour(0xffffd700));
+        g.fillEllipse(cx - radius, cy - radius, diameter, diameter);
+        g.setColour(juce::Colour(0xffd4a900));
+        for (int i = 0; i < 24; ++i)
+        {
+            const float angle = juce::MathConstants<float>::twoPi * (float) i / 24.0f;
+            g.drawLine(cx + std::cos(angle) * radius * 0.90f,
+                       cy + std::sin(angle) * radius * 0.90f,
+                       cx + std::cos(angle) * radius * 1.04f,
+                       cy + std::sin(angle) * radius * 1.04f, 2.0f);
+        }
     }
+    else
+    {
+        // Type B: flat 2D gold circle, with no shading, ridges or gradient.
+        g.setColour(juce::Colour(0xffffd700));
+        g.fillEllipse(cx - radius, cy - radius, diameter, diameter);
+    }
+
+    // The indicator follows the real APVTS-backed slider value.
     const float angle = juce::MathConstants<float>::pi * (1.25f + position * 1.5f);
     g.setColour(juce::Colour(0xff0a0a0a));
     g.drawLine(cx, cy, cx + std::cos(angle) * radius * 0.72f,
-               cy + std::sin(angle) * radius * 0.72f, 3.0f);
-    g.setFont(juce::Font(juce::FontOptions(11.0f).withName("Arial").withStyle("Bold")));
+               cy + std::sin(angle) * radius * 0.72f, gateStyle ? 4.0f : 3.0f);
+
+    g.setFont(uiFont(11));
     g.setColour(juce::Colour(0xffffd700));
     g.drawText(slider.getName(), x, y, width, 16, juce::Justification::centred);
 }
@@ -92,7 +108,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         addAndMakeVisible(*button);
     }
     const char* gateIds[] { AjerryParameters::gateThreshold, AjerryParameters::gateRange };
-    const char* gateNames[] { "THRESHOLD", "RANGE" };
+    const char* gateNames[] { "GATE THRESHOLD", "GATE RANGE" };
     for (size_t i = 0; i < gateKnobs.size(); ++i)
     {
         gateKnobs[i] = std::make_unique<juce::Slider>();
