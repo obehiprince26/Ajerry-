@@ -1,0 +1,39 @@
+name: AJERRY VST3 - locked GUI verification
+
+on:
+  push:
+    branches:
+      - build/vst3-source-foundation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vst3:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout locked GUI branch
+        uses: actions/checkout@v4
+
+      - name: Install CMake and MSVC
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Fetch pinned JUCE 8.0.8
+        shell: bash
+        run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
+
+      - name: Configure Release build
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile VST3
+        run: cmake --build build --config Release --target AJERRY_VST3 --parallel
+
+      - name: Verify VST3 artifact exists
+        shell: pwsh
+        run: |
+          $plugin = "build/AJERRY_artefacts/Release/VST3"
+          if (!(Test-Path $plugin)) { throw "VST3 artifact directory not found: $plugin" }
+          $items = Get-ChildItem $plugin -Recurse
+          if ($items.Count -eq 0) { throw "VST3 artifact directory is empty" }
+          Get-ChildItem $plugin -Recurse | Select-Object FullName, Length
