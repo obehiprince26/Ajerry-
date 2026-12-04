@@ -718,30 +718,18 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
         g.setFont(uiFont(10));
         g.setColour(gold);
         g.drawText(label, x, 2, 110, 12, juce::Justification::centred);
-        // Master-reference meter: 50% green, 25% yellow, 25% red.
+        // Master reference uses exactly three contiguous colour zones: 50/25/25.
         constexpr float meterWidth = 110.0f;
-        // Twenty discrete LED cells preserve the master 50/25/25 colour split.
-        constexpr int segmentCount = 20;
-        constexpr float segmentGap = 1.0f;
-        const float segmentWidth = (meterWidth - segmentGap * (segmentCount - 1)) / segmentCount;
+        g.setColour(green);
+        g.fillRect((float) x, 18.0f, meterWidth * 0.5f, 10.0f);
+        g.setColour(yellow);
+        g.fillRect((float) x + meterWidth * 0.5f, 18.0f, meterWidth * 0.25f, 10.0f);
+        g.setColour(meterRed);
+        g.fillRect((float) x + meterWidth * 0.75f, 18.0f, meterWidth * 0.25f, 10.0f);
 
-        // Convert the live peak to a -60..0 dB LED position. Only reached
-        // segments illuminate; unreached cells remain visible but unlit.
+        // Convert the live peak to a -60..0 dB pointer position.
         const float db = juce::Decibels::gainToDecibels(juce::jmax(0.0f, linearPeak), -60.0f);
         const float position = juce::jmap(juce::jlimit(-60.0f, 0.0f, db), -60.0f, 0.0f, 0.0f, 1.0f);
-        const int litSegments = juce::jlimit(0, segmentCount,
-            static_cast<int>(std::ceil(position * static_cast<float>(segmentCount))));
-
-        for (int segment = 0; segment < segmentCount; ++segment)
-        {
-            const auto activeColour = segment < 10 ? green
-                : segment < 15 ? yellow : meterRed;
-            const auto inactiveColour = segment < 10 ? juce::Colour(0xff12351f)
-                : segment < 15 ? juce::Colour(0xff3b3510) : juce::Colour(0xff3b1115);
-            const float segmentX = (float)x + segment * (segmentWidth + segmentGap);
-            g.setColour(segment < litSegments ? activeColour : inactiveColour);
-            g.fillRect(segmentX, 18.0f, segmentWidth, 10.0f);
-        }
 
         // Clamp the live peak pointer so its full triangle remains visible at either end.
         const float pointerX = juce::jlimit((float)x + 5.0f, (float)x + meterWidth - 5.0f,
