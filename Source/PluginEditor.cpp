@@ -901,9 +901,30 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     g.drawText("AUTO APPLIED: WAITING FOR KEY DETECTION",
                150, 304, 300, 22, juce::Justification::centredLeft);
     const int pianoX = 555, pianoY = 195, keyW = 34;
+    int selectedKey = 0;
+    int selectedScale = 0;
+    if (const auto* keyParameter = dynamic_cast<const juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
+        selectedKey = keyParameter->getIndex();
+    if (const auto* scaleParameter = dynamic_cast<const juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::spotScale)))
+        selectedScale = scaleParameter->getIndex();
+
+    // Highlight the notes belonging to the selected key and scale. The piano
+    // follows the same KEY and SCALE selectors below it instead of staying
+    // hard-coded to C major when the user changes either selector.
+    constexpr int majorIntervals[] { 0, 2, 4, 5, 7, 9, 11 };
+    constexpr int minorIntervals[] { 0, 2, 3, 5, 7, 8, 10 };
     for (int i = 0; i < 12; ++i)
     {
-        g.setColour(i == 0 || i == 4 || i == 7 ? green : juce::Colours::white);
+        const int interval = (i - selectedKey + 12) % 12;
+        const bool inScale = selectedScale == 2
+            || (selectedScale == 1
+                ? std::find(std::begin(minorIntervals), std::end(minorIntervals), interval)
+                    != std::end(minorIntervals)
+                : std::find(std::begin(majorIntervals), std::end(majorIntervals), interval)
+                    != std::end(majorIntervals));
+        g.setColour(inScale ? green : juce::Colours::white);
         g.fillRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
         g.setColour(black); g.drawRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
     }
