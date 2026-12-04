@@ -175,6 +175,33 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, mixAmountIds[i], knob);
     }
+    const char* eqIds[] {
+        AjerryParameters::eqHighPass, AjerryParameters::eqLowPass,
+        "eq.low.gain", "eq.low.freq", "eq.low.q",
+        "eq.lowmid.gain", "eq.lowmid.freq", "eq.lowmid.q",
+        "eq.mid.gain", "eq.mid.freq", "eq.mid.q",
+        "eq.high.gain", "eq.high.freq", "eq.high.q"
+    };
+    const char* eqNames[] {
+        "HP", "LP", "LOW GAIN", "LOW FREQ", "LOW Q",
+        "LOW-MID GAIN", "LOW-MID FREQ", "LOW-MID Q",
+        "MID GAIN", "MID FREQ", "MID Q", "HIGH GAIN", "HIGH FREQ", "HIGH Q"
+    };
+    for (size_t i = 0; i < eqKnobs.size(); ++i)
+    {
+        eqKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *eqKnobs[i];
+        knob.setName(eqNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, i < 2 ? 82 : 68, 16);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
+        knob.setColour(juce::Slider::textBoxOutlineColourId, gold);
+        addAndMakeVisible(knob);
+        eqKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, eqIds[i], knob);
+    }
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
@@ -188,6 +215,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
+    for (auto& knob : eqKnobs)
+        if (knob != nullptr)
+            knob->setLookAndFeel(nullptr);
     for (auto& knob : mixAmountKnobs)
         if (knob != nullptr)
             knob->setLookAndFeel(nullptr);
@@ -270,6 +300,17 @@ void AJERRYAudioProcessorEditor::resized()
     {
         mixAmountKnobs[i]->setBounds(mixAmountBounds[i]);
         mixAmountKnobs[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
+    }
+    eqKnobs[0]->setBounds(331, 235, 100, 130);
+    eqKnobs[1]->setBounds(331, 410, 100, 130);
+    eqKnobs[0]->setVisible(activeTab == 2);
+    eqKnobs[1]->setVisible(activeTab == 2);
+    for (size_t i = 2; i < eqKnobs.size(); ++i)
+    {
+        const int band = static_cast<int>((i - 2) / 3);
+        const int control = static_cast<int>((i - 2) % 3);
+        eqKnobs[i]->setBounds(600 + control * 120, 407 + band * 59, 92, 58);
+        eqKnobs[i]->setVisible(activeTab == 2);
     }
 }
 
@@ -539,8 +580,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
                      38, 530, 218, 34, juce::Justification::centred, 2);
 
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
-    drawKnob(g, 381, 300, 76, "HP", "80 Hz");
-    drawKnob(g, 381, 475, 76, "LP", "16 kHz");
+    // Live APVTS-attached rotary components supply HP and LP filter controls.
     // The real APVTS-attached BYPASS button is placed in this FILTERS box by resized().
     // Do not paint a second, non-interactive label over the live control.
 
@@ -577,8 +617,7 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
         g.drawText(bands[i], 500, y - 8, 86, 20, juce::Justification::centredLeft);
         for (int j = 0; j < 3; ++j)
         {
-            const juce::String value = j == 0 ? "0 dB" : (j == 1 ? "1 kHz" : "0.8");
-            drawKnob(g, 650 + j * 130, y + 8, 34, controls[j], value);
+            juce::ignoreUnused(controls[j]); // Live APVTS-attached controls occupy this row.
         }
     }
 
