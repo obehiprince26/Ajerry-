@@ -19,6 +19,10 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
+    const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
+    delayBuffer.setSize(2, delayCapacity, false, true, true);
+    delayBuffer.clear();
+    delayWritePosition = 0;
     for (int channel = 0; channel < 2; ++channel)
     {
         eqHighPassFilters[channel].reset();
@@ -232,6 +236,42 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float appliedGain = compressorGain * makeupGain;
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= appliedGain;
+        }
+    }
+
+    // DELAY stage: preallocated circular buffer, adjustable 10-1000 ms tap,
+    // wet/dry mix, and a conservative fixed feedback path for audible repeats.
+    const auto* delayTimeParameter = parameters.getRawParameterValue(AjerryParameters::delayTime);
+    const auto* delayAmountParameter = parameters.getRawParameterValue(AjerryParameters::delayAmount);
+    const auto* delayBypassParameter = parameters.getRawParameterValue(AjerryParameters::delayBypass);
+    const bool delayBypassed = delayBypassParameter != nullptr
+        && delayBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float delayTimeMs = juce::jlimit(10.0f, 1000.0f,
+        delayTimeParameter != nullptr ? delayTimeParameter->load(std::memory_order_relaxed) : 300.0f);
+    const float delayWet = juce::jlimit(0.0f, 1.0f,
+        (delayAmountParameter != nullptr ? delayAmountParameter->load(std::memory_order_relaxed) : 30.0f) * 0.01f);
+    const int delayLength = delayBuffer.getNumSamples();
+    const int delaySamples = juce::jlimit(1, delayLength - 1,
+        static_cast<int>(std::round(activeSampleRate * delayTimeMs * 0.001)));
+    const int delayChannels = juce::jmin(inputChannels, delayBuffer.getNumChannels());
+    constexpr float delayFeedback = 0.25f;
+
+    if (delayChannels > 0 && delayLength > 1)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            const int readPosition = (delayWritePosition - delaySamples + delayLength) % delayLength;
+            for (int channel = 0; channel < delayChannels; ++channel)
+            {
+                const float dry = buffer.getReadPointer(channel)[sample];
+                const float delayed = delayBuffer.getSample(channel, readPosition);
+                const float feedback = delayBypassed ? 0.0f : delayFeedback;
+                delayBuffer.setSample(channel, delayWritePosition, dry + delayed * feedback);
+                if (!delayBypassed)
+                    buffer.getWritePointer(channel)[sample] = dry * (1.0f - delayWet)
+                                                               + delayed * delayWet;
+            }
+            delayWritePosition = (delayWritePosition + 1) % delayLength;
         }
     }
 
