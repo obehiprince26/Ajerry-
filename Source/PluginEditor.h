@@ -79,6 +79,8 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 14> eqKnobAttachments;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
+    juce::TextButton spotLockButton { "LOCK THIS KEY" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> spotLockAttachment;
     juce::TextButton applyEqSuggestionButton { "APPLY SUGGESTION" };
     juce::TextButton savePresetButton { "[SAVE]" };
     juce::TextButton loadPresetButton { "[LOAD]" };
