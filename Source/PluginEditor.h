@@ -6,7 +6,8 @@
 
 class AJERRYAudioProcessor;
 
-class AJERRYAudioProcessorEditor final : public juce::AudioProcessorEditor
+class AJERRYAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                         private juce::Timer
 {
 public:
     explicit AJERRYAudioProcessorEditor(AJERRYAudioProcessor&);
@@ -16,6 +17,7 @@ public:
     void resized() override;
 
 private:
+    void timerCallback() override;
     void setActiveTab(int index);
     void drawHeader(juce::Graphics&);
     void drawGate(juce::Graphics&);
