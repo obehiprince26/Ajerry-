@@ -14,6 +14,14 @@ public:
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
 };
 
+class AJERRYKnobLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
+                          float sliderPosProportional, float rotaryStartAngle,
+                          float rotaryEndAngle, juce::Slider&) override;
+};
+
 class AJERRYAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::Timer
 {
@@ -48,6 +56,9 @@ private:
     AJERRYAudioProcessor& audioProcessor;
     int activeTab = 0;
     AJERRYFlatButtonLookAndFeel flatButtonLookAndFeel;
+    AJERRYKnobLookAndFeel knobLookAndFeel;
+    std::array<std::unique_ptr<juce::Slider>, 2> gateKnobs;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 2> gateKnobAttachments;
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
