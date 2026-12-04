@@ -16,8 +16,14 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 {
 }
 
-void AJERRYAudioProcessor::prepareToPlay(double, int)
+void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int)
 {
+    activeSampleRate = juce::jmax(1.0, sampleRate);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        eqHighPassFilters[channel].reset();
+        eqLowPassFilters[channel].reset();
+    }
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
@@ -125,6 +131,34 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         if (!gateBypassed)
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= gateGain;
+    }
+
+    // EQ filter stage: HP and LP controls now shape the live signal.
+    // Coefficients are calculated once per block; the audio loop performs no allocation.
+    const auto* hpParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
+    const auto* lpParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
+    const auto* eqBypassParameter = parameters.getRawParameterValue(AjerryParameters::eqBypass);
+    const bool eqBypassed = eqBypassParameter != nullptr
+        && eqBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float nyquistSafeMaximum = static_cast<float>(activeSampleRate * 0.45);
+    const float hpFrequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+        hpParameter != nullptr ? hpParameter->load(std::memory_order_relaxed) : 80.0f);
+    const float lpFrequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+        lpParameter != nullptr ? lpParameter->load(std::memory_order_relaxed) : 16000.0f);
+
+    if (!eqBypassed)
+    {
+        for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
+        {
+            eqHighPassFilters[channel].setCoefficients(
+                juce::IIRCoefficients::makeHighPass(activeSampleRate, hpFrequency));
+            eqLowPassFilters[channel].setCoefficients(
+                juce::IIRCoefficients::makeLowPass(activeSampleRate, lpFrequency));
+            auto* channelData = buffer.getWritePointer(channel);
+            for (int sample = 0; sample < samples; ++sample)
+                channelData[sample] = eqLowPassFilters[channel].processSingleSampleRaw(
+                    eqHighPassFilters[channel].processSingleSampleRaw(channelData[sample]));
+        }
     }
 
     for (int channel = inputChannels; channel < outputChannels; ++channel)
