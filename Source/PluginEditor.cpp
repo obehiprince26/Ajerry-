@@ -314,11 +314,6 @@ void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::Strin
                                               bool bypassInFooter)
 {
     g.setColour(gold); g.drawLine(1.0f, 704.0f, 999.0f, 704.0f, 1.0f);
-    if (bypassInFooter)
-    {
-        g.setColour(gold); g.drawRect(430, 715, 140, 32, 1);
-        g.setFont(uiFont(11)); g.drawText("BYPASS", 430, 715, 140, 32, juce::Justification::centred);
-    }
     g.setColour(juce::Colours::white); g.setFont(uiFont(10));
     g.drawFittedText(text, 12, 748, 976, 15, juce::Justification::centred, 1);
 }
@@ -408,10 +403,6 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     drawPanel(g, { 286, 135, 190, 545 }, "FILTERS");
     drawKnob(g, 381, 300, 76, "HP", "80 Hz");
     drawKnob(g, 381, 475, 76, "LP", "16 kHz");
-    g.setColour(gold);
-    g.drawRect(311, 620, 140, 32, 1);
-    g.setFont(uiFont(11));
-    g.drawText("BYPASS", 311, 620, 140, 32, juce::Justification::centred);
 
     drawPanel(g, { 490, 135, 482, 230 }, "EQ GRAPH");
     g.setColour(juce::Colour(0xff14315b));
