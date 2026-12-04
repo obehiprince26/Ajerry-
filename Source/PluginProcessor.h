@@ -40,6 +40,7 @@ public:
 
     std::atomic<float> inputPeakLinear { 0.0f };
     std::atomic<float> outputPeakLinear { 0.0f };
+    std::atomic<float> gainReductionDb { 0.0f };
     std::atomic<float> inputQuality { 0.5f };
     std::atomic<bool> inputSignalPresent { false };
     std::atomic<float> detectedBpm { 0.0f };
