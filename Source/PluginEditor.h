@@ -80,6 +80,9 @@ private:
     std::array<std::unique_ptr<juce::TextButton>, 8> tabButtons;
     juce::TextButton bypassButton { "BYPASS" };
     juce::TextButton applyEqSuggestionButton { "APPLY SUGGESTION" };
+    juce::TextButton savePresetButton { "[SAVE]" };
+    juce::TextButton loadPresetButton { "[LOAD]" };
+    juce::ValueTree savedPresetState;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessorEditor)
