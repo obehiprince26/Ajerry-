@@ -24,10 +24,18 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
                                                float position, float, float, juce::Slider& slider)
 {
     const bool gateStyle = slider.getProperties().getWithDefault(juce::Identifier("ajerryGateStyle"), false);
-    const float diameter = juce::jmax(12.0f, juce::jmin((float) width - 14.0f,
-                                                        (float) height - 34.0f));
+    const bool compactControl = height < 80;
+    // Reserve clean, non-overlapping zones for the title, gold dial and value field.
+    // EQ's four-row grid uses a deliberately compact dial; every other Type-B dial
+    // remains a small, clearly readable circle. GATE alone receives the 130 px Type-A dial.
+    const float diameter = compactControl
+        ? juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 32.0f))
+        : gateStyle
+            ? juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 50.0f))
+            : juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 50.0f));
     const float cx = (float) x + (float) width * 0.5f;
-    const float cy = (float) y + 8.0f + diameter * 0.5f;
+    const float topInset = compactControl ? 12.0f : 22.0f;
+    const float cy = (float) y + topInset + diameter * 0.5f;
     const float radius = diameter * 0.5f;
 
     if (gateStyle)
@@ -68,9 +76,10 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
     g.drawLine(cx, cy, cx + std::cos(angle) * radius * 0.72f,
                cy + std::sin(angle) * radius * 0.72f, gateStyle ? 4.0f : 3.0f);
 
-    g.setFont(uiFont(11));
+    g.setFont(uiFont(compactControl ? 9.0f : 11.0f));
     g.setColour(juce::Colour(0xffffd700));
-    g.drawText(slider.getName(), x, y, width, 16, juce::Justification::centred);
+    g.drawText(slider.getName(), x, y, width, compactControl ? 12 : 16,
+               juce::Justification::centred);
 }
 
 void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
@@ -377,14 +386,14 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
     bypassButton.setVisible(true);
     const juce::Rectangle<int> gateBounds[] {
-        { 600, 310, 120, 145 }, { 775, 310, 120, 145 }
+        { 588, 294, 144, 180 }, { 763, 294, 144, 180 }
     };
     for (size_t i = 0; i < gateKnobs.size(); ++i)
     {
         gateKnobs[i]->setBounds(gateBounds[i]);
         gateKnobs[i]->setVisible(activeTab == 0);
     }
-    const juce::Rectangle<int> spotBounds[] { { 615, 360, 110, 135 }, { 770, 360, 110, 135 } };
+    const juce::Rectangle<int> spotBounds[] { { 625, 367, 90, 120 }, { 780, 367, 90, 120 } };
     for (size_t i = 0; i < spotKnobs.size(); ++i)
     {
         spotKnobs[i]->setBounds(spotBounds[i]);
@@ -398,19 +407,19 @@ void AJERRYAudioProcessorEditor::resized()
     modeChoices[1]->setBounds(95, 360, 160, 38);
     for (size_t i = 0; i < modeChoices.size(); ++i)
         modeChoices[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
-    const juce::Rectangle<int> mixAmountBounds[] { { 428, 295, 120, 145 }, { 428, 295, 120, 145 } };
+    const juce::Rectangle<int> mixAmountBounds[] { { 443, 299, 90, 120 }, { 443, 299, 90, 120 } };
     for (size_t i = 0; i < mixAmountKnobs.size(); ++i)
     {
         mixAmountKnobs[i]->setBounds(mixAmountBounds[i]);
         mixAmountKnobs[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
     }
-    const juce::Rectangle<int> compBounds[] { { 45, 355, 82, 150 }, { 135, 355, 82, 150 }, { 225, 500, 82, 150 } };
+    const juce::Rectangle<int> compBounds[] { { 41, 340, 90, 120 }, { 131, 340, 90, 120 }, { 221, 485, 90, 120 } };
     for (size_t i = 0; i < compKnobs.size(); ++i)
     {
         compKnobs[i]->setBounds(compBounds[i]);
         compKnobs[i]->setVisible(activeTab == 3);
     }
-    const juce::Rectangle<int> delayBounds[] { { 115, 355, 120, 150 }, { 428, 355, 120, 150 } };
+    const juce::Rectangle<int> delayBounds[] { { 130, 359, 90, 120 }, { 443, 359, 90, 120 } };
     for (size_t i = 0; i < delayKnobs.size(); ++i)
     {
         delayKnobs[i]->setBounds(delayBounds[i]);
@@ -418,10 +427,10 @@ void AJERRYAudioProcessorEditor::resized()
     }
     reverbRoomChoice->setBounds(55, 535, 235, 32);
     reverbRoomChoice->setVisible(activeTab == 7);
-    reverbAmountKnob->setBounds(428, 355, 120, 150);
+    reverbAmountKnob->setBounds(443, 359, 90, 120);
     reverbAmountKnob->setVisible(activeTab == 7);
-    eqKnobs[0]->setBounds(331, 235, 100, 130);
-    eqKnobs[1]->setBounds(331, 410, 100, 130);
+    eqKnobs[0]->setBounds(336, 229, 90, 120);
+    eqKnobs[1]->setBounds(336, 404, 90, 120);
     eqKnobs[0]->setVisible(activeTab == 2);
     eqKnobs[1]->setVisible(activeTab == 2);
     for (size_t i = 2; i < eqKnobs.size(); ++i)
