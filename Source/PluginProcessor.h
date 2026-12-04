@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
 #include "Parameters.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
@@ -27,7 +28,6 @@ public:
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
@@ -35,6 +35,10 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState parameters;
+
+    // Lock-free peak values shared with the editor's timer-driven meter display.
+    std::atomic<float> inputPeakLinear { 0.0f };
+    std::atomic<float> outputPeakLinear { 0.0f };
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
