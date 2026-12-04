@@ -172,6 +172,17 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         spotKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             audioProcessor.parameters, spotIds[i], knob);
     }
+    spotLockButton.setLookAndFeel(&flatButtonLookAndFeel);
+    spotLockButton.setClickingTogglesState(true);
+    spotLockButton.setColour(juce::TextButton::buttonColourId, blue);
+    spotLockButton.setColour(juce::TextButton::buttonOnColourId, blue);
+    spotLockButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    spotLockButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+    spotLockButton.setTooltip("Lock the selected musical key for SPOT");
+    addAndMakeVisible(spotLockButton);
+    spotLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, AjerryParameters::spotLock, spotLockButton);
+
     const char* spotChoiceIds[] { AjerryParameters::spotKey, AjerryParameters::spotScale };
     const juce::StringArray spotItems[] {
         { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" },
@@ -379,6 +390,7 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
     applyEqSuggestionButton.setLookAndFeel(nullptr);
+    spotLockButton.setLookAndFeel(nullptr);
     savePresetButton.setLookAndFeel(nullptr);
     loadPresetButton.setLookAndFeel(nullptr);
     for (auto& knob : eqKnobs)
@@ -457,6 +469,7 @@ void AJERRYAudioProcessorEditor::resized()
         spotKnobs[i]->setBounds(spotBounds[i]);
         spotKnobs[i]->setVisible(activeTab == 1);
     }
+    spotLockButton.setBounds(165, 350, 180, 34);
     spotChoices[0]->setBounds(590, 555, 300, 26);
     spotChoices[1]->setBounds(590, 590, 300, 26);
     for (auto& choice : spotChoices)
@@ -718,11 +731,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     drawPanel(g, { 28, 135, 450, 545 }, "BEAT KEY DETECTOR");
     drawPanel(g, { 498, 135, 474, 545 }, "VOCAL AUTO-TUNE");
     drawListen(g, 100, 230);
-    g.setFont(uiFont(15)); g.setColour(gold);
-    g.drawFittedText("Key: A Minor\nBPM: 110\nConfidence: 95%\nAUTO APPLIED", 150, 190, 270, 140, juce::Justification::centredLeft, 4);
-    g.setColour(blue); g.fillRect(165, 350, 180, 34);
-    g.setColour(juce::Colours::white); g.setFont(uiFont(11));
-    g.drawText("LOCK THIS KEY", 165, 350, 180, 34, juce::Justification::centred);
+    g.setFont(uiFont(13)); g.setColour(gold);
+    g.drawText("LIVE DETECTOR STATUS", 150, 190, 270, 24, juce::Justification::centredLeft);
+    g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
+    g.drawFittedText("Key and scale selection are active.\nPitch / BPM analysis will appear when the detector DSP is connected.\nNo estimated BPM or confidence is displayed until measured.",
+                     150, 220, 270, 112, juce::Justification::centredLeft, 4);
     const int pianoX = 555, pianoY = 195, keyW = 38;
     for (int i = 0; i < 12; ++i)
     {
