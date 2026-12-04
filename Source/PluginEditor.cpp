@@ -716,7 +716,8 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
     const auto meter = [&g](int x, const juce::String& label, float linearPeak)
     {
         g.setFont(uiFont(10));
-        g.setColour(gold);
+        // The master reference specifies white IN/OUT labels above the live meters.
+        g.setColour(juce::Colours::white);
         g.drawText(label, x, 2, 110, 12, juce::Justification::centred);
         // Master reference uses exactly three contiguous colour zones: 50/25/25.
         constexpr float meterWidth = 110.0f;
