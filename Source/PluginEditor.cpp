@@ -20,6 +20,35 @@ namespace
     }
 }
 
+void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                                               float position, float, float, juce::Slider& slider)
+{
+    const float diameter = juce::jmin((float) width - 14.0f, (float) height - 34.0f);
+    const float cx = (float) x + (float) width * 0.5f;
+    const float cy = (float) y + 8.0f + diameter * 0.5f;
+    const float radius = diameter * 0.5f;
+    g.setColour(juce::Colour(0xffb8860b));
+    g.fillEllipse(cx - radius - 2.0f, cy - radius - 2.0f, diameter + 4.0f, diameter + 4.0f);
+    g.setColour(juce::Colour(0xffffd700));
+    g.fillEllipse(cx - radius, cy - radius, diameter, diameter);
+    g.setColour(juce::Colour(0xffd4a900));
+    for (int i = 0; i < 24; ++i)
+    {
+        const float angle = juce::MathConstants<float>::twoPi * (float) i / 24.0f;
+        g.drawLine(cx + std::cos(angle) * radius * 0.90f,
+                   cy + std::sin(angle) * radius * 0.90f,
+                   cx + std::cos(angle) * radius * 1.04f,
+                   cy + std::sin(angle) * radius * 1.04f, 2.0f);
+    }
+    const float angle = juce::MathConstants<float>::pi * (1.25f + position * 1.5f);
+    g.setColour(juce::Colour(0xff0a0a0a));
+    g.drawLine(cx, cy, cx + std::cos(angle) * radius * 0.72f,
+               cy + std::sin(angle) * radius * 0.72f, 3.0f);
+    g.setFont(juce::Font(juce::FontOptions(11.0f).withName("Arial").withStyle("Bold")));
+    g.setColour(juce::Colour(0xffffd700));
+    g.drawText(slider.getName(), x, y - 13, width, 16, juce::Justification::centred);
+}
+
 void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
                                                         const juce::Colour& background,
                                                         bool highlighted, bool down)
@@ -62,6 +91,23 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         button->onClick = [this, i] { setActiveTab(i); };
         addAndMakeVisible(*button);
     }
+    const char* gateIds[] { AjerryParameters::gateThreshold, AjerryParameters::gateRange };
+    const char* gateNames[] { "THRESHOLD", "RANGE" };
+    for (size_t i = 0; i < gateKnobs.size(); ++i)
+    {
+        gateKnobs[i] = std::make_unique<juce::Slider>();
+        auto& knob = *gateKnobs[i];
+        knob.setName(gateNames[i]);
+        knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setLookAndFeel(&knobLookAndFeel);
+        knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+        knob.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff0a0a0a));
+        knob.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xffffd700));
+        addAndMakeVisible(knob);
+        gateKnobAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, gateIds[i], knob);
+    }
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
@@ -75,6 +121,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
     bypassButton.setLookAndFeel(nullptr);
+    for (auto& knob : gateKnobs)
+        if (knob != nullptr)
+            knob->setLookAndFeel(nullptr);
 }
 
 void AJERRYAudioProcessorEditor::timerCallback()
@@ -121,6 +170,14 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setColour(juce::TextButton::textColourOffId, gold);
     bypassButton.setColour(juce::TextButton::textColourOnId, gold);
     bypassButton.setVisible(true);
+    const juce::Rectangle<int> gateBounds[] {
+        { 600, 310, 120, 145 }, { 775, 310, 120, 145 }
+    };
+    for (size_t i = 0; i < gateKnobs.size(); ++i)
+    {
+        gateKnobs[i]->setBounds(gateBounds[i]);
+        gateKnobs[i]->setVisible(activeTab == 0);
+    }
 }
 
 void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
@@ -316,8 +373,8 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
     g.setFont(uiFont(13)); g.setColour(juce::Colours::white);
     g.drawText("GATE OPEN", 48, 590, 211, 30, juce::Justification::centred);
     g.drawText("GATE CLOSED", 259, 590, 211, 30, juce::Justification::centred);
-    drawKnob(g, 660, 390, 120, "THRESHOLD", "0", true);
-    drawKnob(g, 835, 390, 120, "RANGE", "0", true);
+    // Live APVTS-attached rotary component supplies the THRESHOLD control.
+    // Live APVTS-attached rotary component supplies the RANGE control.
     drawFooter(g, "TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO - CLEAN + CUT - Attack Hold Release AUTO - Always ON");
 }
 
