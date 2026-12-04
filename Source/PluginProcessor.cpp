@@ -68,6 +68,11 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         parameters.replaceState(restoredState);
 }
 
+juce::AudioProcessorEditor* AJERRYAudioProcessor::createEditor()
+{
+    return new AJERRYAudioProcessorEditor(*this);
+}
+
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new AJERRYAudioProcessor();
