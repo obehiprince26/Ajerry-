@@ -42,6 +42,15 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     inputSignalPresent.store(false, std::memory_order_relaxed);
+    detectedBpm.store(0.0f, std::memory_order_relaxed);
+    beatConfidence.store(0.0f, std::memory_order_relaxed);
+    beatOnsetHistory.fill(0.0f);
+    beatOnsetWritePosition = 0;
+    beatOnsetFramesCollected = 0;
+    beatOnsetAnalysisCountdown = 0;
+    beatFrameSampleCount = 0;
+    beatFrameSquareSum = 0.0;
+    previousBeatFrameEnergy = 0.0f;
 }
 
 void AJERRYAudioProcessor::releaseResources()
@@ -107,6 +116,98 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     inputQuality.store(quality, std::memory_order_relaxed);
     inputSignalPresent.store(signalPresent, std::memory_order_relaxed);
+
+    // SPOT beat detector: build a 10 ms mono energy/onset history, then estimate
+    // periodicity from normalized autocorrelation. Runs allocation-free on the audio thread.
+    const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        double monoSquare = 0.0;
+        for (int channel = 0; channel < inputChannels; ++channel)
+        {
+            const float value = buffer.getReadPointer(channel)[sample];
+            monoSquare += static_cast<double>(value) * static_cast<double>(value);
+        }
+        if (inputChannels > 0)
+            beatFrameSquareSum += monoSquare / static_cast<double>(inputChannels);
+        ++beatFrameSampleCount;
+
+        if (beatFrameSampleCount >= beatFrameLength)
+        {
+            const float frameEnergy = inputChannels > 0
+                ? static_cast<float>(std::sqrt(beatFrameSquareSum / beatFrameSampleCount)) : 0.0f;
+            const float onset = juce::jmax(0.0f, frameEnergy - previousBeatFrameEnergy);
+            previousBeatFrameEnergy = frameEnergy * 0.92f;
+            beatOnsetHistory[static_cast<size_t>(beatOnsetWritePosition)] = onset;
+            beatOnsetWritePosition = (beatOnsetWritePosition + 1) % static_cast<int>(beatOnsetHistory.size());
+            beatOnsetFramesCollected = juce::jmin(static_cast<int>(beatOnsetHistory.size()),
+                                                   beatOnsetFramesCollected + 1);
+            beatFrameSampleCount = 0;
+            beatFrameSquareSum = 0.0;
+
+            if (++beatOnsetAnalysisCountdown >= 50)
+            {
+                beatOnsetAnalysisCountdown = 0;
+                if (beatOnsetFramesCollected >= 400 && signalPresent)
+                {
+                    double mean = 0.0;
+                    for (int i = 0; i < beatOnsetFramesCollected; ++i)
+                    {
+                        const int index = (beatOnsetWritePosition - 1 - i
+                            + static_cast<int>(beatOnsetHistory.size())) % static_cast<int>(beatOnsetHistory.size());
+                        mean += beatOnsetHistory[static_cast<size_t>(index)];
+                    }
+                    mean /= static_cast<double>(beatOnsetFramesCollected);
+
+                    double bestScore = 0.0;
+                    int bestLag = 0;
+                    for (int lag = 30; lag <= 100; ++lag) // 60..200 BPM at 100 frames/sec
+                    {
+                        double cross = 0.0;
+                        double energyA = 0.0;
+                        double energyB = 0.0;
+                        const int count = beatOnsetFramesCollected - lag;
+                        for (int i = 0; i < count; ++i)
+                        {
+                            const int indexA = (beatOnsetWritePosition - 1 - i
+                                + static_cast<int>(beatOnsetHistory.size())) % static_cast<int>(beatOnsetHistory.size());
+                            const int indexB = (beatOnsetWritePosition - 1 - i - lag
+                                + static_cast<int>(beatOnsetHistory.size()) * 2) % static_cast<int>(beatOnsetHistory.size());
+                            const double a = beatOnsetHistory[static_cast<size_t>(indexA)] - mean;
+                            const double b = beatOnsetHistory[static_cast<size_t>(indexB)] - mean;
+                            cross += a * b;
+                            energyA += a * a;
+                            energyB += b * b;
+                        }
+                        const double denominator = std::sqrt(energyA * energyB) + 1.0e-12;
+                        const double score = cross / denominator;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestLag = lag;
+                        }
+                    }
+
+                    const float confidence = static_cast<float>(juce::jlimit(0.0, 1.0, bestScore));
+                    if (bestLag > 0 && confidence >= 0.12f)
+                    {
+                        detectedBpm.store(6000.0f / static_cast<float>(bestLag), std::memory_order_relaxed);
+                        beatConfidence.store(confidence, std::memory_order_relaxed);
+                    }
+                    else
+                    {
+                        detectedBpm.store(0.0f, std::memory_order_relaxed);
+                        beatConfidence.store(confidence, std::memory_order_relaxed);
+                    }
+                }
+                else
+                {
+                    detectedBpm.store(0.0f, std::memory_order_relaxed);
+                    beatConfidence.store(0.0f, std::memory_order_relaxed);
+                }
+            }
+        }
+    }
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
     // Attack/release are automatic as specified by the master reference.
