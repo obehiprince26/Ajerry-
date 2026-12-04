@@ -1,8 +1,6 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
-#include <cstddef>
 
 namespace ajerry::dsp
 {
@@ -13,8 +11,9 @@ namespace ajerry::dsp
         y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2]
                          - a1*y[n-1] - a2*y[n-2]
 
-    Call setCoefficients() when preparing or changing a filter, not from
-    processBlock(). The caller is responsible for smoothing coefficient
+    Use one Biquad instance per audio channel. Call setCoefficients() when
+    preparing or changing a filter, not in the sample loop. The caller is
+    responsible for smoothing coefficient
     changes or crossfading filter instances when click-free modulation is
     required.
 */
@@ -75,23 +74,6 @@ public:
         }
 
         return static_cast<float>(output);
-    }
-
-    void processBlock(float* const* channels,
-                      int numChannels,
-                      int numSamples) noexcept
-    {
-        if (channels == nullptr || numChannels <= 0 || numSamples <= 0)
-            return;
-
-        for (int channel = 0; channel < numChannels; ++channel)
-        {
-            if (channels[channel] == nullptr)
-                continue;
-
-            for (int sample = 0; sample < numSamples; ++sample)
-                channels[channel][sample] = processSample(channels[channel][sample]);
-        }
     }
 
 private:
