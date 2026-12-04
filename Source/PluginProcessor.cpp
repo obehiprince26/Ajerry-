@@ -20,6 +20,7 @@ void AJERRYAudioProcessor::prepareToPlay(double, int)
 {
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
+    inputSignalPresent.store(false, std::memory_order_relaxed);
 }
 
 void AJERRYAudioProcessor::releaseResources()
@@ -81,8 +82,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     }
 
-    float quality = 0.25f; // no meaningful input: show low confidence, not a false GOOD score
-    if (validSamples > 0 && inputPeak > 1.0e-5f)
+    const bool signalPresent = validSamples > 0 && inputPeak > 1.0e-5f;
+    float quality = 0.5f; // neutral until there is enough signal to estimate integrity
+    if (signalPresent)
     {
         const double dcOffset = std::abs(dcSum / static_cast<double>(validSamples));
         const double clippedRatio = static_cast<double>(clippedSamples) /
@@ -91,6 +93,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             1.0 - (clippedRatio * 4.0) - (dcOffset * 2.0)));
     }
     inputQuality.store(quality, std::memory_order_relaxed);
+    inputSignalPresent.store(signalPresent, std::memory_order_relaxed);
 
     const float previousInput = inputPeakLinear.load(std::memory_order_relaxed);
     const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
