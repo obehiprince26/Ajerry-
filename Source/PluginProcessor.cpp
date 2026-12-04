@@ -23,6 +23,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int)
     {
         eqHighPassFilters[channel].reset();
         eqLowPassFilters[channel].reset();
+        for (int band = 0; band < 4; ++band)
+            eqPeakFilters[band][channel].reset();
     }
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
@@ -155,9 +157,33 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             eqLowPassFilters[channel].setCoefficients(
                 juce::IIRCoefficients::makeLowPass(activeSampleRate, lpFrequency));
             auto* channelData = buffer.getWritePointer(channel);
+            for (int band = 0; band < 4; ++band)
+            {
+                const char* bandName = band == 0 ? "low" : band == 1 ? "lowmid"
+                                      : band == 2 ? "mid" : "high";
+                const juce::String prefix = juce::String("eq.") + bandName + ".";
+                const auto* gainParameter = parameters.getRawParameterValue(prefix + "gain");
+                const auto* frequencyParameter = parameters.getRawParameterValue(prefix + "freq");
+                const auto* qParameter = parameters.getRawParameterValue(prefix + "q");
+                const float gainDb = gainParameter != nullptr
+                    ? gainParameter->load(std::memory_order_relaxed) : 0.0f;
+                const float frequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+                    frequencyParameter != nullptr
+                        ? frequencyParameter->load(std::memory_order_relaxed) : 1000.0f);
+                const float q = juce::jlimit(0.1f, 10.0f,
+                    qParameter != nullptr ? qParameter->load(std::memory_order_relaxed) : 0.8f);
+                const float gain = juce::Decibels::decibelsToGain(gainDb);
+                eqPeakFilters[band][channel].setCoefficients(
+                    juce::IIRCoefficients::makePeakFilter(activeSampleRate, frequency, q, gain));
+            }
             for (int sample = 0; sample < samples; ++sample)
-                channelData[sample] = eqLowPassFilters[channel].processSingleSampleRaw(
+            {
+                float value = eqLowPassFilters[channel].processSingleSampleRaw(
                     eqHighPassFilters[channel].processSingleSampleRaw(channelData[sample]));
+                for (int band = 0; band < 4; ++band)
+                    value = eqPeakFilters[band][channel].processSingleSampleRaw(value);
+                channelData[sample] = value;
+            }
         }
     }
 
