@@ -592,7 +592,7 @@ void AJERRYAudioProcessorEditor::resized()
     // the remaining processing pages use the 70 px upper-left control.
     const juce::Rectangle<int> analysisListenBounds[] {
         { 199, 260, 120, 120 }, // GATE
-        { 81, 185, 70, 70 },    // EQ
+        { 91, 185, 70, 70 },    // EQ - clear of the headphone mark beside it
         { 55, 190, 70, 70 },    // COMP
         { 55, 190, 70, 70 },    // SOFTEN
         { 55, 185, 70, 70 },    // DOUBLER
