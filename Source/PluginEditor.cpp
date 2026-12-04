@@ -26,15 +26,14 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
                                                float position, float, float, juce::Slider& slider)
 {
     const bool gateStyle = slider.getProperties().getWithDefault(juce::Identifier("ajerryGateStyle"), false);
-    const bool compactControl = height < 80;
-    // Reserve clean, non-overlapping zones for the title, gold dial and value field.
-    // EQ's four-row grid uses a deliberately compact dial; every other Type-B dial
-    // remains a small, clearly readable circle. GATE alone receives the 130 px Type-A dial.
+    const bool compactControl = slider.getProperties().getWithDefault(
+        juce::Identifier("ajerryCompactEqControl"), false);
+    // EQ's four-band controls reserve their full 58 px row for a readable
+    // label, flat dial, 25 px pointer and value. Other pages retain full-size dials.
     const float diameter = compactControl
-        ? juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 32.0f))
-        : gateStyle
-            ? juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 50.0f))
-            : juce::jmax(12.0f, juce::jmin((float) width - 14.0f, (float) height - 50.0f));
+        ? juce::jmax(24.0f, juce::jmin((float) width - 14.0f, (float) height - 22.0f))
+        : juce::jmax(12.0f, juce::jmin((float) width - 14.0f,
+                                      (float) height - (gateStyle ? 50.0f : 50.0f)));
     const float cx = (float) x + (float) width * 0.5f;
     const float topInset = compactControl ? 12.0f : 22.0f;
     const float cy = (float) y + topInset + diameter * 0.5f;
@@ -80,8 +79,15 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
 
     g.setFont(uiFont(compactControl ? 9.0f : 11.0f));
     g.setColour(juce::Colour(0xffffd700));
-    g.drawText(slider.getName(), x, y, width, compactControl ? 12 : 16,
+    g.drawText(slider.getName(), x, y, width, compactControl ? 10 : 16,
                juce::Justification::centred);
+    if (compactControl)
+    {
+        g.setFont(uiFont(9.0f));
+        g.setColour(juce::Colours::white);
+        g.drawText(slider.getTextFromValue(slider.getValue()), x, y + height - 12,
+                   width, 11, juce::Justification::centred);
+    }
 }
 
 void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
@@ -404,7 +410,13 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.setName(eqNames[i]);
         setKnobReference(knob, eqIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, i < 2 ? 82 : 68, 16);
+        if (i < 2)
+            knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 16);
+        else
+        {
+            knob.getProperties().set(juce::Identifier("ajerryCompactEqControl"), true);
+            knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        }
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
