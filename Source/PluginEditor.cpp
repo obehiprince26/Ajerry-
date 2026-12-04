@@ -59,7 +59,7 @@ void AJERRYAudioProcessorEditor::setActiveTab(int index)
 
 void AJERRYAudioProcessorEditor::resized()
 {
-    const int tabY = 62, tabH = 49, gap = 4, tabW = 119;
+    const int tabY = 60, tabH = 52, gap = 4, tabW = 119;
     for (int i = 0; i < 8; ++i)
         tabButtons[(size_t) i]->setBounds(10 + i * (tabW + gap), tabY, tabW, tabH);
     bypassButton.setBounds(430, 715, 140, 32);
@@ -100,7 +100,7 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawLine(1.0f, 766.0f, 999.0f, 766.0f, 1.0f);
     g.setFont(uiFont(11));
     g.setColour(gold);
-    g.drawFittedText("PRESET 1: ---       [SAVE]       [LOAD]", 12, 780, 976, 24,
+    g.drawFittedText("[PRESET 1: ---]   [SAVE]   [LOAD]", 12, 780, 976, 24,
                      juce::Justification::centred, 1);
 }
 
@@ -112,7 +112,7 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
     const auto meter = [&g](int x, const juce::String& label)
     {
         g.setFont(uiFont(10));
-        g.setColour(juce::Colours::white);
+        g.setColour(gold);
         g.drawText(label, x, 2, 110, 12, juce::Justification::centred);
         g.setColour(green); g.fillRect(x, 18, 55, 10);
         g.setColour(yellow); g.fillRect(x + 55, 18, 27, 10);
@@ -123,9 +123,9 @@ void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
     };
     meter(700, "IN"); meter(820, "OUT");
     g.setColour(gold);
-    g.drawEllipse(936.0f, 5.0f, 48.0f, 48.0f, 2.0f);
+    g.drawEllipse(945.0f, 5.0f, 45.0f, 45.0f, 2.0f);
     g.setFont(uiFont(18));
-    g.drawText("AJ", 936, 5, 48, 48, juce::Justification::centred);
+    g.drawText("AJ", 945, 5, 45, 45, juce::Justification::centred);
 }
 
 void AJERRYAudioProcessorEditor::drawPanel(juce::Graphics& g, juce::Rectangle<float> r,
@@ -164,8 +164,9 @@ void AJERRYAudioProcessorEditor::drawKnob(juce::Graphics& g, float cx, float cy,
     g.setColour(black);
     const float angle = spotMarker ? juce::MathConstants<float>::pi * 0.75f
                                    : -juce::MathConstants<float>::halfPi;
-    g.drawLine(cx, cy, cx + std::cos(angle) * d * 0.34f,
-               cy + std::sin(angle) * d * 0.34f, gateStyle ? 4.0f : 3.0f);
+    const float markerLength = gateStyle ? 30.0f : 25.0f;
+    g.drawLine(cx, cy, cx + std::cos(angle) * markerLength,
+               cy + std::sin(angle) * markerLength, gateStyle ? 4.0f : 3.0f);
     g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
     g.drawText(value, (int)(cx - d), (int)(cy + d * 0.58f), (int)(d * 2), 20,
                juce::Justification::centred);
