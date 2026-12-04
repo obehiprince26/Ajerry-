@@ -59,6 +59,37 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     for (int channel = 0; channel < outputChannels; ++channel)
         outputPeak = juce::jmax(outputPeak, buffer.getMagnitude(channel, 0, samples));
 
+    // A signal-integrity learning estimate, deliberately independent of loudness:
+    // penalise clipped samples and DC offset. Silence is marked as insufficient input.
+    double dcSum = 0.0;
+    int validSamples = 0;
+    int clippedSamples = 0;
+    for (int channel = 0; channel < inputChannels; ++channel)
+    {
+        const auto* data = buffer.getReadPointer(channel);
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            const float value = data[sample];
+            if (!std::isfinite(value))
+                continue;
+            dcSum += static_cast<double>(value);
+            ++validSamples;
+            if (std::abs(value) >= 0.999f)
+                ++clippedSamples;
+        }
+    }
+
+    float quality = 0.25f; // no meaningful input: show low confidence, not a false GOOD score
+    if (validSamples > 0 && inputPeak > 1.0e-5f)
+    {
+        const double dcOffset = std::abs(dcSum / static_cast<double>(validSamples));
+        const double clippedRatio = static_cast<double>(clippedSamples) /
+                                    static_cast<double>(validSamples);
+        quality = static_cast<float>(juce::jlimit(0.0, 1.0,
+            1.0 - (clippedRatio * 4.0) - (dcOffset * 2.0)));
+    }
+    inputQuality.store(quality, std::memory_order_relaxed);
+
     const float previousInput = inputPeakLinear.load(std::memory_order_relaxed);
     const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
     inputPeakLinear.store(juce::jmax(inputPeak, previousInput * 0.88f), std::memory_order_relaxed);
