@@ -973,7 +973,9 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     g.setFont(uiFont(11)); g.setColour(gold);
     g.drawText("AUTO APPLIED: WAITING FOR KEY DETECTION",
                150, 304, 300, 22, juce::Justification::centredLeft);
-    const int pianoX = 555, pianoY = 195, keyW = 34;
+    const int pianoX = 555, pianoY = 195;
+    constexpr int pianoWidth = 408;
+    constexpr float whiteKeyWidth = static_cast<float>(pianoWidth) / 7.0f;
     int selectedKey = 0;
     int selectedScale = 0;
     if (const auto* keyParameter = dynamic_cast<const juce::AudioParameterChoice*>(
@@ -983,23 +985,43 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
             audioProcessor.parameters.getParameter(AjerryParameters::spotScale)))
         selectedScale = scaleParameter->getIndex();
 
-    // Highlight the notes belonging to the selected key and scale. The piano
-    // follows the same KEY and SCALE selectors below it instead of staying
-    // hard-coded to C major when the user changes either selector.
+    // Render a real one-octave piano: seven white keys with five shorter
+    // black keys. Both key colours follow the live KEY and SCALE selectors.
     constexpr int majorIntervals[] { 0, 2, 4, 5, 7, 9, 11 };
     constexpr int minorIntervals[] { 0, 2, 3, 5, 7, 8, 10 };
-    for (int i = 0; i < 12; ++i)
+    const auto isInScale = [selectedKey, selectedScale](int note)
     {
-        const int interval = (i - selectedKey + 12) % 12;
-        const bool inScale = selectedScale == 2
+        const int interval = (note - selectedKey + 12) % 12;
+        return selectedScale == 2
             || (selectedScale == 1
                 ? std::find(std::begin(minorIntervals), std::end(minorIntervals), interval)
                     != std::end(minorIntervals)
                 : std::find(std::begin(majorIntervals), std::end(majorIntervals), interval)
                     != std::end(majorIntervals));
-        g.setColour(inScale ? green : juce::Colours::white);
-        g.fillRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
-        g.setColour(black); g.drawRect(pianoX + i * keyW, pianoY, keyW - 2, 95);
+    };
+    constexpr int whiteNotes[] { 0, 2, 4, 5, 7, 9, 11 };
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto x = static_cast<float>(pianoX) + static_cast<float>(i) * whiteKeyWidth;
+        g.setColour(isInScale(whiteNotes[i]) ? green : juce::Colours::white);
+        g.fillRect(x, static_cast<float>(pianoY), whiteKeyWidth, 95.0f);
+        g.setColour(black);
+        g.drawRect(x, static_cast<float>(pianoY), whiteKeyWidth, 95.0f, 1.0f);
+    }
+    constexpr int blackNotes[] { 1, 3, 6, 8, 10 };
+    constexpr float blackKeyWidth = 27.0f;
+    constexpr float blackKeyHeight = 57.0f;
+    constexpr float blackKeyCenters[] {
+        whiteKeyWidth, 2.0f * whiteKeyWidth, 4.0f * whiteKeyWidth,
+        5.0f * whiteKeyWidth, 6.0f * whiteKeyWidth
+    };
+    for (int i = 0; i < 5; ++i)
+    {
+        const float x = static_cast<float>(pianoX) + blackKeyCenters[i] - blackKeyWidth * 0.5f;
+        g.setColour(isInScale(blackNotes[i]) ? green : juce::Colour(0xff171717));
+        g.fillRect(x, static_cast<float>(pianoY), blackKeyWidth, blackKeyHeight);
+        g.setColour(gold);
+        g.drawRect(x, static_cast<float>(pianoY), blackKeyWidth, blackKeyHeight, 1.0f);
     }
     // Live rotary slider attached to SPOT amount parameter.
     // Live rotary slider attached to SPOT speed parameter.
