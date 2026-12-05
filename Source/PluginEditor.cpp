@@ -825,21 +825,62 @@ void AJERRYAudioProcessorEditor::drawWaveform(juce::Graphics& g, juce::Rectangle
     g.setColour(juce::Colour(0xff12315f));
     for (int i = 0; i < 8; ++i)
         g.drawHorizontalLine((int)(r.getY() + i * r.getHeight() / 8.0f), r.getX(), r.getRight());
-    g.setColour(blue);
-    juce::Path p;
-    const int count = 90;
-    for (int i = 0; i < count; ++i)
+
+    // Real block-level audio history replaces the old generated decorative sine.
+    // COMP/SOFTEN display the input; DOUBLER/DELAY/REVERB display processed output.
+    const bool useOutput = activeTab == 5 || activeTab == 6 || activeTab == 7;
+    const auto& history = useOutput ? audioProcessor.outputLevelHistory
+                                    : audioProcessor.inputLevelHistory;
+    const int writePosition = audioProcessor.levelHistoryWritePosition.load(std::memory_order_relaxed);
+    const float centreY = r.getCentreY();
+    const float halfHeight = r.getHeight() * 0.42f;
+    juce::Path upper;
+    juce::Path lower;
+    bool hasSignal = false;
+
+    for (int i = 0; i < AJERRYAudioProcessor::waveformHistorySize; ++i)
     {
-        const float x = r.getX() + r.getWidth() * i / (float)(count - 1);
-        const float decay = stereo ? 0.75f : std::exp(-i / 32.0f);
-        const float y = r.getCentreY() + std::sin(i * 0.72f) * r.getHeight() * 0.34f * decay;
-        if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y);
+        const int index = (writePosition + i) % AJERRYAudioProcessor::waveformHistorySize;
+        const float level = juce::jlimit(0.0f, 1.0f,
+            history[static_cast<size_t>(index)].load(std::memory_order_relaxed));
+        const float x = r.getX() + r.getWidth() * static_cast<float>(i)
+                                      / static_cast<float>(AJERRYAudioProcessor::waveformHistorySize - 1);
+        const float amplitude = level * halfHeight;
+        const float top = centreY - amplitude;
+        const float bottom = centreY + amplitude;
+        if (i == 0)
+        {
+            upper.startNewSubPath(x, top);
+            lower.startNewSubPath(x, bottom);
+        }
+        else
+        {
+            upper.lineTo(x, top);
+            lower.lineTo(x, bottom);
+        }
+        hasSignal = hasSignal || level > 1.0e-5f;
     }
-    g.strokePath(p, juce::PathStrokeType(1.8f));
+
+    g.setColour(blue);
+    g.strokePath(upper, juce::PathStrokeType(1.8f));
     if (stereo)
     {
         g.setColour(juce::Colour(0xff48a6ff));
-        g.drawLine(r.getX(), r.getCentreY(), r.getRight(), r.getCentreY(), 1.0f);
+        g.strokePath(lower, juce::PathStrokeType(1.8f));
+    }
+    else
+    {
+        g.setColour(blue.withAlpha(0.55f));
+        g.strokePath(lower, juce::PathStrokeType(1.2f));
+    }
+
+    g.setColour(juce::Colours::white.withAlpha(0.65f));
+    g.drawHorizontalLine(static_cast<int>(centreY), r.getX(), r.getRight());
+    if (!hasSignal)
+    {
+        g.setFont(uiFont(10));
+        g.setColour(juce::Colours::white.withAlpha(0.7f));
+        g.drawText("WAITING FOR AUDIO", r.toNearestInt(), juce::Justification::centred);
     }
 }
 
