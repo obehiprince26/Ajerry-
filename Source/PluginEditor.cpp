@@ -163,6 +163,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         {
             audioProcessor.detectedBpm.store(0.0f, std::memory_order_relaxed);
             audioProcessor.beatConfidence.store(0.0f, std::memory_order_relaxed);
+            audioProcessor.spotAnalysisResetRequested.store(true, std::memory_order_release);
         }
         spotListenButton.setButtonText("LISTEN");
         repaint();
@@ -971,8 +972,18 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
                         : "CONFIDENCE: --",
                150, 272, 270, 22, juce::Justification::centredLeft);
     g.setFont(uiFont(11)); g.setColour(gold);
-    g.drawText("AUTO APPLIED: WAITING FOR KEY DETECTION",
+    g.drawText(listening && detected ? "BEAT ANALYSIS: TRACKING"
+                                      : listening ? "BEAT ANALYSIS: LISTENING"
+                                                  : "AUTO APPLIED: WAITING FOR LISTEN",
                150, 304, 300, 22, juce::Justification::centredLeft);
+    g.setFont(uiFont(11)); g.setColour(gold);
+    g.drawText("SPOT LEARNING METER", 75, 430, 350, 20, juce::Justification::centred);
+    const float spotLearning = listening && detected ? confidence : 0.0f;
+    drawLearningMeter(g, { 75, 465, 350, 16 }, 1.0f - spotLearning);
+    g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
+    g.drawFittedText(listening ? "Meter follows measured beat-periodicity confidence."
+                               : "Press LISTEN to analyse incoming audio.",
+                     75, 505, 350, 28, juce::Justification::centred, 2);
     const int pianoX = 555, pianoY = 195;
     constexpr int pianoWidth = 408;
     constexpr float whiteKeyWidth = static_cast<float>(pianoWidth) / 7.0f;
