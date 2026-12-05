@@ -248,6 +248,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 }
             }
         }
+    }
+    if (spotCaptureActive)
+    {
         spotSamplesCaptured += static_cast<std::uint64_t>(spotSamplesThisBlock);
         if (spotSamplesCaptured >= captureLimit)
             spotAnalysisLocked.store(true, std::memory_order_release);
