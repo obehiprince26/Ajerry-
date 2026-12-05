@@ -671,7 +671,7 @@ void AJERRYAudioProcessorEditor::resized()
         mixAmountKnobs[i]->setBounds(mixAmountBounds[i]);
         mixAmountKnobs[i]->setVisible(activeTab == (i == 0 ? 4 : 5));
     }
-    const juce::Rectangle<int> compBounds[] { { 41, 340, 90, 120 }, { 131, 340, 90, 120 }, { 221, 485, 90, 120 } };
+    const juce::Rectangle<int> compBounds[] { { 41, 340, 90, 120 }, { 131, 340, 90, 120 }, { 221, 340, 90, 120 } };
     for (size_t i = 0; i < compKnobs.size(); ++i)
     {
         compKnobs[i]->setBounds(compBounds[i]);
