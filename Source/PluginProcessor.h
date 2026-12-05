@@ -60,7 +60,7 @@ private:
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
-    std::array<float, 512> beatOnsetHistory {};
+    std::array<float, 6000> beatOnsetHistory {};
     int beatOnsetWritePosition = 0;
     int beatOnsetFramesCollected = 0;
     int beatOnsetAnalysisCountdown = 0;
