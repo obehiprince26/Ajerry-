@@ -501,6 +501,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
     inputPeakLinear.store(juce::jmax(inputPeak, previousInput * 0.88f), std::memory_order_relaxed);
     outputPeakLinear.store(juce::jmax(outputPeak, previousOutput * 0.88f), std::memory_order_relaxed);
+
+    // Publish real input/output block levels for the editor's scrolling analysis traces.
+    // Atomic slots keep the audio and message threads independent without locks or allocation.
+    const int historyPosition = levelHistoryWritePosition.load(std::memory_order_relaxed);
+    inputLevelHistory[static_cast<size_t>(historyPosition)].store(inputPeak, std::memory_order_relaxed);
+    outputLevelHistory[static_cast<size_t>(historyPosition)].store(outputPeak, std::memory_order_relaxed);
+    levelHistoryWritePosition.store((historyPosition + 1) % waveformHistorySize, std::memory_order_relaxed);
 }
 
 void AJERRYAudioProcessor::getStateInformation(juce::MemoryBlock& destinationData)
