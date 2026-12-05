@@ -177,7 +177,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             if (++beatOnsetAnalysisCountdown >= 50 || finalCaptureFrame)
             {
                 beatOnsetAnalysisCountdown = 0;
-                if (beatOnsetFramesCollected >= 400 && signalPresent)
+                if (beatOnsetFramesCollected >= 400) // Evaluate the complete captured history, not only this block's level.
                 {
                     double mean = 0.0;
                     for (int i = 0; i < beatOnsetFramesCollected; ++i)
