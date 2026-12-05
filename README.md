@@ -1,9 +1,9 @@
 # AJERRY CHANNEL STRIP – Compact
 
-Eight-module JUCE plugin prototype: Gate, SPOTON (pitch/key UI scaffold), EQ, Compressor, Soften, Doubler, Delay, Reverb.
+Eight-module JUCE plugin prototype: Gate, SPOT (pitch/key detection and correction), EQ, Compressor, Soften, Doubler, Delay, Reverb.
 
 ## Status
-This is an active prototype. Gate, EQ, compressor, soften, doubler, delay and reverb DSP prototypes are present in the code; SPOTON pitch correction/key detection is not implemented as a production algorithm yet. The interface is not yet fully wired to every parameter. Not a finished commercial release.
+This is an active prototype. Gate, EQ, compressor, soften, doubler, delay and reverb DSP prototypes are present in the code; SPOT pitch correction/key detection is not implemented as a production algorithm yet. The interface is not yet fully wired to every parameter. Not a finished commercial release.
 
 ## Windows VST3 build
 1. Install Visual Studio 2022 with C++ Desktop tools, CMake and Git.
