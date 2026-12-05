@@ -177,7 +177,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             beatFrameSampleCount = 0;
             beatFrameSquareSum = 0.0;
 
-            if (++beatOnsetAnalysisCountdown >= 50)
+            const bool finalCaptureFrame = spotSamplesCaptured
+                + static_cast<std::uint64_t>(sample + 1) >= captureLimit;
+            if (++beatOnsetAnalysisCountdown >= 50 || finalCaptureFrame)
             {
                 beatOnsetAnalysisCountdown = 0;
                 if (beatOnsetFramesCollected >= 400 && signalPresent)
