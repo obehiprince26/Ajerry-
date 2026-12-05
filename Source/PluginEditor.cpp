@@ -132,9 +132,14 @@ void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextBu
         juce::Identifier("ajerryTabButton"), false);
     const bool listenButton = button.getProperties().getWithDefault(
         juce::Identifier("ajerryRoundListen"), false);
-    // Master GUI typography: navigation 14 px, circular LISTEN 10 px,
-    // and standard rectangular controls 12 px.
-    g.setFont(uiFont(tabButton ? 14.0f : (listenButton ? 10.0f : 12.0f)));
+    const bool compactFooterButton = button.getProperties().getWithDefault(
+        juce::Identifier("ajerryFooterButton"), false);
+    const bool bypassButton = button.getProperties().getWithDefault(
+        juce::Identifier("ajerryBypassButton"), false);
+    // Master GUI typography: navigation 14 px, LISTEN 10 px,
+    // BYPASS / preset-row controls 11 px, standard controls 12 px.
+    g.setFont(uiFont(tabButton ? 14.0f : (listenButton ? 10.0f
+        : ((compactFooterButton || bypassButton) ? 11.0f : 12.0f))));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4),
                      juce::Justification::centred, 1);
 }
@@ -462,6 +467,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     }
 
     bypassButton.setLookAndFeel(&flatButtonLookAndFeel);
+    bypassButton.getProperties().set(juce::Identifier("ajerryBypassButton"), true);
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
 
@@ -481,6 +487,8 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
 
     savePresetButton.setLookAndFeel(&flatButtonLookAndFeel);
     loadPresetButton.setLookAndFeel(&flatButtonLookAndFeel);
+    savePresetButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
+    loadPresetButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
     savePresetButton.setTooltip("Save all current AJERRY parameter values to the temporary preset slot");
     loadPresetButton.setTooltip("Restore the values saved in the temporary preset slot");
     savePresetButton.onClick = [this]
@@ -903,7 +911,8 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
     g.setColour(green); g.fillRect(r.getX(), r.getY(), w * 0.5f, r.getHeight());
     g.setColour(yellow); g.fillRect(r.getX() + w * 0.5f, r.getY(), w * 0.25f, r.getHeight());
     g.setColour(meterRed); g.fillRect(r.getX() + w * 0.75f, r.getY(), w * 0.25f, r.getHeight());
-    const float px = r.getX() + w * juce::jlimit(0.0f, 1.0f, position);
+    const float px = juce::jlimit(r.getX() + 8.0f, r.getRight() - 8.0f,
+                                  r.getX() + w * juce::jlimit(0.0f, 1.0f, position));
     juce::Path pointer; pointer.addTriangle(px - 8, r.getY() - 2, px + 8, r.getY() - 2, px, r.getY() + 8);
     g.setColour(juce::Colours::white); g.fillPath(pointer);
     g.setFont(uiFont(9));
@@ -918,7 +927,7 @@ void AJERRYAudioProcessorEditor::drawFooter(juce::Graphics& g, const juce::Strin
     // BYPASS is a live APVTS-attached component positioned by resized().
     // Footer painting is reserved for the separator and reference text.
     g.setColour(gold); g.drawLine(1.0f, 752.0f, 999.0f, 752.0f, 1.0f);
-    g.setColour(juce::Colours::white); g.setFont(uiFont(10));
+    g.setColour(juce::Colours::white); g.setFont(uiFont(11));
     g.drawFittedText(text, 12, 755, 976, 16, juce::Justification::centred, 1);
 }
 
@@ -1140,8 +1149,14 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
     // The live LISTEN control is a child component.
     // Threshold, ratio and gain-normal are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "GAIN REDUCTION");
-    g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
-    g.drawText("0             -3             -6             -9            -12", 355, 300, 265, 18, juce::Justification::centred);
+    g.setFont(uiFont(9)); g.setColour(juce::Colours::white);
+    const juce::String reductionLabels[] { "0", "-3", "-6", "-9", "-12" };
+    const float reductionLabelPositions[] { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+    for (int i = 0; i < 5; ++i)
+    {
+        const int labelX = juce::roundToInt(355.0f + 264.0f * reductionLabelPositions[i]);
+        g.drawText(reductionLabels[i], labelX - 12, 300, 24, 18, juce::Justification::centred);
+    }
     g.setColour(green); g.fillRect(355, 325, 66, 16);
     g.setColour(yellow); g.fillRect(421, 325, 66, 16);
     g.setColour(meterRed); g.fillRect(487, 325, 132, 16);
