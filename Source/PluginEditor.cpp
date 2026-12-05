@@ -1004,8 +1004,13 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     // Live rotary slider attached to SPOT amount parameter.
     // Live rotary slider attached to SPOT speed parameter.
     g.setFont(uiFont(12)); g.setColour(gold);
-    // KEY selector is a live parameter-attached ComboBox.
-    // SCALE selector is a live parameter-attached ComboBox.
+    // The labels sit immediately beside the existing live selectors, preserving
+    // their master-reference bounds while making KEY and SCALE unambiguous.
+    g.setFont(uiFont(11));
+    g.setColour(gold);
+    g.drawText("KEY:", 545, 557, 40, 22, juce::Justification::centredLeft);
+    g.drawText("SCALE:", 535, 592, 50, 22, juce::Justification::centredLeft);
+    // KEY and SCALE selectors remain live APVTS-attached ComboBoxes.
     drawFooter(g, "AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection - Always ON");
 }
 
