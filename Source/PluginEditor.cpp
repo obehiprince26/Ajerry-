@@ -713,7 +713,7 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     const juce::String screenTitles[] { "AJERRY GATE PRO", "AJERRY SPOT PRO", "AJERRY EQ PRO",
         "AJERRY COMP PRO", "AJERRY SOFTEN PRO", "AJERRY DOUBLER PRO",
         "AJERRY DELAY PRO", "AJERRY REVERB PRO" };
-    g.setFont(uiFont(18));
+    g.setFont(uiFont(22));
     g.setColour(gold);
     // Master reference: centered 22 px screen subheading immediately
     // below the navigation row and above the main workspace.
