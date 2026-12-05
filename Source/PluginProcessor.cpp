@@ -45,6 +45,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     inputSignalPresent.store(false, std::memory_order_relaxed);
     detectedBpm.store(0.0f, std::memory_order_relaxed);
     spotListenEnabled.store(false, std::memory_order_relaxed);
+    spotAnalysisResetRequested.store(false, std::memory_order_relaxed);
     beatConfidence.store(0.0f, std::memory_order_relaxed);
     beatOnsetHistory.fill(0.0f);
     beatOnsetWritePosition = 0;
@@ -119,9 +120,26 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     inputQuality.store(quality, std::memory_order_relaxed);
     inputSignalPresent.store(signalPresent, std::memory_order_relaxed);
 
-    // SPOT beat detector: build a 10 ms mono energy/onset history, then estimate
-    // periodicity from normalized autocorrelation. Runs allocation-free on the audio thread.
+    // SPOT beat detector: analyse only while LISTEN is active. Reset is consumed
+    // on the audio thread so history is never concurrently mutated by the GUI.
+    const bool spotListening = spotListenEnabled.load(std::memory_order_relaxed);
+    if (spotAnalysisResetRequested.exchange(false, std::memory_order_acq_rel))
+    {
+        beatOnsetHistory.fill(0.0f);
+        beatOnsetWritePosition = 0;
+        beatOnsetFramesCollected = 0;
+        beatOnsetAnalysisCountdown = 0;
+        beatFrameSampleCount = 0;
+        beatFrameSquareSum = 0.0;
+        previousBeatFrameEnergy = 0.0f;
+    }
+    if (!spotListening)
+    {
+        detectedBpm.store(0.0f, std::memory_order_relaxed);
+        beatConfidence.store(0.0f, std::memory_order_relaxed);
+    }
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
+    if (spotListening)
     for (int sample = 0; sample < samples; ++sample)
     {
         double monoSquare = 0.0;
@@ -162,6 +180,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                     mean /= static_cast<double>(beatOnsetFramesCollected);
 
                     double bestScore = 0.0;
+                    double secondBestScore = 0.0;
                     int bestLag = 0;
                     for (int lag = 30; lag <= 100; ++lag) // 60..200 BPM at 100 frames/sec
                     {
@@ -185,24 +204,32 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                         const double score = cross / denominator;
                         if (score > bestScore)
                         {
+                            secondBestScore = bestScore;
                             bestScore = score;
                             bestLag = lag;
                         }
+                        else if (std::abs(lag - bestLag) > 2 && score > secondBestScore)
+                        {
+                            secondBestScore = score;
+                        }
                     }
 
-                    const float confidence = static_cast<float>(juce::jlimit(0.0, 1.0, bestScore));
-                    if (spotListenEnabled.load(std::memory_order_relaxed) && bestLag > 0 && confidence >= 0.12f)
+                    const double prominence = juce::jlimit(0.0, 1.0,
+                        (bestScore - secondBestScore) / (std::abs(bestScore) + 1.0e-9));
+                    const float confidence = static_cast<float>(juce::jlimit(0.0, 1.0,
+                        bestScore * (0.65 + 0.35 * prominence)));
+                    if (bestLag > 0 && confidence >= 0.12f)
                     {
                         detectedBpm.store(6000.0f / static_cast<float>(bestLag), std::memory_order_relaxed);
                         beatConfidence.store(confidence, std::memory_order_relaxed);
                     }
-                    else if (spotListenEnabled.load(std::memory_order_relaxed))
+                    else
                     {
                         detectedBpm.store(0.0f, std::memory_order_relaxed);
                         beatConfidence.store(confidence, std::memory_order_relaxed);
                     }
                 }
-                else if (spotListenEnabled.load(std::memory_order_relaxed))
+                else
                 {
                     detectedBpm.store(0.0f, std::memory_order_relaxed);
                     beatConfidence.store(0.0f, std::memory_order_relaxed);
