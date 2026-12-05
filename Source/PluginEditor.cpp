@@ -130,7 +130,11 @@ void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextBu
     g.setColour(button.findColour(colourId));
     const bool tabButton = button.getProperties().getWithDefault(
         juce::Identifier("ajerryTabButton"), false);
-    g.setFont(uiFont(tabButton ? 14.0f : 12.0f));
+    const bool listenButton = button.getProperties().getWithDefault(
+        juce::Identifier("ajerryRoundListen"), false);
+    // Master GUI typography: navigation 14 px, circular LISTEN 10 px,
+    // and standard rectangular controls 12 px.
+    g.setFont(uiFont(tabButton ? 14.0f : (listenButton ? 10.0f : 12.0f)));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4),
                      juce::Justification::centred, 1);
 }
