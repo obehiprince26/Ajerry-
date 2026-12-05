@@ -542,7 +542,8 @@ void AJERRYAudioProcessorEditor::timerCallback()
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
-    spotListenButton.setButtonText("LISTEN");
+    const bool spotLocked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
+    spotListenButton.setButtonText(spotLocked ? "LOCKED" : "LISTEN");
 
     // Keep the room selector synchronized with host automation and restored state.
     if (reverbRoomKnob != nullptr)
