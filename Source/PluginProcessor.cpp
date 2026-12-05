@@ -46,6 +46,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     detectedBpm.store(0.0f, std::memory_order_relaxed);
     spotListenEnabled.store(false, std::memory_order_relaxed);
     spotAnalysisResetRequested.store(false, std::memory_order_relaxed);
+    spotAnalysisLocked.store(false, std::memory_order_relaxed);
+    spotSamplesCaptured = 0;
     beatConfidence.store(0.0f, std::memory_order_relaxed);
     beatOnsetHistory.fill(0.0f);
     beatOnsetWritePosition = 0;
@@ -132,15 +134,25 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         beatFrameSampleCount = 0;
         beatFrameSquareSum = 0.0;
         previousBeatFrameEnergy = 0.0f;
+        spotSamplesCaptured = 0;
+        spotAnalysisLocked.store(false, std::memory_order_relaxed);
     }
     if (!spotListening)
     {
         detectedBpm.store(0.0f, std::memory_order_relaxed);
         beatConfidence.store(0.0f, std::memory_order_relaxed);
+        spotSamplesCaptured = 0;
+        spotAnalysisLocked.store(false, std::memory_order_relaxed);
     }
+    const bool spotCaptureActive = spotListening
+        && !spotAnalysisLocked.load(std::memory_order_relaxed);
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
-    if (spotListening)
-    for (int sample = 0; sample < samples; ++sample)
+    const auto captureLimit = static_cast<std::uint64_t>(std::max(1.0, activeSampleRate * 60.0));
+    const int spotSamplesThisBlock = spotCaptureActive
+        ? static_cast<int>(std::min<std::uint64_t>(static_cast<std::uint64_t>(samples),
+            captureLimit - std::min(spotSamplesCaptured, captureLimit))) : 0;
+    if (spotCaptureActive)
+    for (int sample = 0; sample < spotSamplesThisBlock; ++sample)
     {
         double monoSquare = 0.0;
         for (int channel = 0; channel < inputChannels; ++channel)
@@ -236,6 +248,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 }
             }
         }
+        spotSamplesCaptured += static_cast<std::uint64_t>(spotSamplesThisBlock);
+        if (spotSamplesCaptured >= captureLimit)
+            spotAnalysisLocked.store(true, std::memory_order_release);
     }
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
