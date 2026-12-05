@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include <array>
+#include <cstdint>
 #include "Parameters.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
