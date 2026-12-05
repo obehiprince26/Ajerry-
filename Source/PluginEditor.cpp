@@ -74,7 +74,7 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
     const float angle = defaultAngle
         + (position - defaultPosition) * juce::MathConstants<float>::pi * 1.5f;
     g.setColour(juce::Colour(0xff0a0a0a));
-    const float pointerLength = compactControl ? 25.0f : radius * 0.72f;
+    const float pointerLength = gateStyle ? 30.0f : 25.0f;
     g.drawLine(cx, cy, cx + std::cos(angle) * pointerLength,
                cy + std::sin(angle) * pointerLength, gateStyle ? 4.0f : 3.0f);
 
@@ -913,7 +913,7 @@ void AJERRYAudioProcessorEditor::drawLearningMeter(juce::Graphics& g, juce::Rect
     g.setColour(meterRed); g.fillRect(r.getX() + w * 0.75f, r.getY(), w * 0.25f, r.getHeight());
     const float px = juce::jlimit(r.getX() + 8.0f, r.getRight() - 8.0f,
                                   r.getX() + w * juce::jlimit(0.0f, 1.0f, position));
-    juce::Path pointer; pointer.addTriangle(px - 8, r.getY() - 2, px + 8, r.getY() - 2, px, r.getY() + 8);
+    juce::Path pointer; pointer.addTriangle(px - 8, r.getY() - 10, px + 8, r.getY() - 10, px, r.getY());
     g.setColour(juce::Colours::white); g.fillPath(pointer);
     g.setFont(uiFont(9));
     g.setColour(green); g.drawText("GOOD", (int)r.getX(), (int)r.getBottom() + 3, (int)(w * .5f), 14, juce::Justification::centred);
