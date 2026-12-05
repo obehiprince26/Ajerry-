@@ -715,9 +715,9 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
         "AJERRY DELAY PRO", "AJERRY REVERB PRO" };
     g.setFont(uiFont(18));
     g.setColour(gold);
-    // Keep the screen title in the narrow strip below the tabs so it never
-    // overlaps the panel headings in any of the eight layouts.
-    g.drawText(screenTitles[activeTab], 250, 113, 500, 21, juce::Justification::centred);
+    // Master reference: centered 22 px screen subheading immediately
+    // below the navigation row and above the main workspace.
+    g.drawText(screenTitles[activeTab], 250, 113, 500, 22, juce::Justification::centred);
 
     switch (activeTab)
     {
