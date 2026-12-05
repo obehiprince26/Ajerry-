@@ -47,6 +47,8 @@ public:
     std::atomic<float> beatConfidence { 0.0f };
     std::atomic<bool> spotListenEnabled { false };
     std::atomic<bool> spotAnalysisResetRequested { false };
+    std::atomic<bool> spotAnalysisLocked { false };
+    std::uint64_t spotSamplesCaptured = 0;
     static constexpr int waveformHistorySize = 128;
     std::array<std::atomic<float>, waveformHistorySize> inputLevelHistory {};
     std::array<std::atomic<float>, waveformHistorySize> outputLevelHistory {};
