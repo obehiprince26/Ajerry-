@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <algorithm>
 #include <cmath>
 
 AJERRYAudioProcessor::AJERRYAudioProcessor()
@@ -250,7 +251,12 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         spotSamplesCaptured += static_cast<std::uint64_t>(spotSamplesThisBlock);
         if (spotSamplesCaptured >= captureLimit)
+        {
+            // Complete one 60-second capture, freeze its final BPM/confidence,
+            // and release LISTEN so the next press starts a fresh session.
             spotAnalysisLocked.store(true, std::memory_order_release);
+            spotListenEnabled.store(false, std::memory_order_release);
+        }
     }
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
