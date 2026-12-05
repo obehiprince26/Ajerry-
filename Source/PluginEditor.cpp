@@ -163,6 +163,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         {
             audioProcessor.detectedBpm.store(0.0f, std::memory_order_relaxed);
             audioProcessor.beatConfidence.store(0.0f, std::memory_order_relaxed);
+            audioProcessor.spotAnalysisLocked.store(false, std::memory_order_release);
             audioProcessor.spotAnalysisResetRequested.store(true, std::memory_order_release);
         }
         spotListenButton.setButtonText("LISTEN");
@@ -542,8 +543,9 @@ void AJERRYAudioProcessorEditor::timerCallback()
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
-    const bool spotLocked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
-    spotListenButton.setButtonText(spotLocked ? "LOCKED" : "LISTEN");
+    // The master reference keeps the LISTEN label and red circular control unchanged.
+    // A completed capture is indicated in the detector status, not by changing the button.
+    spotListenButton.setButtonText("LISTEN");
 
     // Keep the room selector synchronized with host automation and restored state.
     if (reverbRoomKnob != nullptr)
@@ -966,7 +968,7 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
     // Key detection is not yet implemented; never display a fabricated key.
     g.drawText("KEY: --", 150, 220, 270, 22, juce::Justification::centredLeft);
-    g.drawText(listening && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
+    g.drawText((listening || locked) && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 246, 125, 22, juce::Justification::centredLeft);
     const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.drawText((listening || locked) && (detected || confidence > 0.0f || locked)
@@ -978,15 +980,6 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
                       : listening ? "BEAT ANALYSIS: TRACKING - 60 SECOND CAPTURE"
                                   : "AUTO APPLIED: WAITING FOR LISTEN",
                150, 304, 300, 22, juce::Justification::centredLeft);
-    g.setFont(uiFont(11)); g.setColour(gold);
-    g.drawText("SPOT LEARNING METER", 75, 430, 350, 20, juce::Justification::centred);
-    const float spotLearning = (listening || locked) && detected ? confidence : 0.0f;
-    drawLearningMeter(g, { 75, 465, 350, 16 }, 1.0f - spotLearning);
-    g.setFont(uiFont(10)); g.setColour(juce::Colours::white);
-    g.drawFittedText(locked ? "Final BPM and confidence held until the next LISTEN session."
-                            : listening ? "Meter follows measured beat-periodicity confidence."
-                                        : "Press LISTEN to analyse incoming audio.",
-                     75, 505, 350, 28, juce::Justification::centred, 2);
     const int pianoX = 555, pianoY = 195;
     constexpr int pianoWidth = 408;
     constexpr float whiteKeyWidth = static_cast<float>(pianoWidth) / 7.0f;
