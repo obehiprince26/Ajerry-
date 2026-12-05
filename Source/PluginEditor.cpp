@@ -965,12 +965,12 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     const float confidence = audioProcessor.beatConfidence.load(std::memory_order_relaxed);
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool detected = bpm > 0.0f && confidence >= 0.12f;
+    const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
     // Key detection is not yet implemented; never display a fabricated key.
     g.drawText("KEY: --", 150, 220, 270, 22, juce::Justification::centredLeft);
     g.drawText((listening || locked) && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 246, 125, 22, juce::Justification::centredLeft);
-    const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.drawText((listening || locked) && (detected || confidence > 0.0f || locked)
                         ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + (detected ? "%" : "% (LOW)")
                         : "CONFIDENCE: --",
