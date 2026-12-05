@@ -989,7 +989,7 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     // black keys. Both key colours follow the live KEY and SCALE selectors.
     constexpr int majorIntervals[] { 0, 2, 4, 5, 7, 9, 11 };
     constexpr int minorIntervals[] { 0, 2, 3, 5, 7, 8, 10 };
-    const auto isInScale = [selectedKey, selectedScale](int note)
+    const auto isInScale = [selectedKey, selectedScale, &majorIntervals, &minorIntervals](int note)
     {
         const int interval = (note - selectedKey + 12) % 12;
         return selectedScale == 2
