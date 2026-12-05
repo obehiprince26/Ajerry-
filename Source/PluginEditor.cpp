@@ -82,13 +82,13 @@ void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, in
     g.setColour(juce::Colour(0xffffd700));
     g.drawText(slider.getName(), x, y, width, compactControl ? 10 : 16,
                juce::Justification::centred);
-    if (compactControl)
-    {
-        g.setFont(uiFont(9.0f));
-        g.setColour(juce::Colours::white);
-        g.drawText(slider.getTextFromValue(slider.getValue()), x, y + height - 12,
-                   width, 11, juce::Justification::centred);
-    }
+    // The master reference uses a plain value beneath every dial,
+    // never a bordered JUCE text-entry box.
+    g.setFont(uiFont(compactControl ? 9.0f : 11.0f));
+    g.setColour(juce::Colour(0xffffd700));
+    g.drawText(slider.getTextFromValue(slider.getValue()), x,
+               y + height - (compactControl ? 12 : 19), width,
+               compactControl ? 11 : 16, juce::Justification::centred);
 }
 
 void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
@@ -215,7 +215,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.getProperties().set(juce::Identifier("ajerryGateStyle"), true);
         setKnobReference(knob, gateIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff0a0a0a));
@@ -233,7 +233,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.setName(spotNames[i]);
         setKnobReference(knob, spotIds[i], true);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
@@ -308,7 +308,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.setName(mixAmountNames[i]);
         setKnobReference(knob, mixAmountIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
@@ -327,7 +327,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.setName(compNames[i]);
         setKnobReference(knob, compIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 76, 18);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
@@ -345,7 +345,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         knob.setName(delayNames[i]);
         setKnobReference(knob, delayIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         knob.setLookAndFeel(&knobLookAndFeel);
         knob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
         knob.setColour(juce::Slider::textBoxBackgroundColourId, black);
@@ -358,7 +358,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     reverbAmountKnob->setName("REVERB");
     setKnobReference(*reverbAmountKnob, AjerryParameters::reverbAmount);
     reverbAmountKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    reverbAmountKnob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 18);
+    reverbAmountKnob->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     reverbAmountKnob->setLookAndFeel(&knobLookAndFeel);
     reverbAmountKnob->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
     reverbAmountKnob->setColour(juce::Slider::textBoxBackgroundColourId, black);
