@@ -137,13 +137,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotSamplesCaptured = 0;
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
     }
-    if (!spotListening)
-    {
-        detectedBpm.store(0.0f, std::memory_order_relaxed);
-        beatConfidence.store(0.0f, std::memory_order_relaxed);
-        spotSamplesCaptured = 0;
-        spotAnalysisLocked.store(false, std::memory_order_relaxed);
-    }
+    // Stopping LISTEN must retain the completed result and lock. A fresh LISTEN
+    // request performs the reset above on the audio thread before capturing again.
     const bool spotCaptureActive = spotListening
         && !spotAnalysisLocked.load(std::memory_order_relaxed);
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
