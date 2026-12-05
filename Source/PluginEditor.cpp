@@ -968,11 +968,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     g.drawText("KEY: --", 150, 220, 270, 22, juce::Justification::centredLeft);
     g.drawText(listening && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 246, 125, 22, juce::Justification::centredLeft);
+    const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.drawText((listening || locked) && (detected || confidence > 0.0f || locked)
                         ? "CONFIDENCE: " + juce::String(confidence * 100.0f, 0) + (detected ? "%" : "% (LOW)")
                         : "CONFIDENCE: --",
                150, 272, 270, 22, juce::Justification::centredLeft);
-    const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.setFont(uiFont(11)); g.setColour(locked ? green : gold);
     g.drawText(locked ? "ANALYSIS LOCKED - 60 SECONDS COMPLETE"
                       : listening ? "BEAT ANALYSIS: TRACKING - 60 SECOND CAPTURE"
