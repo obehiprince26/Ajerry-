@@ -370,7 +370,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     reverbRoomKnob->setName("TIME / SIZE");
     reverbRoomKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     reverbRoomKnob->setRange(0.0, 3.0, 1.0);
-    reverbRoomKnob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 100, 18);
+    reverbRoomKnob->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     reverbRoomKnob->textFromValueFunction = [](double value)
     {
         const juce::String rooms[] { "SMALL ROOM", "STUDIO", "HALL", "CATHEDRAL" };
@@ -420,7 +420,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         setKnobReference(knob, eqIds[i]);
         knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         if (i < 2)
-            knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 16);
+            knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         else
         {
             knob.getProperties().set(juce::Identifier("ajerryCompactEqControl"), true);
