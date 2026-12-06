@@ -14,7 +14,7 @@ namespace ajerry::dsp
 class MpmPitchTracker final
 {
 public:
-    static constexpr std::size_t windowSize = 1024;
+    static constexpr std::size_t windowSize = 1536;
     static constexpr float minimumClarity = 0.80f;
 
     struct Result
