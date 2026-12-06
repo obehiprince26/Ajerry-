@@ -379,3 +379,16 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Complete low-register MPM validation at 44.1/48 kHz, then objective PSOLA formant/transient/stereo tests.
 4. Audit all eight stage bypass/automation and parameter-state/preset round-trips; verify GUI controls against the locked layout without changing it.
 5. Obtain successful CI runner logs and complete the Windows VST3 build and host validation.
+
+## Work session checkpoint — 2026-12-06 (CI coverage expansion)
+
+### Cross-platform validation path
+- Added a separate `ubuntu-latest` job that installs JUCE's Linux build dependencies, fetches JUCE 8.0.8, configures C++20 with DSP tests enabled, runs `AJERRY_DSP_Tests`/CTest, builds the VST3 target, and uploads a Linux VST3 artifact.
+- The existing Windows VST3 job remains intact; this does not replace the required Windows build. It adds an independent route to obtain compiler and DSP-test evidence while the Windows hosted runner is failing before allocation.
+- Workflow commit: `b397c97c8d8486f4240721605ae629d2a9cd9d66`.
+- **Validation NOT VERIFIED:** the workflow edit has been re-fetched and reviewed, but the new Linux job has not yet completed. Do not report a green build until its logs show successful configure, test, and VST3 steps.
+
+### Next implementation batch
+1. Verify the new Linux job. Fix any concrete missing dependency, CMake, compile, or test diagnostic it reports.
+2. Continue direct GATE/MPM queue lifecycle tests and measured worker-lag validation.
+3. Complete objective SPOT formant/transient/stereo tests and the stage/preset/GUI audit.
