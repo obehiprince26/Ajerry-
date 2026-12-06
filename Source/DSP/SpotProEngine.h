@@ -194,11 +194,12 @@ public:
                     mono += safeInput;
             }
             mono /= static_cast<float>(channels);
-            voicedDelay_[static_cast<size_t>(inputWritePosition_)] = voiced ? 1.0f : 0.0f;
+            const bool locallyVoiced = voiced && hasLocalPeriodicity();
+            voicedDelay_[static_cast<size_t>(inputWritePosition_)] = locallyVoiced ? 1.0f : 0.0f;
 
-            if (voiced && !bypass && amountTarget > 0.0001f)
+            if (locallyVoiced && !bypass && amountTarget > 0.0001f)
                 updatePitchMarksAndSchedule(mono, synthesisPeriod);
-            else if (!voiced)
+            else if (!locallyVoiced)
             {
                 haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
@@ -274,6 +275,41 @@ private:
         for (int ch = 0; ch < activeChannels_; ++ch)
             sum += inputRing_[static_cast<size_t>(ch)][index];
         return sum / static_cast<float>(activeChannels_);
+    }
+    bool hasLocalPeriodicity() const noexcept
+    {
+        constexpr int windowSize = 24;
+        const int lag = static_cast<int>(std::lround(sourcePeriod_));
+        if (lag < 8 || sampleClock_ < static_cast<std::int64_t>(lag + windowSize))
+            return false;
+
+        double meanA = 0.0;
+        double meanB = 0.0;
+        for (int i = 0; i < windowSize; ++i)
+        {
+            meanA += readMonoAt(sampleClock_ - i);
+            meanB += readMonoAt(sampleClock_ - i - lag);
+        }
+        meanA /= windowSize;
+        meanB /= windowSize;
+
+        double covariance = 0.0;
+        double energyA = 0.0;
+        double energyB = 0.0;
+        for (int i = 0; i < windowSize; ++i)
+        {
+            const double a = readMonoAt(sampleClock_ - i) - meanA;
+            const double b = readMonoAt(sampleClock_ - i - lag) - meanB;
+            covariance += a * b;
+            energyA += a * a;
+            energyB += b * b;
+        }
+        const double normalizer = std::sqrt(energyA * energyB);
+        if (normalizer < 1.0e-12 || energyA < 1.0e-8)
+            return false;
+        const double periodicity = covariance / normalizer;
+        const double rms = std::sqrt(energyA / static_cast<double>(windowSize));
+        return periodicity >= 0.55 && rms >= 1.0e-4;
     }
 
     bool findWaveformEpoch(double expected, int radius, double& epoch) const noexcept
