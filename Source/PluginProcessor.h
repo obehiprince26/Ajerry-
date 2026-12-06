@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include "Parameters.h"
+#include "DSP/MpmAnalysisWorker.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
 {
@@ -49,6 +50,8 @@ public:
     std::atomic<bool> spotListenEnabled { false };
     std::atomic<bool> spotAnalysisResetRequested { false };
     std::atomic<bool> spotAnalysisLocked { false };
+    std::atomic<float> spotPitchHz { 0.0f };
+    std::atomic<float> spotPitchClarity { 0.0f };
     std::uint64_t spotSamplesCaptured = 0;
     static constexpr int waveformHistorySize = 128;
     std::array<std::atomic<float>, waveformHistorySize> inputLevelHistory {};
@@ -76,6 +79,7 @@ private:
     int doublerWritePosition = 0;
     juce::Reverb reverbProcessor;
     double activeSampleRate = 44100.0;
+    ajerry::dsp::MpmAnalysisWorker mpmWorker;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
 };
