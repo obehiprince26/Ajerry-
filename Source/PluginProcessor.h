@@ -8,6 +8,7 @@
 #include "DSP/MpmAnalysisWorker.h"
 #include "DSP/GateListenWorker.h"
 #include "DSP/SpotProEngine.h"
+#include "DSP/TransportDiscontinuityTracker.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
 {
@@ -134,12 +135,7 @@ private:
     float reverbWetSmoothed = 0.0f;
     float reverbRoomSizeSmoothed = 0.68f;
     float reverbDampingSmoothed = 0.50f;
-    bool transportStateKnown = false;
-    bool previousTransportPlaying = false;
-    bool previousTransportLooping = false;
-    bool previousTransportPositionValid = false;
-    std::int64_t previousTransportSamplePosition = 0;
-    int previousTransportBlockSize = 0;
+    ajerry::dsp::TransportDiscontinuityTracker transportTracker;
     std::uint32_t spotCaptureSession = 0;
     bool spotCaptureInProgress = false;
     bool spotCaptureSubmitted = false;
