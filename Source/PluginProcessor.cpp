@@ -60,6 +60,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     mpmWorker.setSampleRate(activeSampleRate);
     mpmWorker.resetSession();
     mpmWorker.start();
+    gateWorker.stop();
+    gateWorker.start();
     spotProEngine.prepare(activeSampleRate, samplesPerBlock);
     setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
@@ -113,12 +115,15 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
     gateNoiseFloorDb.store(-120.0f, std::memory_order_relaxed);
     gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    gateListenFrameSumSquares = 0.0;
+    gateListenFramePeak = 0.0f;
+    gateListenFrameSamples = 0;
+    gateCaptureSession = 0;
+    gateCaptureInProgress = false;
+    gateCaptureSubmitted = false;
     eqLearningPosition.store(0.25f, std::memory_order_relaxed);
     softenLearningPosition.store(0.25f, std::memory_order_relaxed);
     doublerLearningPosition.store(0.25f, std::memory_order_relaxed);
-    gateListenSumSquares = 0.0;
-    gateListenPeak = 0.0f;
-    gateListenLevelHistogram.fill(0);
     compressorEnvelopeDb = -120.0f;
     compressorPeakEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
@@ -157,6 +162,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 void AJERRYAudioProcessor::releaseResources()
 {
     mpmWorker.stop();
+    gateWorker.stop();
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
@@ -229,33 +235,52 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     inputQuality.store(quality, std::memory_order_relaxed);
     inputSignalPresent.store(signalPresent, std::memory_order_relaxed);
 
-    // GATE LISTEN: capture exactly 60 seconds of incoming room-noise audio.
-    // Accumulation is sample-counted and remains on the audio thread; no locks,
-    // allocations, or UI-thread access to the running statistics are used.
+    // GATE LISTEN: the callback forms only bounded 10 ms RMS/peak features.
+    // Percentile sorting and all statistical decisions run on gateWorker.
     if (gateListenResetRequested.exchange(false, std::memory_order_acq_rel))
     {
-        gateListenSumSquares = 0.0;
-        gateListenPeak = 0.0f;
-        gateListenLevelHistogram.fill(0);
+        if (gateCaptureInProgress && !gateCaptureSubmitted)
+            gateWorker.finishCapture(gateCaptureSession, false);
+
+        ++gateCaptureSession;
+        if (gateCaptureSession == 0)
+            ++gateCaptureSession;
+        gateListenFrameSumSquares = 0.0;
+        gateListenFramePeak = 0.0f;
+        gateListenFrameSamples = 0;
         gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
         gateAnalysisComplete.store(false, std::memory_order_release);
+        gateCaptureSubmitted = false;
+        gateCaptureInProgress = gateWorker.failedSession() != gateCaptureSession;
+        if (gateCaptureInProgress)
+            gateWorker.beginCapture(gateCaptureSession);
+        else
+            gateListenEnabled.store(false, std::memory_order_release);
     }
-    if (gateListenEnabled.load(std::memory_order_relaxed)
-        && !gateAnalysisComplete.load(std::memory_order_relaxed)
-        && inputChannels > 0)
+
+    if (gateCaptureInProgress && !gateListenEnabled.load(std::memory_order_relaxed)
+        && !gateCaptureSubmitted)
     {
-        const auto captureLimit = static_cast<std::uint64_t>(
-            std::max(1.0, activeSampleRate * 60.0));
+        gateWorker.finishCapture(gateCaptureSession, false);
+        gateCaptureInProgress = false;
+        gateListenFrameSumSquares = 0.0;
+        gateListenFramePeak = 0.0f;
+        gateListenFrameSamples = 0;
+    }
+
+    if (gateCaptureInProgress && gateListenEnabled.load(std::memory_order_relaxed)
+        && !gateCaptureSubmitted && inputChannels > 0)
+    {
+        const auto captureLimit = ajerry::dsp::GateListenStatistics::captureSamples(activeSampleRate);
+        const auto frameLength = ajerry::dsp::GateListenStatistics::samplesPerFrame(activeSampleRate);
         const auto captured = gateListenSamplesCaptured.load(std::memory_order_relaxed);
-        const auto remaining = captureLimit - std::min(captured, captureLimit);
+        const auto remaining = captureLimit > captured ? captureLimit - captured : 0;
         const int count = static_cast<int>(std::min<std::uint64_t>(
             static_cast<std::uint64_t>(samples), remaining));
+        bool queueHealthy = true;
+
         for (int sample = 0; sample < count; ++sample)
         {
-            // Measure the mean channel power for the room-noise floor, while
-            // retaining the linked peak for transient/crest-factor analysis.
-            // Using the maximum channel as the RMS input overstates stereo
-            // ambience and makes the suggested threshold unnecessarily high.
             double channelPower = 0.0;
             float linkedPeak = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
@@ -264,51 +289,68 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 channelPower += static_cast<double>(value) * static_cast<double>(value);
                 linkedPeak = juce::jmax(linkedPeak, std::abs(value));
             }
-            gateListenSumSquares += channelPower / static_cast<double>(inputChannels);
-            gateListenPeak = juce::jmax(gateListenPeak, linkedPeak);
-            const float sampleLevelDb = juce::Decibels::gainToDecibels(linkedPeak, -120.0f);
-            const auto histogramBin = static_cast<std::size_t>(juce::jlimit(
-                0.0f, 59.0f, (sampleLevelDb + 120.0f) * 0.5f));
-            ++gateListenLevelHistogram[histogramBin];
+
+            gateListenFrameSumSquares += channelPower / static_cast<double>(inputChannels);
+            gateListenFramePeak = juce::jmax(gateListenFramePeak, linkedPeak);
+            ++gateListenFrameSamples;
+
+            if (gateListenFrameSamples >= frameLength)
+            {
+                const float frameRms = static_cast<float>(std::sqrt(
+                    gateListenFrameSumSquares / static_cast<double>(gateListenFrameSamples)));
+                if (!gateWorker.pushFrame(gateCaptureSession, frameRms, gateListenFramePeak))
+                {
+                    queueHealthy = false;
+                    break;
+                }
+                gateListenFrameSumSquares = 0.0;
+                gateListenFramePeak = 0.0f;
+                gateListenFrameSamples = 0;
+            }
         }
+
         const auto totalCaptured = captured + static_cast<std::uint64_t>(count);
         gateListenSamplesCaptured.store(totalCaptured, std::memory_order_release);
-        if (totalCaptured >= captureLimit)
+
+        if (!queueHealthy)
         {
-            const double meanSquare = gateListenSumSquares
-                / static_cast<double>(juce::jmax<std::uint64_t>(1, captureLimit));
-            const float rms = static_cast<float>(std::sqrt(juce::jmax(0.0, meanSquare)));
-            const float noiseDb = juce::Decibels::gainToDecibels(rms, -120.0f);
-            const float thresholdSuggestion = juce::jlimit(-60.0f, 0.0f, noiseDb + 6.0f);
-            gateNoiseFloorDb.store(noiseDb, std::memory_order_relaxed);
-            gateSuggestedThresholdDb.store(thresholdSuggestion, std::memory_order_relaxed);
-            // Use the 95th-percentile linked level rather than the absolute peak:
-            // a single click, cough or handling transient must not dominate the
-            // recommended closed-state attenuation. The histogram is fixed-size
-            // and only updated during this one-minute capture.
-            const std::uint64_t percentileTarget = static_cast<std::uint64_t>(
-                std::ceil(static_cast<double>(captureLimit) * 0.95));
-            std::uint64_t percentileCount = 0;
-            std::size_t percentileBin = 0;
-            for (; percentileBin < gateListenLevelHistogram.size(); ++percentileBin)
-            {
-                percentileCount += gateListenLevelHistogram[percentileBin];
-                if (percentileCount >= percentileTarget)
-                    break;
-            }
-            const float percentileDb = -120.0f
-                + (static_cast<float>(juce::jmin<std::size_t>(percentileBin, 59)) + 0.5f) * 2.0f;
-            const float noiseCrestDb = juce::jmax(0.0f, percentileDb - noiseDb);
-            // More variable room noise needs deeper closed-state attenuation.
-            // Keep a useful minimum reduction in a quiet, stable room and scale
-            // the suggestion from the measured 95th-percentile crest above RMS.
-            // The user still chooses the actual RANGE; this is guidance only.
-            const float rangeSuggestion = juce::jlimit(-60.0f, -12.0f,
-                -(12.0f + noiseCrestDb * 0.75f));
-            gateSuggestedRangeDb.store(rangeSuggestion, std::memory_order_relaxed);
-            gateAnalysisComplete.store(true, std::memory_order_release);
+            gateCaptureInProgress = false;
+            gateCaptureSubmitted = false;
             gateListenEnabled.store(false, std::memory_order_release);
         }
+        else if (totalCaptured >= captureLimit)
+        {
+            // Supported 44.1/48 kHz rates produce exactly 6,000 complete
+            // 10 ms frames in 60 seconds. Reject any unexpected partial frame.
+            if (gateListenFrameSamples == 0
+                && gateWorker.finishCapture(gateCaptureSession, true))
+                gateCaptureSubmitted = true;
+            else
+            {
+                gateCaptureInProgress = false;
+                gateListenEnabled.store(false, std::memory_order_release);
+            }
+        }
+    }
+
+    if (gateCaptureSubmitted
+        && gateWorker.completedSession() == gateCaptureSession)
+    {
+        gateNoiseFloorDb.store(gateWorker.noiseFloorDb(), std::memory_order_relaxed);
+        gateSuggestedThresholdDb.store(gateWorker.suggestedThresholdDb(), std::memory_order_relaxed);
+        gateSuggestedRangeDb.store(gateWorker.suggestedRangeDb(), std::memory_order_relaxed);
+        gateAnalysisComplete.store(true, std::memory_order_release);
+        gateCaptureSubmitted = false;
+        gateCaptureInProgress = false;
+        gateListenEnabled.store(false, std::memory_order_release);
+    }
+    else if (gateCaptureInProgress
+        && gateWorker.failedSession() == gateCaptureSession)
+    {
+        gateCaptureSubmitted = false;
+        gateCaptureInProgress = false;
+        gateListenEnabled.store(false, std::memory_order_release);
+        gateAnalysisComplete.store(false, std::memory_order_release);
     }
 
     // SPOT beat detector: analyse only while LISTEN is active. Reset is consumed
