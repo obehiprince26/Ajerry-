@@ -94,14 +94,18 @@ int main()
     // 1024 samples at 44.1/48 kHz are an initial configuration.
     // These tests cover common vocal fundamentals, not the full low-register limit.
     testTone<rate441>(55.0f);
+    testTone<rate441>(65.41f);
     testTone<rate441>(110.0f);
     testTone<rate441>(220.0f);
     testTone<rate441>(440.0f);
     testTone<rate441>(880.0f);
+    testTone<rate441>(1000.0f);
     testTone<rate48>(55.0f);
+    testTone<rate48>(65.41f);
     testTone<rate48>(110.0f);
     testTone<rate48>(220.0f);
     testTone<rate48>(440.0f);
+    testTone<rate48>(1000.0f);
     testRejectsSilenceDcAndNonFinite();
     testInvalidFrameResetsMedian();
     testRejectsWrongWindowSize();
