@@ -17,7 +17,7 @@ public:
     void start() { if (!isThreadRunning()) startThread(); }
     void stop() { if (isThreadRunning()) stopThread(1000); }
     void resetSession() noexcept { resetRequested_.store(true, std::memory_order_release); }
-    bool push(float sample) noexcept { return fifo_.push(sample); }
+    bool push(float sample) noexcept { const bool accepted = fifo_.push(sample); if (!accepted) droppedSamples_.fetch_add(1, std::memory_order_relaxed); return accepted; }
 
     float frequencyHz() const noexcept { return frequencyHz_.load(std::memory_order_relaxed); }
     float clarity() const noexcept { return clarity_.load(std::memory_order_relaxed); }
