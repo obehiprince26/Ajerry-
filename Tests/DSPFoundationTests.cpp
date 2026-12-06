@@ -773,6 +773,8 @@ void testMpmWorkerCancellationGenerationAndOverflow()
     CHECK(worker.sessionGeneration() == initialGeneration + 2);
     CHECK(worker.failedCaptureSession() == 0);
     CHECK(worker.completedCaptureSession() == 0);
+    CHECK(worker.lastConsumedSamplePosition() == 0);
+    CHECK(worker.maximumQueueLagSamples() == 0);
     CHECK(!worker.hasPitch());
     CHECK(!worker.hasKeyCandidate());
 }
