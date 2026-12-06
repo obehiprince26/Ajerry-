@@ -73,7 +73,9 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
     compressorEnvelopeDb = -120.0f;
+    compressorPeakEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
+    compressorPeakGain = 1.0f;
     compressorMakeupSmoothed = juce::Decibels::decibelsToGain(
         compGainParameter != nullptr ? compGainParameter->load(std::memory_order_relaxed) : 4.0f);
     delayWetSmoothed = (delayAmountParameter != nullptr
@@ -444,8 +446,16 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         std::exp(-1.0 / (0.010 * juce::jmax(1.0, activeSampleRate))));
     const float compReleaseCoefficient = static_cast<float>(
         std::exp(-1.0 / (0.100 * juce::jmax(1.0, activeSampleRate))));
+    // A second, faster peak-catching envelope complements the slower optical-style
+    // leveler. Both are fixed-state and sample-smoothed; no callback allocation.
+    const float peakAttackCoefficient = static_cast<float>(
+        std::exp(-1.0 / (0.0005 * juce::jmax(1.0, activeSampleRate))));
+    const float peakReleaseCoefficient = static_cast<float>(
+        std::exp(-1.0 / (0.050 * juce::jmax(1.0, activeSampleRate))));
     const float compGainSmoothing = static_cast<float>(
         std::exp(-1.0 / (0.005 * juce::jmax(1.0, activeSampleRate))));
+    const float peakGainSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.002 * juce::jmax(1.0, activeSampleRate))));
     const float makeupSmoothing = compGainSmoothing;
     if (!compBypassed)
     {
@@ -463,21 +473,38 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             compressorEnvelopeDb = detectorCoefficient * compressorEnvelopeDb
                                   + (1.0f - detectorCoefficient) * detectorDb;
 
-            const float overThresholdDb = juce::jmax(0.0f, compressorEnvelopeDb - compThresholdDb);
-            const float reductionDb = overThresholdDb * (1.0f / compRatio - 1.0f);
-            const float targetGain = juce::Decibels::decibelsToGain(reductionDb);
+            const float peakCoefficient = detectorDb > compressorPeakEnvelopeDb
+                ? peakAttackCoefficient : peakReleaseCoefficient;
+            compressorPeakEnvelopeDb = peakCoefficient * compressorPeakEnvelopeDb
+                                     + (1.0f - peakCoefficient) * detectorDb;
+
+            // Stage 1: smooth optical-style compression. Stage 2: faster,
+            // gentler FET-style peak catcher to control transients between
+            // the slower detector's updates without changing the GUI controls.
+            const float levelerOverDb = juce::jmax(0.0f, compressorEnvelopeDb - compThresholdDb);
+            const float levelerReductionDb = levelerOverDb * (1.0f / compRatio - 1.0f);
+            const float levelerTargetGain = juce::Decibels::decibelsToGain(levelerReductionDb);
             compressorGain = compGainSmoothing * compressorGain
-                           + (1.0f - compGainSmoothing) * targetGain;
+                           + (1.0f - compGainSmoothing) * levelerTargetGain;
+
+            const float peakOverDb = juce::jmax(0.0f, compressorPeakEnvelopeDb - compThresholdDb);
+            const float peakRatio = juce::jmax(2.0f, compRatio * 0.5f);
+            const float peakReductionDb = peakOverDb * (1.0f / peakRatio - 1.0f);
+            const float peakTargetGain = juce::Decibels::decibelsToGain(peakReductionDb);
+            compressorPeakGain = peakGainSmoothing * compressorPeakGain
+                               + (1.0f - peakGainSmoothing) * peakTargetGain;
+
             compressorMakeupSmoothed = makeupSmoothing * compressorMakeupSmoothed
                                        + (1.0f - makeupSmoothing) * makeupGain;
-            const float appliedGain = compressorGain * compressorMakeupSmoothed;
+            const float appliedGain = compressorGain * compressorPeakGain * compressorMakeupSmoothed;
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= appliedGain;
         }
     }
 
     gainReductionDb.store(compBypassed ? 0.0f : juce::jlimit(0.0f, 24.0f,
-        -juce::Decibels::gainToDecibels(juce::jmax(compressorGain, 1.0e-6f), -120.0f)),
+        -juce::Decibels::gainToDecibels(
+            juce::jmax(compressorGain * compressorPeakGain, 1.0e-6f), -120.0f)),
         std::memory_order_relaxed);
 
     // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
