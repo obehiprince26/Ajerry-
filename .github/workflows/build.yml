@@ -1,4 +1,5 @@
 name: Build AJERRY VST3
+# Active DSP branch: verify the locked master-reference implementation.
 
 on:
   push:
