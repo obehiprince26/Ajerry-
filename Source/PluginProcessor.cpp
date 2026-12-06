@@ -726,7 +726,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const bool pitchGenerationCurrent = ajerry::dsp::isAnalysisGenerationCurrent(
         pitchGenerationBefore, publishedPitchGeneration, pitchGenerationAfter);
     constexpr std::uint64_t maximumPitchAgeSamples =
-        2u * ajerry::dsp::MpmPitchTracker::windowSize;
+        ajerry::dsp::MpmPitchTracker::windowSize + ajerry::dsp::MpmAnalysisWorker::hopSize;
     const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
         mpmAudioSamplePosition, pitchSamplePosition, maximumPitchAgeSamples);
     const bool spotPitchValid = pitchGenerationCurrent && workerHasPitch && pitchResultFresh
