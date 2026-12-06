@@ -291,6 +291,7 @@ void testGateListenStatistics()
     CHECK(std::abs(peakResult.suggestedRangeDb - (-42.0f)) < 0.01f);
     CHECK(statistics.begin(12));
     CHECK(!statistics.addRmsFrame(12, 0.01f, 0.005f));
+    CHECK(!statistics.addRmsFrame(12, 0.01f, -0.01f));
     statistics.cancel(12);
 
     CHECK(statistics.begin(9));
