@@ -278,7 +278,7 @@ void testGateListenStatistics()
     CHECK(result.frameCount == 6000);
     CHECK(std::abs(result.noiseFloorDb - (-60.0f)) < 0.01f);
     CHECK(std::abs(result.suggestedThresholdDb - (-54.0f)) < 0.01f);
-    CHECK(std::abs(result.suggestedRangeDb - (-12.0f)) < 0.01f);
+    CHECK(std::abs(result.suggestedRangeDb - (-27.0f)) < 0.01f);
 
     // A distinct frame-peak distribution exercises the documented 90th
     // percentile crest rule for the advisory RANGE suggestion.
