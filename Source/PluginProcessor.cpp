@@ -208,11 +208,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? static_cast<int>(std::min<std::uint64_t>(static_cast<std::uint64_t>(samples),
             captureLimit - std::min(spotSamplesCaptured, captureLimit))) : 0;
 
-    // Feed exactly the samples belonging to this 60-second LISTEN session.
-    // A host block may straddle the boundary; never enqueue its trailing samples.
-    if (spotCaptureActive && inputChannels > 0)
+    // MPM pitch tracking is continuous, independently of the 60-second
+    // BPM/confidence LISTEN capture. This keeps pitch analysis alive before,
+    // during and after LISTEN as required by the master reference. The worker
+    // owns the fixed-window analysis; processBlock only performs bounded FIFO pushes.
+    if (inputChannels > 0)
     {
-        for (int sample = 0; sample < spotSamplesThisBlock; ++sample)
+        for (int sample = 0; sample < samples; ++sample)
         {
             float mono = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
