@@ -725,3 +725,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Verify the new processor-linked test target configures and links; fix any actual diagnostic from CI.
 2. Add negative state-restore tests for malformed XML, unknown parameter IDs, missing IDs/defaults, and unsupported future state versions.
 3. Complete harmonic-rich PSOLA formant-envelope regression and then run the full test/build matrix.
+
+
+### Negative processor-state validation coverage
+- Extended the processor integration test with partial-state restore (missing known parameters return to factory defaults), unknown parameter ID rejection, unsupported future state-version rejection, and malformed binary-state rejection.
+- The tests construct ValueTree/XML state blobs and pass them through the actual processor's `setStateInformation()` path.
+- Commit: `88dbb0c5d4c5095d79a7765e0f2d1e38f27cd9a5`.
+- **Validation NOT VERIFIED:** these new state cases have not compiled or run. The test depends on the processor-linked test target and must be validated by an actual CMake build.
