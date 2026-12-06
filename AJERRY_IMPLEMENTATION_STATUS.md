@@ -522,3 +522,20 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Latest locked-GUI run `47690470601`: job failed with `runner_id: 0` and zero steps.
 - Therefore the current CI failures provide no compiler, linker, test, or GUI-verification diagnostics. Do not treat them as source failures or as successful validation. The source and workflow edits remain committed but unbuilt.
 - Current main-branch verification paths: `build.yml` (VST3 + DSP tests + Linux compile), `verify-vst3-locked-gui.yml` (now includes main), and `build-aax.yml` (SDK-gated AAX format).
+
+
+## Work session checkpoint — 2026-12-06 (GATE worker event-protocol coverage)
+
+- Added `testGateListenWorkerEventProtocol()` to exercise the actual threaded `GateListenWorker`, not only its statistics helper.
+- The test queues a cancelled capture followed by an exact 6,000-frame / 60-second capture, waits with a bounded timeout for worker publication, checks the published noise-floor/threshold values, resets the generation, and completes a fresh capture under a new session.
+- The test is registered in the DSP test executable. The committed file was re-fetched from `main` and both the test definition and main() invocation were confirmed present.
+- Commit: `e85182563d8ba74a87818d512c8e8f39abbb456d`.
+- **Validation NOT VERIFIED:** the test has not run because prior Actions attempts failed before runner allocation. This commit adds test coverage; it is not evidence that the worker passes at runtime.
+- This test does not yet force deterministic FIFO overflow or directly test the MPM worker's begin/end/cancel protocol. Those remain open, as do queue-lag measurements and the PSOLA/stage/host validation.
+
+### Next ordered work
+1. Inspect the new commit's Actions attempts and obtain real compiler/test logs; fix the first concrete diagnostic if a runner starts.
+2. Add a deterministic, testable MPM capture-event protocol and cover begin/end/cancel/overflow/stale generation without timing-dependent sleeps.
+3. Measure MPM queue lag and pitch-result age at 44.1/48 kHz and supported host block sizes.
+4. Complete PSOLA formant/transient/stereo objective tests and the eight-stage bypass/automation/state/telemetry audit.
+5. Verify locked GUI unchanged and complete VST3/AAX host validation when SDKs/runners are available.
