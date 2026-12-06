@@ -102,6 +102,7 @@ public:
     std::atomic<float> spotKeyConfidence { 0.0f };
     std::atomic<bool> spotCandidateKeyValid { false };
     std::uint64_t spotSamplesCaptured = 0;
+    std::uint64_t mpmAudioSamplePosition = 0;
     static constexpr int waveformHistorySize = 128;
     std::array<std::atomic<float>, waveformHistorySize> inputLevelHistory {};
     std::array<std::atomic<float>, waveformHistorySize> outputLevelHistory {};
