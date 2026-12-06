@@ -908,6 +908,55 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     CHECK(restored.parameters.getParameter(AjerryParameters::gateBypass)->getValue() > 0.5f);
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::reverbRoom)->getValue()
                    - 0.25f) < 0.01f);
+
+    const auto encodeTree = [](juce::ValueTree tree)
+    {
+        juce::MemoryBlock encoded;
+        if (const auto xml = tree.createXml())
+            juce::AudioProcessor::copyXmlToBinary(*xml, encoded);
+        return encoded;
+    };
+
+    // Missing known parameters keep factory defaults; unknown IDs are ignored.
+    auto partialTree = source.parameters.copyState();
+    partialTree.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+    for (int i = partialTree.getNumChildren() - 1; i >= 0; --i)
+        if (partialTree.getChild(i).getProperty("id").toString() != AjerryParameters::spotAmount)
+            partialTree.removeChild(i, nullptr);
+    partialTree.getChildWithProperty("id", AjerryParameters::spotAmount)
+        .setProperty("value", 0.42, nullptr);
+    juce::ValueTree unknownParameter("PARAM");
+    unknownParameter.setProperty("id", "unknown.parameter", nullptr);
+    unknownParameter.setProperty("value", 0.91, nullptr);
+    partialTree.addChild(unknownParameter, -1, nullptr);
+
+    const float defaultCompRatio = source.parameters.getParameter(
+        AjerryParameters::compRatio)->getDefaultValue();
+    const auto partialBinary = encodeTree(partialTree);
+    AJERRYAudioProcessor partialRestore;
+    partialRestore.setStateInformation(partialBinary.getData(),
+                                        static_cast<int>(partialBinary.getSize()));
+    CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
+                   - 0.42f) < 0.01f);
+    CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::compRatio)->getValue()
+                   - defaultCompRatio) < 0.001f);
+
+    // Unsupported future versions and malformed blobs are ignored safely.
+    auto futureTree = source.parameters.copyState();
+    futureTree.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion + 1, nullptr);
+    futureTree.getChildWithProperty("id", AjerryParameters::spotAmount)
+        .setProperty("value", 0.91, nullptr);
+    const auto futureBinary = encodeTree(futureTree);
+    AJERRYAudioProcessor futureRestore;
+    futureRestore.setStateInformation(futureBinary.getData(),
+                                       static_cast<int>(futureBinary.getSize()));
+    CHECK(futureRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue() < 0.001f);
+
+    const char malformedBytes[] = "not-an-ajerry-state";
+    AJERRYAudioProcessor malformedRestore;
+    malformedRestore.setStateInformation(malformedBytes, sizeof(malformedBytes));
+    CHECK(malformedRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
+          < 0.001f);
 }
 
 } // namespace
