@@ -539,3 +539,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Measure MPM queue lag and pitch-result age at 44.1/48 kHz and supported host block sizes.
 4. Complete PSOLA formant/transient/stereo objective tests and the eight-stage bypass/automation/state/telemetry audit.
 5. Verify locked GUI unchanged and complete VST3/AAX host validation when SDKs/runners are available.
+
+
+### CI retry after GATE worker test commit
+- Re-ran failed jobs for VST3 workflow `47691625564` and locked-GUI workflow `47691625490` (attempt 2).
+- Both retries again failed before runner allocation. Windows, Linux, and locked-GUI jobs each report `runner_id: 0` and an empty `steps` array.
+- No compiler, linker, DSP-test, or GUI-verification output was produced. This remains an external Actions runner-startup blocker; the newly added worker lifecycle test is committed but unexecuted.
+- Do not mark the test or build green. Continue with source-level deterministic coverage while preserving this validation blocker in the release checklist.
