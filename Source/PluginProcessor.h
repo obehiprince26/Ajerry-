@@ -109,6 +109,7 @@ private:
     juce::IIRFilter eqPeakFilters[4][2];
     juce::AudioBuffer<float> delayBuffer;
     int delayWritePosition = 0;
+    float delaySamplesSmoothed = 13230.0f;
     juce::AudioBuffer<float> doublerBuffer;
     int doublerWritePosition = 0;
     juce::Reverb reverbProcessor;
