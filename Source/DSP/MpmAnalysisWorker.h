@@ -19,7 +19,7 @@ namespace ajerry::dsp
 class MpmAnalysisWorker final : private juce::Thread
 {
 public:
-    static constexpr std::size_t hopSize = MpmPitchTracker::windowSize / 4;
+    static constexpr std::size_t hopSize = MpmPitchTracker::windowSize / 3; // 512 samples at the 1536-sample window.
     static constexpr std::size_t bpmHistorySize = 6000; // 60 s at 100 x 10 ms frames.
 
     MpmAnalysisWorker() : juce::Thread("AJERRY MPM analysis") {}
