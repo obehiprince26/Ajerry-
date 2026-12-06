@@ -669,6 +669,7 @@ void testMpmWorkerCancellationGenerationAndOverflow()
         CHECK(worker.push(0.0f, 72, static_cast<std::uint64_t>(i)));
     CHECK(!worker.push(0.0f, 72, 65534));
     CHECK(worker.droppedSamples() == 1);
+    CHECK(worker.maximumQueueLagSamples() >= 60000);
     CHECK(worker.failedCaptureSession() == 72);
     CHECK(worker.sessionGeneration() == initialGeneration + 1);
     CHECK(!worker.hasPitch());
@@ -746,6 +747,7 @@ void testMpmWorkerGenerationAndOverflowProtocol()
         juce::Thread::sleep(1);
     }
     CHECK(captureFinalised);
+    CHECK(orderedWorker.lastConsumedSamplePosition() >= 2047);
     orderedWorker.stop();
 }
 
