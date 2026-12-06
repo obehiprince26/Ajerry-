@@ -282,8 +282,12 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float percentileDb = -120.0f
                 + (static_cast<float>(juce::jmin<std::size_t>(percentileBin, 59)) + 0.5f) * 2.0f;
             const float noiseCrestDb = juce::jmax(0.0f, percentileDb - noiseDb);
+            // More variable room noise needs deeper closed-state attenuation.
+            // Keep a useful minimum reduction in a quiet, stable room and scale
+            // the suggestion from the measured 95th-percentile crest above RMS.
+            // The user still chooses the actual RANGE; this is guidance only.
             const float rangeSuggestion = juce::jlimit(-60.0f, -12.0f,
-                -18.0f - juce::jmax(0.0f, noiseCrestDb - 12.0f) * 0.75f);
+                -(12.0f + noiseCrestDb * 0.75f));
             gateSuggestedRangeDb.store(rangeSuggestion, std::memory_order_relaxed);
             gateAnalysisComplete.store(true, std::memory_order_release);
             gateListenEnabled.store(false, std::memory_order_release);
