@@ -239,3 +239,22 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Made the test tone-generator lambda's sample-rate capture explicit in commit e3e0044b451a4c13bbe5fe5e6cc00bfb9f01a0f5 to avoid compiler ambiguity.
 - Re-fetched the updated test and implementation-status files from main after the commits.
 - The latest workflow for the status checkpoint (47687133124) also failed before runner allocation (runner_id 0, no steps). This remains a hosted-runner blocker; source compilation is still unverified.
+
+## Work session checkpoint — 2026-12-06 (GATE failure-handshake batch)
+
+### GATE LISTEN failure-path fixes
+- Changed GateListenWorker::beginCapture() to return an explicit success/failure result. The processor now marks a capture active only when the begin event was actually accepted by the bounded queue; a full queue no longer creates a phantom active capture.
+- When a finish marker is consumed but the 6,000-frame statistics validation fails, the worker now publishes the failed session ID. Previously this path could leave the processor waiting indefinitely for completedSession().
+- The processor now handles worker failure for both in-progress and submitted captures, clears the pending state, stops LISTEN, and resets the displayed capture sample count for the failed attempt.
+- Commits: worker 4109ba84cc471070194a9f340642f791ccaabd51; processor e8942cddd7554e69cfb01dfb0b1d94097a3a06bf.
+- Existing deterministic statistics tests already cover incomplete capture rejection. The new worker/processor handshake itself still requires a runnable JUCE test/build environment.
+- No GUI changes. No master-reference changes. No automatic writes to GATE THRESHOLD or RANGE.
+
+### Validation
+- Re-fetch both modified files from main and verify the new return path and failed-session handling.
+- Check the newest Actions run. If it again fails before runner allocation, record the infrastructure blocker; do not report a compile/test pass.
+
+### Next implementation batch
+1. Add a testable, JUCE-independent capture lifecycle protocol so begin/frame/finish/cancel/overflow and stale-session outcomes can be tested deterministically.
+2. Add low-frequency MPM boundary tests at both supported sample rates and reconcile any 1024-window limitation with the locked master specification before changing algorithmic latency.
+3. Continue PSOLA objective tests (pitch error, latency, formant envelope, transient recovery, stereo phase/coherence) and the eight-stage/state/GUI audit.
