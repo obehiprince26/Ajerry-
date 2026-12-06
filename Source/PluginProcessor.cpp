@@ -103,21 +103,15 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     spotAnalysisLocked.store(false, std::memory_order_relaxed);
     spotSamplesCaptured = 0;
     beatConfidence.store(0.0f, std::memory_order_relaxed);
-    beatOnsetHistory.fill(0.0f);
     spotCaptureSession = 0;
     spotCaptureInProgress = false;
+    spotCaptureSubmitted = false;
     hasCompletedSpotAnalysis = false;
     mpmWorker.clearKeyCandidate();
     spotCandidateKey.store(-1, std::memory_order_relaxed);
     spotCandidateScale.store(0, std::memory_order_relaxed);
     spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(false, std::memory_order_relaxed);
-    beatOnsetWritePosition = 0;
-    beatOnsetFramesCollected = 0;
-    beatOnsetAnalysisCountdown = 0;
-    beatFrameSampleCount = 0;
-    beatFrameSquareSum = 0.0;
-    previousBeatFrameEnergy = 0.0f;
 }
 
 void AJERRYAudioProcessor::releaseResources()
@@ -198,9 +192,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // SPOT beat detector: analyse only while LISTEN is active. Reset is consumed
     // on the audio thread so history is never concurrently mutated by the GUI.
     const bool spotListening = spotListenEnabled.load(std::memory_order_relaxed);
-    if (spotAnalysisResetRequested.exchange(false, std::memory_order_acq_rel))
+    const bool resetRequested = spotAnalysisResetRequested.exchange(false, std::memory_order_acq_rel);
+    if (resetRequested && !spotCaptureSubmitted)
     {
-        beatOnsetHistory.fill(0.0f);
         ++spotCaptureSession;
         if (spotCaptureSession == 0)
             ++spotCaptureSession;
@@ -209,29 +203,28 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCandidateScale.store(0, std::memory_order_relaxed);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
-        beatOnsetWritePosition = 0;
-        beatOnsetFramesCollected = 0;
-        beatOnsetAnalysisCountdown = 0;
-        beatFrameSampleCount = 0;
-        beatFrameSquareSum = 0.0;
-        previousBeatFrameEnergy = 0.0f;
-        pendingDetectedBpm = 0.0f;
-        pendingBeatConfidence = 0.0f;
         spotSamplesCaptured = 0;
         spotCaptureInProgress = true;
+        spotCaptureSubmitted = false;
         // Preserve the last completed BPM/confidence result until this new
         // 60-second capture is finalised. Keep MPM pitch tracking continuous.
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
+    }
+    else if (resetRequested && spotCaptureSubmitted)
+    {
+        // A second LISTEN request cannot interrupt a completed capture while
+        // its ordered worker finalisation is still pending.
+        spotListenEnabled.store(false, std::memory_order_release);
     }
     // Stopping LISTEN must retain the completed result and lock. A fresh LISTEN
     // request performs the reset above on the audio thread before capturing again.
     // A cancelled LISTEN session is discarded; it cannot replace the previous
     // completed BPM/confidence result or leave a partial key candidate.
     if (spotCaptureInProgress && !spotListening
-        && !spotAnalysisLocked.load(std::memory_order_relaxed))
+        && !spotAnalysisLocked.load(std::memory_order_relaxed) && !spotCaptureSubmitted)
     {
+        mpmWorker.finishCapture(spotCaptureSession, false);
         spotCaptureInProgress = false;
-        mpmWorker.beginKeyCapture(0);
         spotCandidateKey.store(-1, std::memory_order_relaxed);
         spotCandidateScale.store(0, std::memory_order_relaxed);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
@@ -239,18 +232,15 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
     }
     const bool spotCaptureActive = spotListening
-        && !spotAnalysisLocked.load(std::memory_order_relaxed);
+        && !spotAnalysisLocked.load(std::memory_order_relaxed) && !spotCaptureSubmitted;
 
-    const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
     const auto captureLimit = static_cast<std::uint64_t>(std::max(1.0, activeSampleRate * 60.0));
     const int spotSamplesThisBlock = spotCaptureActive
         ? static_cast<int>(std::min<std::uint64_t>(static_cast<std::uint64_t>(samples),
             captureLimit - std::min(spotSamplesCaptured, captureLimit))) : 0;
 
-    // MPM pitch tracking is continuous, independently of the 60-second
-    // BPM/confidence LISTEN capture. This keeps pitch analysis alive before,
-    // during and after LISTEN as required by the master reference. The worker
-    // owns the fixed-window analysis; processBlock only performs bounded FIFO pushes.
+    // MPM and the 60-second BPM/key analyses share the background worker.
+    // Only bounded mono FIFO pushes and the exact capture sample count occur here.
     if (inputChannels > 0)
     {
         for (int sample = 0; sample < samples; ++sample)
@@ -264,122 +254,38 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     }
     if (spotCaptureActive)
-    for (int sample = 0; sample < spotSamplesThisBlock; ++sample)
-    {
-        double monoSquare = 0.0;
-        for (int channel = 0; channel < inputChannels; ++channel)
-        {
-            const float value = buffer.getReadPointer(channel)[sample];
-            monoSquare += static_cast<double>(value) * static_cast<double>(value);
-        }
-        if (inputChannels > 0)
-            beatFrameSquareSum += monoSquare / static_cast<double>(inputChannels);
-        ++beatFrameSampleCount;
-
-        if (beatFrameSampleCount >= beatFrameLength)
-        {
-            const float frameEnergy = inputChannels > 0
-                ? static_cast<float>(std::sqrt(beatFrameSquareSum / beatFrameSampleCount)) : 0.0f;
-            const float onset = juce::jmax(0.0f, frameEnergy - previousBeatFrameEnergy);
-            previousBeatFrameEnergy = frameEnergy * 0.92f;
-            beatOnsetHistory[static_cast<size_t>(beatOnsetWritePosition)] = onset;
-            beatOnsetWritePosition = (beatOnsetWritePosition + 1) % static_cast<int>(beatOnsetHistory.size());
-            beatOnsetFramesCollected = juce::jmin(static_cast<int>(beatOnsetHistory.size()),
-                                                   beatOnsetFramesCollected + 1);
-            beatFrameSampleCount = 0;
-            beatFrameSquareSum = 0.0;
-
-            const bool finalCaptureFrame = spotSamplesCaptured
-                + static_cast<std::uint64_t>(sample + 1) >= captureLimit;
-            if (++beatOnsetAnalysisCountdown >= 50 || finalCaptureFrame)
-            {
-                beatOnsetAnalysisCountdown = 0;
-                if (beatOnsetFramesCollected >= 400) // Evaluate the complete captured history, not only this block's level.
-                {
-                    double mean = 0.0;
-                    for (int i = 0; i < beatOnsetFramesCollected; ++i)
-                    {
-                        const int index = (beatOnsetWritePosition - 1 - i
-                            + static_cast<int>(beatOnsetHistory.size())) % static_cast<int>(beatOnsetHistory.size());
-                        mean += beatOnsetHistory[static_cast<size_t>(index)];
-                    }
-                    mean /= static_cast<double>(beatOnsetFramesCollected);
-
-                    double bestScore = 0.0;
-                    double secondBestScore = 0.0;
-                    int bestLag = 0;
-                    for (int lag = 30; lag <= 100; ++lag) // 60..200 BPM at 100 frames/sec
-                    {
-                        double cross = 0.0;
-                        double energyA = 0.0;
-                        double energyB = 0.0;
-                        const int count = beatOnsetFramesCollected - lag;
-                        for (int i = 0; i < count; ++i)
-                        {
-                            const int indexA = (beatOnsetWritePosition - 1 - i
-                                + static_cast<int>(beatOnsetHistory.size())) % static_cast<int>(beatOnsetHistory.size());
-                            const int indexB = (beatOnsetWritePosition - 1 - i - lag
-                                + static_cast<int>(beatOnsetHistory.size()) * 2) % static_cast<int>(beatOnsetHistory.size());
-                            const double a = beatOnsetHistory[static_cast<size_t>(indexA)] - mean;
-                            const double b = beatOnsetHistory[static_cast<size_t>(indexB)] - mean;
-                            cross += a * b;
-                            energyA += a * a;
-                            energyB += b * b;
-                        }
-                        const double denominator = std::sqrt(energyA * energyB) + 1.0e-12;
-                        const double score = cross / denominator;
-                        if (score > bestScore)
-                        {
-                            secondBestScore = bestScore;
-                            bestScore = score;
-                            bestLag = lag;
-                        }
-                        else if (std::abs(lag - bestLag) > 2 && score > secondBestScore)
-                        {
-                            secondBestScore = score;
-                        }
-                    }
-
-                    const double prominence = juce::jlimit(0.0, 1.0,
-                        (bestScore - secondBestScore) / (std::abs(bestScore) + 1.0e-9));
-                    const float confidence = static_cast<float>(juce::jlimit(0.0, 1.0,
-                        bestScore * (0.65 + 0.35 * prominence)));
-                    if (bestLag > 0 && confidence >= 0.12f)
-                    {
-                        pendingDetectedBpm = 6000.0f / static_cast<float>(bestLag);
-                        pendingBeatConfidence = confidence;
-                    }
-                    else
-                    {
-                        pendingDetectedBpm = 0.0f;
-                        pendingBeatConfidence = confidence;
-                    }
-                }
-                else
-                {
-                    pendingDetectedBpm = 0.0f;
-                    pendingBeatConfidence = 0.0f;
-                }
-            }
-        }
-    }
-    if (spotCaptureActive)
     {
         spotSamplesCaptured += static_cast<std::uint64_t>(spotSamplesThisBlock);
-        if (spotSamplesCaptured >= captureLimit)
+        if (spotSamplesCaptured >= captureLimit && !spotCaptureSubmitted)
         {
-            // Complete one 60-second capture, freeze its final BPM/confidence,
-            // and release LISTEN so the next press starts a fresh session.
-            // Publish only after the complete 60-second listening window.
-            detectedBpm.store(pendingDetectedBpm, std::memory_order_release);
-            beatConfidence.store(pendingBeatConfidence, std::memory_order_release);
-            hasCompletedSpotAnalysis = true;
-            spotCaptureInProgress = false;
-            spotAnalysisLocked.store(true, std::memory_order_release);
-            spotListenEnabled.store(false, std::memory_order_release);
+            spotCaptureSubmitted = true;
+            mpmWorker.finishCapture(spotCaptureSession, true);
         }
     }
 
+    // The ordered end marker is consumed only after every captured sample.
+    // Keep the previous completed result visible until worker finalisation.
+    if (spotCaptureSubmitted
+        && mpmWorker.completedCaptureSession() == spotCaptureSession)
+    {
+        detectedBpm.store(mpmWorker.completedBpm(), std::memory_order_release);
+        beatConfidence.store(mpmWorker.completedBeatConfidence(), std::memory_order_release);
+        hasCompletedSpotAnalysis = true;
+        spotCaptureInProgress = false;
+        spotCaptureSubmitted = false;
+        spotAnalysisLocked.store(true, std::memory_order_release);
+        spotListenEnabled.store(false, std::memory_order_release);
+    }
+    else if (spotCaptureSubmitted
+        && mpmWorker.failedCaptureSession() == spotCaptureSession)
+    {
+        // FIFO overflow or a failed end marker invalidates the new capture.
+        // Preserve the previous completed result instead of publishing partial data.
+        spotCaptureInProgress = false;
+        spotCaptureSubmitted = false;
+        spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
+        spotListenEnabled.store(false, std::memory_order_release);
+    }
     const float livePitchHz = mpmWorker.frequencyHz();
     const float livePitchClarity = mpmWorker.clarity();
     spotPitchHz.store(livePitchHz, std::memory_order_relaxed);
