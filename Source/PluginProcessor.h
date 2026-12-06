@@ -70,6 +70,8 @@ private:
     int beatFrameSampleCount = 0;
     double beatFrameSquareSum = 0.0;
     float previousBeatFrameEnergy = 0.0f;
+    float pendingDetectedBpm = 0.0f;
+    float pendingBeatConfidence = 0.0f;
     juce::IIRFilter eqHighPassFilters[2];
     juce::IIRFilter eqLowPassFilters[2];
     juce::IIRFilter eqPeakFilters[4][2];
