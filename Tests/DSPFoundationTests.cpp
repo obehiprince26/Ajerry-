@@ -371,6 +371,12 @@ void testMpmPitchFrameFreshness()
     CHECK(isPitchFrameFresh(12048, 10000, maxAge));
     CHECK(!isPitchFrameFresh(12049, 10000, maxAge));
     CHECK(!isPitchFrameFresh(9999, 10000, maxAge));
+
+    using ajerry::dsp::isAnalysisGenerationCurrent;
+    CHECK(isAnalysisGenerationCurrent(7, 7, 7));
+    CHECK(!isAnalysisGenerationCurrent(8, 7, 8)); // stale worker publication
+    CHECK(!isAnalysisGenerationCurrent(7, 7, 8)); // reset during snapshot read
+    CHECK(!isAnalysisGenerationCurrent(7, 8, 7)); // future-generation publication
 }
 void testTransportDiscontinuityTracker()
 {
