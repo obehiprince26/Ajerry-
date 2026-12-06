@@ -1,0 +1,470 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+namespace ajerry::dsp
+{
+
+// Streaming, pitch-synchronous overlap-add shifter for monophonic vocals.
+//
+// MPM supplies F0 and clarity. This class independently finds waveform
+// epochs, extracts two-period Hann-windowed grains, and overlap-adds them at
+// the corrected synthesis period. The waveform inside each grain is not
+// resampled, which is the basis of the formant-envelope preservation approach.
+// The result still requires objective vocal/formant testing before any product
+// claim is made.
+//
+// All storage is allocated in prepare(). processBlock() is bounded and does
+// not allocate, lock, wait, or perform I/O.
+class SpotProEngine final
+{
+public:
+    static constexpr float minimumClarity = 0.80f;
+    static constexpr float minimumFrequencyHz = 45.0f;
+    static constexpr float maximumFrequencyHz = 1000.0f;
+
+    void prepare(double sampleRate, int /*maxBlockSize*/)
+    {
+        sampleRate_ = std::isfinite(sampleRate) ? std::max(8000.0, sampleRate) : 44100.0;
+        inputRingSize_ = std::max(2048, static_cast<int>(std::ceil(sampleRate_ * 0.12)));
+        outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.20)));
+        latencySamples_ = std::max(1, static_cast<int>(std::ceil(sampleRate_ * 0.050)));
+
+        for (int ch = 0; ch < kMaxChannels; ++ch)
+        {
+            inputRing_[static_cast<size_t>(ch)].assign(static_cast<size_t>(inputRingSize_), 0.0f);
+            outputAccum_[static_cast<size_t>(ch)].assign(static_cast<size_t>(outputRingSize_), 0.0f);
+        }
+
+        outputWeight_.assign(static_cast<size_t>(outputRingSize_), 0.0f);
+        voicedDelay_.assign(static_cast<size_t>(inputRingSize_), 0.0f);
+
+        amountSmoother_.reset(sampleRate_, 0.015);
+        amountSmoother_.setCurrentAndTargetValue(0.0f);
+        activeSmoother_.reset(sampleRate_, 0.010);
+        activeSmoother_.setCurrentAndTargetValue(1.0f);
+        voicedSmoother_.reset(sampleRate_, 0.005);
+        voicedSmoother_.setCurrentAndTargetValue(0.0f);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& channel : inputRing_)
+            std::fill(channel.begin(), channel.end(), 0.0f);
+        for (auto& channel : outputAccum_)
+            std::fill(channel.begin(), channel.end(), 0.0f);
+        std::fill(outputWeight_.begin(), outputWeight_.end(), 0.0f);
+        std::fill(voicedDelay_.begin(), voicedDelay_.end(), 0.0f);
+
+        sampleClock_ = 0;
+        centsSmoothed_ = 0.0f;
+        sourcePeriod_ = sampleRate_ / 220.0f;
+        expectedAnalysisMark_ = 0.0;
+        previousSourceMark_ = 0.0;
+        latestSourceMark_ = 0.0;
+        nextSynthesisSourceTime_ = 0.0;
+        haveAnalysisMark_ = false;
+        haveSourceMark_ = false;
+        inputWritePosition_ = 0;
+        amountSmoother_.setCurrentAndTargetValue(0.0f);
+        activeSmoother_.setCurrentAndTargetValue(1.0f);
+        voicedSmoother_.setCurrentAndTargetValue(0.0f);
+    }
+
+    int getLatencySamples() const noexcept { return latencySamples_; }
+
+    // Scale modes: 0 = Major, 1 = Natural Minor, 2 = Chromatic.
+    static float computeTargetCents(float hz, int rootKey, int scaleMode) noexcept
+    {
+        if (!(std::isfinite(hz) && hz >= minimumFrequencyHz && hz <= maximumFrequencyHz))
+            return 0.0f;
+
+        rootKey = std::clamp(rootKey, 0, 11);
+        scaleMode = std::clamp(scaleMode, 0, 2);
+
+        const float midi = 69.0f + 12.0f * std::log2(hz / 440.0f);
+        if (scaleMode == 2)
+        {
+            const float nearest = std::round(midi);
+            return std::clamp((nearest - midi) * 100.0f, -1200.0f, 1200.0f);
+        }
+
+        static constexpr std::array<int, 7> major { 0, 2, 4, 5, 7, 9, 11 };
+        static constexpr std::array<int, 7> minor { 0, 2, 3, 5, 7, 8, 10 };
+        const auto& scale = scaleMode == 1 ? minor : major;
+
+        const int centre = static_cast<int>(std::round(midi));
+        float bestNote = static_cast<float>(centre);
+        float bestDistance = 1000.0f;
+
+        for (int note = centre - 12; note <= centre + 12; ++note)
+        {
+            const int pitchClass = ((note - rootKey) % 12 + 12) % 12;
+            if (std::find(scale.begin(), scale.end(), pitchClass) == scale.end())
+                continue;
+
+            const float distance = std::abs(midi - static_cast<float>(note));
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestNote = static_cast<float>(note);
+            }
+        }
+
+        return std::clamp((bestNote - midi) * 100.0f, -1200.0f, 1200.0f);
+    }
+
+    void processBlock(juce::AudioBuffer<float>& buffer,
+                      float detectedHz,
+                      float clarity,
+                      bool pitchValid,
+                      float amountPercent,
+                      float speedPercent,
+                      int rootKey,
+                      int scaleMode,
+                      bool bypass) noexcept
+    {
+        const int channels = std::min(buffer.getNumChannels(), kMaxChannels);
+        activeChannels_ = std::max(1, channels);
+        const int samples = buffer.getNumSamples();
+        if (channels <= 0 || samples <= 0 || inputRingSize_ <= 0 || outputRingSize_ <= 0)
+            return;
+
+        const bool voiced = pitchValid && std::isfinite(detectedHz)
+            && std::isfinite(clarity) && clarity >= minimumClarity
+            && detectedHz >= minimumFrequencyHz && detectedHz <= maximumFrequencyHz;
+
+        const float amountTarget = std::clamp(amountPercent * 0.01f, 0.0f, 1.0f);
+        amountSmoother_.setTargetValue(amountTarget);
+        activeSmoother_.setTargetValue(bypass ? 0.0f : 1.0f);
+
+        const float speed = std::clamp(speedPercent * 0.01f, 0.0f, 1.0f);
+        // Master semantics: 0% is slow/transparent, 100% is fast correction.
+        const float responseSeconds = 0.004f + (1.0f - speed) * (1.0f - speed) * 0.346f;
+        const float correctionCoefficient = 1.0f - std::exp(
+            -1.0f / static_cast<float>(sampleRate_ * responseSeconds));
+        const float releaseCoefficient = 1.0f - std::exp(
+            -1.0f / static_cast<float>(sampleRate_ * 0.035));
+
+        float targetCents = 0.0f;
+        if (voiced)
+        {
+            targetCents = computeTargetCents(detectedHz, rootKey, scaleMode);
+            const float requestedPeriod = static_cast<float>(sampleRate_) / detectedHz;
+            if (std::isfinite(requestedPeriod))
+                sourcePeriod_ += (requestedPeriod - sourcePeriod_) * 0.20f;
+        }
+        else
+        {
+            // Invalid/unvoiced frames are never used to create new grains.
+            haveAnalysisMark_ = false;
+            haveSourceMark_ = false;
+        }
+
+        for (int i = 0; i < samples; ++i)
+        {
+            const float amount = amountSmoother_.getNextValue();
+            const float active = activeSmoother_.getNextValue();
+
+            if (voiced)
+                centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
+            else
+                centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
+
+            const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
+                                                         -1200.0f, 1200.0f) / 1200.0f);
+            const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
+
+            float mono = 0.0f;
+            for (int ch = 0; ch < kMaxChannels; ++ch)
+            {
+                const float input = ch < channels ? buffer.getSample(ch, i) : 0.0f;
+                const float safeInput = std::isfinite(input) ? input : 0.0f;
+                inputRing_[static_cast<size_t>(ch)][static_cast<size_t>(inputWritePosition_)] = safeInput;
+                if (ch < channels)
+                    mono += safeInput;
+            }
+            mono /= static_cast<float>(channels);
+            const bool locallyVoiced = voiced && hasLocalPeriodicity();
+            voicedDelay_[static_cast<size_t>(inputWritePosition_)] = locallyVoiced ? 1.0f : 0.0f;
+
+            if (locallyVoiced && !bypass && amountTarget > 0.0001f)
+                updatePitchMarksAndSchedule(mono, synthesisPeriod);
+            else if (!locallyVoiced)
+            {
+                haveAnalysisMark_ = false;
+                haveSourceMark_ = false;
+            }
+
+            // Read the fixed-latency dry path and the already scheduled OLA
+            // output at the same output time. This keeps bypass transitions
+            // phase/time aligned with the wet path.
+            const std::int64_t delayedInputTime = sampleClock_ - latencySamples_;
+            const float delayedVoiced = delayedInputTime >= 0
+                ? voicedDelay_[ringIndex(delayedInputTime, inputRingSize_)] : 0.0f;
+            voicedSmoother_.setTargetValue(delayedVoiced);
+            const float voicedMix = voicedSmoother_.getNextValue();
+
+            float wet[kMaxChannels] { 0.0f, 0.0f };
+            const size_t outputIndex = ringIndex(sampleClock_, outputRingSize_);
+            const float weight = outputWeight_[outputIndex];
+            const bool hasWet = weight > 1.0e-5f;
+
+            for (int ch = 0; ch < kMaxChannels; ++ch)
+            {
+                const float dry = delayedInputTime >= 0 && ch < channels
+                    ? inputRing_[static_cast<size_t>(ch)][ringIndex(delayedInputTime, inputRingSize_)]
+                    : 0.0f;
+                if (hasWet)
+                    wet[ch] = outputAccum_[static_cast<size_t>(ch)][outputIndex] / weight;
+
+                if (ch < channels)
+                {
+                    const float mix = hasWet ? amount * active * voicedMix : 0.0f;
+                    buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
+                }
+                outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
+            }
+            outputWeight_[outputIndex] = 0.0f;
+
+            inputWritePosition_ = (inputWritePosition_ + 1) % inputRingSize_;
+            ++sampleClock_;
+        }
+    }
+
+private:
+    static constexpr int kMaxChannels = 2;
+
+    static size_t ringIndex(std::int64_t absoluteSample, int size) noexcept
+    {
+        const auto modulus = static_cast<std::int64_t>(size);
+        auto index = absoluteSample % modulus;
+        if (index < 0)
+            index += modulus;
+        return static_cast<size_t>(index);
+    }
+
+    float readInputLinear(int channel, double absolutePosition) const noexcept
+    {
+        if (absolutePosition < 0.0 || !std::isfinite(absolutePosition))
+            return 0.0f;
+
+        const auto base = static_cast<std::int64_t>(std::floor(absolutePosition));
+        const float fraction = static_cast<float>(absolutePosition - static_cast<double>(base));
+        const size_t indexA = ringIndex(base, inputRingSize_);
+        const size_t indexB = ringIndex(base + 1, inputRingSize_);
+        const auto& ring = inputRing_[static_cast<size_t>(channel)];
+        return ring[indexA] + fraction * (ring[indexB] - ring[indexA]);
+    }
+
+    float readMonoAt(std::int64_t absoluteSample) const noexcept
+    {
+        if (absoluteSample < 0)
+            return 0.0f;
+        const size_t index = ringIndex(absoluteSample, inputRingSize_);
+        float sum = 0.0f;
+        for (int ch = 0; ch < activeChannels_; ++ch)
+            sum += inputRing_[static_cast<size_t>(ch)][index];
+        return sum / static_cast<float>(activeChannels_);
+    }
+    bool hasLocalPeriodicity() const noexcept
+    {
+        constexpr int windowSize = 24;
+        const int lag = static_cast<int>(std::lround(sourcePeriod_));
+        if (lag < 8 || sampleClock_ < static_cast<std::int64_t>(lag + windowSize))
+            return false;
+
+        double meanA = 0.0;
+        double meanB = 0.0;
+        for (int i = 0; i < windowSize; ++i)
+        {
+            meanA += readMonoAt(sampleClock_ - i);
+            meanB += readMonoAt(sampleClock_ - i - lag);
+        }
+        meanA /= windowSize;
+        meanB /= windowSize;
+
+        double covariance = 0.0;
+        double energyA = 0.0;
+        double energyB = 0.0;
+        for (int i = 0; i < windowSize; ++i)
+        {
+            const double a = readMonoAt(sampleClock_ - i) - meanA;
+            const double b = readMonoAt(sampleClock_ - i - lag) - meanB;
+            covariance += a * b;
+            energyA += a * a;
+            energyB += b * b;
+        }
+        const double normalizer = std::sqrt(energyA * energyB);
+        if (normalizer < 1.0e-12 || energyA < 1.0e-8)
+            return false;
+        const double periodicity = covariance / normalizer;
+        const double rms = std::sqrt(energyA / static_cast<double>(windowSize));
+        return periodicity >= 0.55 && rms >= 1.0e-4;
+    }
+
+    bool findWaveformEpoch(double expected, int radius, double& epoch) const noexcept
+    {
+        const auto centre = static_cast<std::int64_t>(std::llround(expected));
+        const auto first = std::max<std::int64_t>(0, centre - radius);
+        const auto last = centre + radius;
+        if (last < first || last - first > 512)
+            return false;
+
+        float bestValue = -std::numeric_limits<float>::max();
+        std::int64_t bestIndex = -1;
+        for (auto index = first; index <= last; ++index)
+        {
+            const float value = readMonoAt(index);
+            if (value > bestValue)
+            {
+                bestValue = value;
+                bestIndex = index;
+            }
+        }
+
+        if (bestIndex < 1 || bestValue < 1.0e-5f)
+            return false;
+
+        const float left = readMonoAt(bestIndex - 1);
+        const float centreValue = readMonoAt(bestIndex);
+        const float right = readMonoAt(bestIndex + 1);
+        const float denominator = left - 2.0f * centreValue + right;
+        float fractional = 0.0f;
+        if (std::abs(denominator) > 1.0e-12f)
+            fractional = 0.5f * (left - right) / denominator;
+        fractional = std::clamp(fractional, -0.5f, 0.5f);
+        epoch = static_cast<double>(bestIndex) + fractional;
+        return true;
+    }
+
+    void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
+    {
+        const float period = std::clamp(sourcePeriod_,
+            static_cast<float>(sampleRate_ / maximumFrequencyHz),
+            static_cast<float>(sampleRate_ / minimumFrequencyHz));
+        const int radius = std::clamp(static_cast<int>(std::lround(period * 0.12f)), 2, 256);
+
+        if (!haveAnalysisMark_)
+        {
+            expectedAnalysisMark_ = static_cast<double>(sampleClock_)
+                                  - static_cast<double>(period)
+                                  - static_cast<double>(radius);
+            haveAnalysisMark_ = true;
+        }
+
+        // Wait until the right side of the two-period source grain is in the
+        // input history before extracting it. The fixed 50 ms latency leaves
+        // room for this look-ahead at the supported low-F0 boundary.
+        const double requiredTime = expectedAnalysisMark_ + period + radius;
+        if (static_cast<double>(sampleClock_) < requiredTime)
+            return;
+
+        double detectedEpoch = 0.0;
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, detectedEpoch))
+        {
+            expectedAnalysisMark_ += period;
+            return;
+        }
+
+        if (!haveSourceMark_)
+        {
+            previousSourceMark_ = detectedEpoch;
+            latestSourceMark_ = detectedEpoch;
+            nextSynthesisSourceTime_ = detectedEpoch;
+            haveSourceMark_ = true;
+        }
+        else
+        {
+            previousSourceMark_ = latestSourceMark_;
+            latestSourceMark_ = detectedEpoch;
+        }
+
+        // Generate synthesis epochs at the corrected period. For upward
+        // correction a source grain can be reused; for downward correction
+        // some source epochs are skipped. Source grains themselves remain
+        // un-resampled, preserving their local spectral envelope.
+        int scheduled = 0;
+        while (nextSynthesisSourceTime_ <= latestSourceMark_ && scheduled < 4)
+        {
+            const double distanceToPrevious = std::abs(nextSynthesisSourceTime_ - previousSourceMark_);
+            const double distanceToLatest = std::abs(nextSynthesisSourceTime_ - latestSourceMark_);
+            const double selectedSourceMark = distanceToPrevious <= distanceToLatest
+                ? previousSourceMark_ : latestSourceMark_;
+
+            scheduleGrain(selectedSourceMark, period,
+                          nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+            nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
+            ++scheduled;
+        }
+
+        expectedAnalysisMark_ = detectedEpoch + period;
+    }
+
+    void scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
+    {
+        const int halfLength = std::clamp(static_cast<int>(std::ceil(period)), 16,
+                                          static_cast<int>(inputRingSize_ / 3));
+        const auto outputCentre = static_cast<std::int64_t>(std::llround(synthesisCentre));
+
+        for (int offset = -halfLength; offset <= halfLength; ++offset)
+        {
+            const float normalized = static_cast<float>(offset) / static_cast<float>(halfLength);
+            const float window = 0.5f + 0.5f * std::cos(juce::MathConstants<float>::pi * normalized);
+            if (window <= 0.0f)
+                continue;
+
+            const std::int64_t outputSample = outputCentre + offset;
+            // Never write into an output sample already emitted. The prepare()
+            // latency is chosen so valid grains are scheduled strictly ahead.
+            if (outputSample <= sampleClock_
+                || outputSample >= sampleClock_ + outputRingSize_ - 1)
+                continue;
+
+            const size_t outputIndex = ringIndex(outputSample, outputRingSize_);
+            outputWeight_[outputIndex] += window;
+            for (int ch = 0; ch < kMaxChannels; ++ch)
+            {
+                const float source = readInputLinear(ch, sourceMark + static_cast<double>(offset));
+                outputAccum_[static_cast<size_t>(ch)][outputIndex] += source * window;
+            }
+        }
+    }
+
+    double sampleRate_ = 44100.0;
+    int inputRingSize_ = 0;
+    int outputRingSize_ = 0;
+    int latencySamples_ = 0;
+    int inputWritePosition_ = 0;
+    std::int64_t sampleClock_ = 0;
+
+    std::array<std::vector<float>, kMaxChannels> inputRing_;
+    std::array<std::vector<float>, kMaxChannels> outputAccum_;
+    std::vector<float> outputWeight_;
+    std::vector<float> voicedDelay_;
+
+    float sourcePeriod_ = 200.0f;
+    float centsSmoothed_ = 0.0f;
+    double expectedAnalysisMark_ = 0.0;
+    double previousSourceMark_ = 0.0;
+    double latestSourceMark_ = 0.0;
+    double nextSynthesisSourceTime_ = 0.0;
+    bool haveAnalysisMark_ = false;
+    bool haveSourceMark_ = false;
+    int activeChannels_ = 2;
+
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amountSmoother_;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> activeSmoother_;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> voicedSmoother_;
+};
+
+} // namespace ajerry::dsp
