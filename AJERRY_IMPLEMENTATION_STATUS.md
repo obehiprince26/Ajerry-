@@ -134,3 +134,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add deterministic transport/session tests where the playhead state can be injected, including stop/start, seek, loop wrap, and missing host timing fields.
 3. Continue SPOT MPM confidence, three-frame median, octave-transition and continuous-correction verification.
 4. Continue PSOLA latency/formant/transient/stereo validation, then audit all eight stage controls, bypass, automation, presets and telemetry.
+
+
+### Follow-up hardening and repository verification
+- Split the RMS-only and RMS-plus-peak statistics APIs so a negative supplied peak is rejected rather than treated as an omitted value; added the corresponding regression assertion.
+- Ensure the worker clears its active capture ID when a failed complete marker is consumed.
+- Re-fetched and verified the latest source files on `main`. The locked GUI source is unchanged (same blob SHA as the baseline), and the canonical master reference is unchanged (blob `c4107ed01f8250a9eb7ab88e19f98ac3dff61667`).
+- Latest VST3 run `47682626029` again failed before runner allocation (`runner_id: 0`, no steps, no logs). This does not establish whether the new code compiles. Tests/build remain unverified.
+- Next code-review focus after validation: SPOT pitch confidence/median/octave transitions and continuous correction during LISTEN; then objective PSOLA and eight-stage host validation.
