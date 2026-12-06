@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "DSP/PitchFrameFreshness.h"
 
 #include <algorithm>
 #include <cmath>
@@ -664,8 +665,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const auto pitchSamplePosition = mpmWorker.pitchSamplePosition();
     constexpr std::uint64_t maximumPitchAgeSamples =
         2u * ajerry::dsp::MpmPitchTracker::windowSize;
-    const bool pitchResultFresh = mpmAudioSamplePosition >= pitchSamplePosition
-        && (mpmAudioSamplePosition - pitchSamplePosition) <= maximumPitchAgeSamples;
+    const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
+        mpmAudioSamplePosition, pitchSamplePosition, maximumPitchAgeSamples);
     const bool spotPitchValid = mpmWorker.hasPitch() && pitchResultFresh
         && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity;
     spotPitchHz.store(spotHz, std::memory_order_relaxed);
