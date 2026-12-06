@@ -23,10 +23,23 @@ public:
     static constexpr std::size_t bpmHistorySize = 6000; // 60 s at 100 x 10 ms frames.
 
     MpmAnalysisWorker() : juce::Thread("AJERRY MPM analysis") {}
-    ~MpmAnalysisWorker() override { stopThread(1000); }
+    ~MpmAnalysisWorker() override { stop(); }
 
-    void start() { if (!isThreadRunning()) startThread(); }
-    void stop() { if (isThreadRunning()) stopThread(1000); }
+    void start()
+    {
+        if (!isThreadRunning())
+            startThread();
+    }
+
+    // The SPSC indices may only be reset after both producer and consumer
+    // have stopped. Never leave a timed-out worker alive across a prepare or
+    // release cycle, and never carry stale queued audio into the next session.
+    void stop()
+    {
+        if (isThreadRunning())
+            stopThread(-1);
+        fifo_.resetWhenStopped();
+    }
 
     // True stream discontinuity/sample-rate reinitialisation only. LISTEN does
     // not reset the continuous MPM tracker.
