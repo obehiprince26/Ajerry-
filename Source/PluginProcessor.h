@@ -109,6 +109,11 @@ public:
     std::atomic<int> levelHistoryWritePosition { 0 };
 
 private:
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gateThresholdSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gateRangeSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compThresholdSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compRatioSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> softenAmountSmoothed;
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
     float eqHighPassSmoothed = 80.0f;
