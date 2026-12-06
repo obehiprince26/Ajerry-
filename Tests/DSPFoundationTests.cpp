@@ -181,6 +181,55 @@ void testSpotPsolaPitchCorrection()
         CHECK(std::isfinite(output[static_cast<size_t>(i)]));
 }
 
+template <double sampleRate>
+void testSpotFixedLatency()
+{
+    constexpr int blockSize = 128;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    const int expectedLatency = static_cast<int>(std::ceil(sampleRate * 0.050));
+    CHECK(engine.getLatencySamples() == expectedLatency);
+
+    juce::AudioBuffer<float> block(2, blockSize);
+    const int totalSamples = expectedLatency + blockSize * 2;
+    int observedLeft = -1;
+    int observedRight = -1;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        block.clear();
+        if (offset == 0)
+        {
+            block.setSample(0, 0, 0.75f);
+            block.setSample(1, 0, -0.25f);
+        }
+
+        engine.processBlock(block, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const int absolute = offset + i;
+            const float left = block.getSample(0, i);
+            const float right = block.getSample(1, i);
+            if (std::abs(left) > 1.0e-6f)
+            {
+                CHECK(observedLeft == -1);
+                observedLeft = absolute;
+                CHECK(std::abs(left - 0.75f) < 1.0e-6f);
+            }
+            if (std::abs(right) > 1.0e-6f)
+            {
+                CHECK(observedRight == -1);
+                observedRight = absolute;
+                CHECK(std::abs(right + 0.25f) < 1.0e-6f);
+            }
+        }
+    }
+
+    CHECK(observedLeft == expectedLatency);
+    CHECK(observedRight == expectedLatency);
+}
+
 void testSpotDryAndBypassRemainFinite()
 {
     constexpr double sampleRate = 48000.0;
@@ -399,6 +448,8 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotPsolaPitchCorrection();
+    testSpotFixedLatency<rate441>();
+    testSpotFixedLatency<rate48>();
     testSpotDryAndBypassRemainFinite();
     testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
