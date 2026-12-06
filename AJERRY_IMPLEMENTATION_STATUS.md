@@ -202,3 +202,18 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add deterministic regression coverage for exact 60-second MPM/BPM capture boundaries, incomplete/cancelled captures, queue overflow, and stale-session rejection.
 3. Continue the MPM confidence/median/octave-transition audit, then PSOLA quality/latency/stereo tests.
 4. Keep the GUI and master reference unchanged.
+
+
+## Work session checkpoint — 2026-12-06 19:45 UTC
+
+### MPM pitch-stability regression coverage
+- Added deterministic tests for the rolling three-frame MPM median using a 220 Hz / 440 Hz / 330 Hz sequence.
+- Added a legitimate one-octave transition assertion to ensure the median filter does not pin the detected pitch after a real register change.
+- Test commit: 4d0cefea03edeb9f9b63821320f1a23550a58851.
+- This is regression coverage only; no MPM DSP algorithm or GUI change was made.
+- **Validation NOT VERIFIED:** GitHub Actions retry for run 47686822676 again failed before runner allocation (runner_id 0, empty steps). The new test has not executed and no successful compile is claimed.
+
+### Next implementation task
+1. Add deterministic tests for MPM capture-window sample boundaries and capture cancellation/overflow/stale-session behavior using a testable capture protocol helper.
+2. Continue the worker/session audit; in particular, verify that a failed MPM queue push always invalidates the in-progress capture and cannot leave the GUI waiting on a submitted session.
+3. Continue PSOLA objective quality/latency/stereo verification, then the eight-stage, preset, bypass, automation, telemetry, and locked-GUI audit.
