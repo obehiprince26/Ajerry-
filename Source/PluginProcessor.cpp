@@ -57,6 +57,7 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
+    transportTracker.reset();
     mpmWorker.setSampleRate(activeSampleRate);
     mpmWorker.resetSession();
     mpmWorker.start();
