@@ -699,3 +699,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Commit: `e2acd5a6abe2d40bcc00b106b3f30f49bb15a005`.
 - The PSOLA transient test commit triggered VST3 run `47693939276` and locked-GUI run `47693939353`. Both first attempts failed before runner allocation (zero steps, runner ID 0); both have been retried and are queued on attempt 2.
 - No build, test, or locked-GUI result is green at this checkpoint.
+
+
+### GATE worker FIFO-overflow regression
+- Added deterministic overflow coverage to `testGateListenWorkerEventProtocol()`: with the worker consumer stopped, the test queues the begin event and all 8,190 remaining usable entries in the 8,191-entry FIFO, forces one rejected frame, checks the failed-session marker, advances the generation, then starts the worker and confirms stale queued events cannot publish a completion.
+- Commit: `b32922ecdf779d6605d895b8a9e4690860ac9de4`.
+- **Validation NOT VERIFIED:** the threaded worker test is committed but not compiled or executed.
