@@ -4,6 +4,16 @@ project(AJERRY_Channel_Strip VERSION 0.1.0 LANGUAGES CXX)
 
 include(CTest)
 
+# AAX is opt-in because the proprietary SDK is not present in ordinary VST3 builds.
+option(AJERRY_BUILD_AAX "Build the AAX plug-in format (requires the Avid AAX SDK)" OFF)
+set(AJERRY_PLUGIN_FORMATS ${AJERRY_PLUGIN_FORMATS})
+if(AJERRY_BUILD_AAX)
+    if(NOT JUCE_AAX_SDK_PATH)
+        message(FATAL_ERROR "AJERRY_BUILD_AAX=ON requires JUCE_AAX_SDK_PATH to point to the Avid AAX SDK.")
+    endif()
+    list(APPEND AJERRY_PLUGIN_FORMATS AAX)
+endif()
+
 # JUCE is expected as a sibling directory at the repository root.
 add_subdirectory(JUCE)
 
