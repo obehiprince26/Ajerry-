@@ -164,16 +164,17 @@ public:
             if (std::isfinite(requestedPeriod))
                 targetSourcePeriod = requestedPeriod;
         }
-        // Smooth in sample time, not once per host block. A per-block 20%
-        // update makes pitch-period response depend on the DAW block size.
-        const float sourcePeriodCoefficient = 1.0f - std::exp(
-            -1.0f / static_cast<float>(sampleRate_ * 0.010));
         else
         {
             // Invalid/unvoiced frames are never used to create new grains.
             haveAnalysisMark_ = false;
             haveSourceMark_ = false;
         }
+
+        // Smooth in sample time, not once per host block. A per-block 20%
+        // update makes pitch-period response depend on the DAW block size.
+        const float sourcePeriodCoefficient = 1.0f - std::exp(
+            -1.0f / static_cast<float>(sampleRate_ * 0.010));
 
         for (int i = 0; i < samples; ++i)
         {
