@@ -632,3 +632,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add PSOLA formant-envelope and transient-preservation regression cases using deterministic synthetic voiced signals.
 3. Audit parameter-state serialization and per-stage bypass/automation coverage.
 4. Measure actual CPU, queue age, pitch latency and SPOT end-to-end latency at 44.1/48 kHz and 64/128/256/512 block sizes.
+
+
+### CI retry and eight-stage bypass source audit
+- Retried the VST3 build workflow `47692966123` and locked-GUI workflow `47692966128` after the CMake test dependency correction.
+- Both second attempts again failed before runner allocation: Linux DSP/VST3, Windows VST3, and locked-GUI jobs each report `runner_id: 0` and zero steps. No configure, compiler, linker, test, or GUI output exists to diagnose.
+- Audited all eight stage bypass parameter bindings in `PluginProcessor.cpp`: GATE, SPOT, EQ, COMP, SOFTEN, DOUBLER, DELAY, and REVERB are all retrieved from APVTS and referenced in their processing paths. This is a source-level presence audit, not a dynamic automation/bypass test.
+- State serialization is implemented through APVTS `copyState`/XML and a version-aware `setStateInformation` restore path with defaulting, unknown-ID rejection, finite-value validation, and normalized-value clamping. It still needs a processor-level round-trip test.
+- The next engineering batch remains PSOLA spectral-envelope/transient regression tests and processor-level parameter-state/bypass automation tests. Actual CPU/latency/host measurements still require a working build and host environment.
