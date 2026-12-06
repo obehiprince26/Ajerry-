@@ -233,11 +233,20 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             static_cast<std::uint64_t>(samples), remaining));
         for (int sample = 0; sample < count; ++sample)
         {
-            float linked = 0.0f;
+            // Measure the mean channel power for the room-noise floor, while
+            // retaining the linked peak for transient/crest-factor analysis.
+            // Using the maximum channel as the RMS input overstates stereo
+            // ambience and makes the suggested threshold unnecessarily high.
+            double channelPower = 0.0;
+            float linkedPeak = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
-                linked = juce::jmax(linked, std::abs(buffer.getReadPointer(channel)[sample]));
-            gateListenSumSquares += static_cast<double>(linked) * static_cast<double>(linked);
-            gateListenPeak = juce::jmax(gateListenPeak, linked);
+            {
+                const float value = buffer.getReadPointer(channel)[sample];
+                channelPower += static_cast<double>(value) * static_cast<double>(value);
+                linkedPeak = juce::jmax(linkedPeak, std::abs(value));
+            }
+            gateListenSumSquares += channelPower / static_cast<double>(inputChannels);
+            gateListenPeak = juce::jmax(gateListenPeak, linkedPeak);
         }
         const auto totalCaptured = captured + static_cast<std::uint64_t>(count);
         gateListenSamplesCaptured.store(totalCaptured, std::memory_order_release);
