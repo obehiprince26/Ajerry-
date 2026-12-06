@@ -1,4 +1,5 @@
 #include "../Source/DSP/MpmPitchTracker.h"
+#include "../Source/DSP/MpmAnalysisWorker.h"
 #include "../Source/DSP/PitchFrameFreshness.h"
 #include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/GateListenWorker.h"
@@ -640,6 +641,48 @@ void testGateListenWorkerEventProtocol()
     worker.stop();
 }
 
+
+void testMpmWorkerCancellationGenerationAndOverflow()
+{
+    using ajerry::dsp::MpmAnalysisWorker;
+
+    MpmAnalysisWorker worker;
+    const auto initialGeneration = worker.sessionGeneration();
+
+    // Cancellation marker is accepted in FIFO order. Starting a new key
+    // capture must clear any candidate from the prior session.
+    worker.beginKeyCapture(71);
+    CHECK(worker.finishCapture(71, false));
+    CHECK(!worker.hasKeyCandidate());
+    CHECK(worker.candidateCaptureSession() == 0);
+
+    worker.beginKeyCapture(72);
+    CHECK(!worker.hasKeyCandidate());
+    CHECK(worker.candidateCaptureSession() == 0);
+
+    // Without starting the consumer, fill the bounded SPSC queue exactly to
+    // capacity, then force one overflow. This makes the overflow path
+    // deterministic and verifies that the active capture is failed and the
+    // analysis generation advances instead of publishing partial evidence.
+    for (std::size_t i = 0; i < 65535; ++i)
+        CHECK(worker.push(0.0f, 72, static_cast<std::uint64_t>(i)));
+    CHECK(!worker.push(0.0f, 72, 65535));
+    CHECK(worker.droppedSamples() == 1);
+    CHECK(worker.failedCaptureSession() == 72);
+    CHECK(worker.sessionGeneration() == initialGeneration + 1);
+    CHECK(!worker.hasPitch());
+    CHECK(!worker.hasKeyCandidate());
+
+    // A stream reset starts a clean epoch and clears failed/completed session
+    // tokens. Old queued entries carry the previous generation and are stale.
+    worker.resetSession();
+    CHECK(worker.sessionGeneration() == initialGeneration + 2);
+    CHECK(worker.failedCaptureSession() == 0);
+    CHECK(worker.completedCaptureSession() == 0);
+    CHECK(!worker.hasPitch());
+    CHECK(!worker.hasKeyCandidate());
+}
+
 } // namespace
 
 int main()
@@ -686,6 +729,7 @@ int main()
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
+    testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
     testTransportDiscontinuityTracker();
 
