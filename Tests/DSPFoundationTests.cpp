@@ -1,4 +1,5 @@
 #include "../Source/DSP/MpmPitchTracker.h"
+#include "../Source/DSP/PitchFrameFreshness.h"
 #include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
@@ -361,6 +362,16 @@ void testSpotStereoLinkAndInvalidTelemetry()
 }
 
 
+void testMpmPitchFrameFreshness()
+{
+    using ajerry::dsp::isPitchFrameFresh;
+    constexpr std::uint64_t maxAge = 2048;
+    CHECK(isPitchFrameFresh(10000, 10000, maxAge));
+    CHECK(isPitchFrameFresh(10001, 10000, maxAge));
+    CHECK(isPitchFrameFresh(12048, 10000, maxAge));
+    CHECK(!isPitchFrameFresh(12049, 10000, maxAge));
+    CHECK(!isPitchFrameFresh(9999, 10000, maxAge));
+}
 void testTransportDiscontinuityTracker()
 {
     using ajerry::dsp::TransportDiscontinuityTracker;
@@ -526,6 +537,7 @@ int main()
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
+    testMpmPitchFrameFreshness();
     testTransportDiscontinuityTracker();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
