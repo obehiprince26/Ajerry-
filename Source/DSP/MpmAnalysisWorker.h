@@ -209,6 +209,8 @@ private:
         ++evidenceFrames;
 
         const auto candidate = estimateKey(histogram, evidenceFrames);
+        if (activeCaptureSession_.load(std::memory_order_acquire) != frameSession)
+            return;
         candidateKey_.store(candidate.key, std::memory_order_relaxed);
         candidateScale_.store(candidate.scale, std::memory_order_relaxed);
         keyConfidence_.store(candidate.confidence, std::memory_order_relaxed);
@@ -280,7 +282,8 @@ private:
                         break;
                     }
 
-                if (oneCaptureSession)
+                if (oneCaptureSession
+                    && activeGeneration == sessionGeneration_.load(std::memory_order_acquire))
                     accumulateKeyEvidence(result, frameSession, activeKeySession,
                                           chromaHistogram, chromaEvidenceFrames);
 
