@@ -711,3 +711,17 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - VST3 workflow `47694076361` and locked-GUI workflow `47694076419` were triggered by the GATE overflow regression commit.
 - Both first attempts failed before runner allocation. Retried both; attempt 2 also failed before runner allocation. All jobs report `runner_id: 0`, zero steps, and no compiler/test output.
 - This provides no evidence either for or against the new test/source correctness. Keep all recent DSP tests marked unverified.
+
+
+## Work session checkpoint — 2026-12-06 (processor automation and state integration test)
+
+- Added `testProcessorParameterAutomationAndStateRoundTrip()` using the actual `AJERRYAudioProcessor`, not a mock APVTS.
+- It checks all eight stage bypass parameters exist and report automatable, changes representative float/bool/choice parameters, serializes the processor state, restores it into a fresh processor instance, and verifies the normalized parameter values round-trip.
+- Linked the DSP test executable against the AJERRY shared-code target so the test exercises the real processor implementation.
+- Commits: integration test `c80d631a`; CMake link `77d5837c`.
+- **Validation NOT VERIFIED:** this adds processor-level test coverage but has not compiled or executed. Linking the test target to the plugin code must be confirmed by the next real CMake build; any concrete linker/compiler diagnostic should be fixed before proceeding to release verification.
+
+### Next ordered work
+1. Verify the new processor-linked test target configures and links; fix any actual diagnostic from CI.
+2. Add negative state-restore tests for malformed XML, unknown parameter IDs, missing IDs/defaults, and unsupported future state versions.
+3. Complete harmonic-rich PSOLA formant-envelope regression and then run the full test/build matrix.
