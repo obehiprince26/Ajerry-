@@ -183,3 +183,22 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Obtain a real hosted runner and execute DSP tests plus the VST3 build; fix only concrete compiler/test failures.
 2. Continue the MPM exact 60-second capture, confidence/median, and octave-transition regression audit.
 3. Continue PSOLA objective latency/formant/transient/stereo tests, then the eight-stage/preset/telemetry audit.
+
+## Work session checkpoint — 2026-12-06 19:41 UTC
+
+### MPM worker lifecycle hardening
+- Replaced the MPM worker's one-second shutdown timeout with a complete stop (stopThread(-1)), and made the destructor use the same stop path.
+- After the worker has fully stopped, stop() now resets its SPSC FIFO using the FIFO's documented stopped-only reset operation. This prevents stale queued audio from being carried into a later prepare/release lifecycle.
+- prepareToPlay() now stops the MPM worker before changing the analysis sample rate/session generation and restarting it. This makes re-prepare/sample-rate transitions explicit and ensures the FIFO reset happens only while the consumer is stopped.
+- Commits on main: worker lifecycle 2927c296fea5c98b79dba2707bb5c81b927fd982; processor prepare ordering 206f5da3ab12d196bbedef83121408729e961382.
+- VALIDATION NOT VERIFIED. The source edits are committed, but a new successful compile and DSP test run are still required. Do not mark this task complete until CI executes the tests and Windows VST3 build.
+
+### CI status
+- Retried workflow run 47686601420 (attempt 2). At the time of this checkpoint, GitHub reported the retry as queued with no runner allocated yet. This retry is not evidence of a successful build.
+- The two MPM lifecycle commits also trigger fresh workflow runs; inspect their results and logs before proceeding.
+
+### Next implementation task
+1. Verify the MPM worker lifecycle change with a real build and tests; fix any concrete diagnostic.
+2. Add deterministic regression coverage for exact 60-second MPM/BPM capture boundaries, incomplete/cancelled captures, queue overflow, and stale-session rejection.
+3. Continue the MPM confidence/median/octave-transition audit, then PSOLA quality/latency/stereo tests.
+4. Keep the GUI and master reference unchanged.
