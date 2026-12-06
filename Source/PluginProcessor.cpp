@@ -81,6 +81,16 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     }
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
+    gateListenEnabled.store(false, std::memory_order_relaxed);
+    gateListenResetRequested.store(false, std::memory_order_relaxed);
+    gateAnalysisComplete.store(false, std::memory_order_relaxed);
+    gateCurrentlyOpen.store(true, std::memory_order_relaxed);
+    gateSuggestedThresholdDb.store(0.0f, std::memory_order_relaxed);
+    gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
+    gateNoiseFloorDb.store(-120.0f, std::memory_order_relaxed);
+    gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    gateListenSumSquares = 0.0;
+    gateListenPeak = 0.0f;
     compressorEnvelopeDb = -120.0f;
     compressorPeakEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
@@ -188,6 +198,53 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     inputQuality.store(quality, std::memory_order_relaxed);
     inputSignalPresent.store(signalPresent, std::memory_order_relaxed);
+
+    // GATE LISTEN: capture exactly 60 seconds of incoming room-noise audio.
+    // Accumulation is sample-counted and remains on the audio thread; no locks,
+    // allocations, or UI-thread access to the running statistics are used.
+    if (gateListenResetRequested.exchange(false, std::memory_order_acq_rel))
+    {
+        gateListenSumSquares = 0.0;
+        gateListenPeak = 0.0f;
+        gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
+        gateAnalysisComplete.store(false, std::memory_order_release);
+    }
+    if (gateListenEnabled.load(std::memory_order_relaxed)
+        && !gateAnalysisComplete.load(std::memory_order_relaxed)
+        && inputChannels > 0)
+    {
+        const auto captureLimit = static_cast<std::uint64_t>(
+            std::max(1.0, activeSampleRate * 60.0));
+        const auto captured = gateListenSamplesCaptured.load(std::memory_order_relaxed);
+        const auto remaining = captureLimit - std::min(captured, captureLimit);
+        const int count = static_cast<int>(std::min<std::uint64_t>(
+            static_cast<std::uint64_t>(samples), remaining));
+        for (int sample = 0; sample < count; ++sample)
+        {
+            float linked = 0.0f;
+            for (int channel = 0; channel < inputChannels; ++channel)
+                linked = juce::jmax(linked, std::abs(buffer.getReadPointer(channel)[sample]));
+            gateListenSumSquares += static_cast<double>(linked) * static_cast<double>(linked);
+            gateListenPeak = juce::jmax(gateListenPeak, linked);
+        }
+        const auto totalCaptured = captured + static_cast<std::uint64_t>(count);
+        gateListenSamplesCaptured.store(totalCaptured, std::memory_order_release);
+        if (totalCaptured >= captureLimit)
+        {
+            const double meanSquare = gateListenSumSquares
+                / static_cast<double>(juce::jmax<std::uint64_t>(1, captureLimit));
+            const float rms = static_cast<float>(std::sqrt(juce::jmax(0.0, meanSquare)));
+            const float noiseDb = juce::Decibels::gainToDecibels(rms, -120.0f);
+            const float thresholdSuggestion = juce::jlimit(-60.0f, 0.0f, noiseDb + 6.0f);
+            gateNoiseFloorDb.store(noiseDb, std::memory_order_relaxed);
+            gateSuggestedThresholdDb.store(thresholdSuggestion, std::memory_order_relaxed);
+            // Keep the attenuation suggestion conservative; the user remains
+            // responsible for setting the RANGE knob as specified by the master.
+            gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
+            gateAnalysisComplete.store(true, std::memory_order_release);
+            gateListenEnabled.store(false, std::memory_order_release);
+        }
+    }
 
     // SPOT beat detector: analyse only while LISTEN is active. Reset is consumed
     // on the audio thread so history is never concurrently mutated by the GUI.
@@ -333,6 +390,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         if (!gateBypassed)
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= gateGain;
+        gateCurrentlyOpen.store(gateBypassed || gateEnvelope >= thresholdLinear, std::memory_order_relaxed);
     }
 
     // SPOT PRO is the second stage. MPM supplies F0/clarity telemetry only;
