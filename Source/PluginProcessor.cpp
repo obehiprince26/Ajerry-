@@ -952,8 +952,14 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     const float previousInput = inputPeakLinear.load(std::memory_order_relaxed);
     const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
-    inputPeakLinear.store(juce::jmax(inputPeak, previousInput * 0.88f), std::memory_order_relaxed);
-    outputPeakLinear.store(juce::jmax(outputPeak, previousOutput * 0.88f), std::memory_order_relaxed);
+    // Use a time-based peak decay rather than a fixed per-block multiplier.
+    // This keeps the live IN/OUT meter response consistent across host block sizes.
+    const float meterPeakDecay = static_cast<float>(std::exp(
+        -static_cast<double>(samples) / (0.250 * juce::jmax(1.0, activeSampleRate))));
+    inputPeakLinear.store(juce::jmax(inputPeak, previousInput * meterPeakDecay),
+                          std::memory_order_relaxed);
+    outputPeakLinear.store(juce::jmax(outputPeak, previousOutput * meterPeakDecay),
+                           std::memory_order_relaxed);
 
     // Publish real input/output block levels for the editor's scrolling analysis traces.
     // Atomic slots keep the audio and message threads independent without locks or allocation.
