@@ -106,9 +106,7 @@ private:
     float doublerWetSmoothed = 0.0f;
     float reverbWetSmoothed = 0.0f;
     std::array<float, 6000> beatOnsetHistory {};
-    std::array<double, 12> spotChromaHistogram {};
-    int spotChromaEvidenceFrames = 0;
-    int spotKeyAnalysisCountdown = 0;
+    std::uint32_t spotCaptureSession = 0;
     int beatOnsetWritePosition = 0;
     int beatOnsetFramesCollected = 0;
     int beatOnsetAnalysisCountdown = 0;
