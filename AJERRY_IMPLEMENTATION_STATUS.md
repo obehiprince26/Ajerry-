@@ -705,3 +705,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Added deterministic overflow coverage to `testGateListenWorkerEventProtocol()`: with the worker consumer stopped, the test queues the begin event and all 8,190 remaining usable entries in the 8,191-entry FIFO, forces one rejected frame, checks the failed-session marker, advances the generation, then starts the worker and confirms stale queued events cannot publish a completion.
 - Commit: `b32922ecdf779d6605d895b8a9e4690860ac9de4`.
 - **Validation NOT VERIFIED:** the threaded worker test is committed but not compiled or executed.
+
+
+### CI result after GATE overflow coverage
+- VST3 workflow `47694076361` and locked-GUI workflow `47694076419` were triggered by the GATE overflow regression commit.
+- Both first attempts failed before runner allocation. Retried both; attempt 2 also failed before runner allocation. All jobs report `runner_id: 0`, zero steps, and no compiler/test output.
+- This provides no evidence either for or against the new test/source correctness. Keep all recent DSP tests marked unverified.
