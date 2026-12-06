@@ -95,10 +95,20 @@ public:
         if (!accepted)
         {
             droppedSamples_.fetch_add(1, std::memory_order_relaxed);
-            if (captureSession != 0)
-                failedCaptureSession_.store(captureSession, std::memory_order_release);
+
+            // A completed LISTEN end marker can still be waiting in this FIFO
+            // while subsequent untagged live-pitch samples are published. If
+            // one of those pushes overflows, invalidate that pending capture
+            // too; otherwise its ordered end marker becomes stale when the
+            // generation advances and the processor can wait forever.
+            const auto pendingCapture = captureSession != 0
+                ? captureSession
+                : activeCaptureSession_.load(std::memory_order_acquire);
+            if (pendingCapture != 0)
+                failedCaptureSession_.store(pendingCapture, std::memory_order_release);
 
             sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+            activeCaptureSession_.store(0, std::memory_order_release);
             frequencyHz_.store(0.0f, std::memory_order_release);
             clarity_.store(0.0f, std::memory_order_release);
             hasPitch_.store(false, std::memory_order_release);
