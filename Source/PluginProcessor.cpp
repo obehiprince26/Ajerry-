@@ -76,11 +76,17 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     {
         eqHighPassFilters[channel].reset();
         eqLowPassFilters[channel].reset();
+        softenHighPassFilters[channel].reset();
+        softenHighPassFilters[channel].setCoefficients(
+            juce::IIRCoefficients::makeHighPass(activeSampleRate, 5600.0, 0.707));
         for (int band = 0; band < 4; ++band)
             eqPeakFilters[band][channel].reset();
     }
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
+    gateHoldSamplesRemaining = 0;
+    softenEnvelope[0] = softenEnvelope[1] = 0.0f;
+    doublerLfoPhase = 0.0f;
     gateListenEnabled.store(false, std::memory_order_relaxed);
     gateListenResetRequested.store(false, std::memory_order_relaxed);
     gateAnalysisComplete.store(false, std::memory_order_relaxed);
@@ -89,6 +95,9 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
     gateNoiseFloorDb.store(-120.0f, std::memory_order_relaxed);
     gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    eqLearningPosition.store(0.25f, std::memory_order_relaxed);
+    softenLearningPosition.store(0.25f, std::memory_order_relaxed);
+    doublerLearningPosition.store(0.25f, std::memory_order_relaxed);
     gateListenSumSquares = 0.0;
     gateListenPeak = 0.0f;
     compressorEnvelopeDb = -120.0f;
@@ -240,7 +249,11 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             gateSuggestedThresholdDb.store(thresholdSuggestion, std::memory_order_relaxed);
             // Keep the attenuation suggestion conservative; the user remains
             // responsible for setting the RANGE knob as specified by the master.
-            gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
+            // Recommend deeper attenuation only when the measured room floor is higher.
+            // The suggestion is bounded by the master range and never changes the user's knob.
+            const float rangeSuggestion = juce::jlimit(-48.0f, -12.0f,
+                -24.0f - (noiseDb + 60.0f) * 0.4f);
+            gateSuggestedRangeDb.store(rangeSuggestion, std::memory_order_relaxed);
             gateAnalysisComplete.store(true, std::memory_order_release);
             gateListenEnabled.store(false, std::memory_order_release);
         }
@@ -370,6 +383,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const float attackCoefficient = static_cast<float>(std::exp(-1.0 / (0.010 * sampleRate)));
     const float releaseCoefficient = static_cast<float>(std::exp(-1.0 / (0.100 * sampleRate)));
     const float gainSmoothingCoefficient = static_cast<float>(std::exp(-1.0 / (0.005 * sampleRate)));
+    const int gateHoldSamples = juce::jmax(1, static_cast<int>(std::lround(sampleRate * 0.050)));
 
     for (int sample = 0; sample < samples; ++sample)
     {
@@ -382,15 +396,20 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         gateEnvelope = envelopeCoefficient * gateEnvelope
                      + (1.0f - envelopeCoefficient) * linkedPeak;
 
-        const float targetGain = (!gateBypassed && gateEnvelope < thresholdLinear)
-            ? closedGain : 1.0f;
+        if (gateEnvelope >= thresholdLinear)
+            gateHoldSamplesRemaining = gateHoldSamples;
+        else if (gateHoldSamplesRemaining > 0)
+            --gateHoldSamplesRemaining;
+        const bool gateOpen = gateBypassed || gateEnvelope >= thresholdLinear
+                           || gateHoldSamplesRemaining > 0;
+        const float targetGain = (!gateBypassed && !gateOpen) ? closedGain : 1.0f;
         gateGain = gainSmoothingCoefficient * gateGain
                  + (1.0f - gainSmoothingCoefficient) * targetGain;
 
         if (!gateBypassed)
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= gateGain;
-        gateCurrentlyOpen.store(gateBypassed || gateEnvelope >= thresholdLinear, std::memory_order_relaxed);
+        gateCurrentlyOpen.store(gateOpen, std::memory_order_relaxed);
     }
 
     // SPOT PRO is the second stage. MPM supplies F0/clarity telemetry only;
@@ -462,6 +481,44 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
         }
     }
+
+    // EQ learning feedback combines measured post-EQ headroom with the actual
+    // gain/Q profile. It is a quality-risk estimate, not a loudness meter.
+    if (!eqBypassed && inputChannels > 0 && samples > 0)
+    {
+        float peakAfterEq = 0.0f;
+        double energyAfterEq = 0.0;
+        int clippedAfterEq = 0;
+        for (int channel = 0; channel < inputChannels; ++channel)
+            for (int sample = 0; sample < samples; ++sample)
+            {
+                const float value = buffer.getReadPointer(channel)[sample];
+                peakAfterEq = juce::jmax(peakAfterEq, std::abs(value));
+                energyAfterEq += static_cast<double>(value) * value;
+                if (std::abs(value) >= 0.999f) ++clippedAfterEq;
+            }
+        float gainStress = 0.0f;
+        float narrowBandStress = 0.0f;
+        for (int band = 0; band < 4; ++band)
+        {
+            const float gainDb = eqBandParameters[band][0] != nullptr
+                ? eqBandParameters[band][0]->load(std::memory_order_relaxed) : 0.0f;
+            const float q = eqBandParameters[band][2] != nullptr
+                ? eqBandParameters[band][2]->load(std::memory_order_relaxed) : 0.8f;
+            gainStress += std::abs(gainDb) / 48.0f;
+            narrowBandStress += juce::jmax(0.0f, q - 1.5f) / 34.0f;
+        }
+        const float clipRatio = static_cast<float>(clippedAfterEq)
+            / static_cast<float>(juce::jmax(1, inputChannels * samples));
+        const float headroomStress = juce::jmax(0.0f, peakAfterEq - 0.90f) * 2.0f;
+        const float activity = energyAfterEq > 1.0e-10 ? 1.0f : 0.0f;
+        const float risk = juce::jlimit(0.0f, 1.0f,
+            gainStress * 0.65f + narrowBandStress + headroomStress + clipRatio * 4.0f);
+        eqLearningPosition.store(activity > 0.0f ? 0.25f + 0.75f * risk : 0.25f,
+                                 std::memory_order_relaxed);
+    }
+    else if (eqBypassed)
+        eqLearningPosition.store(0.25f, std::memory_order_relaxed);
 
     // COMP stage: linked detector, smooth gain reduction, and makeup gain.
     const auto* compThresholdParameter = this->compThresholdParameter;
@@ -541,8 +598,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             juce::jmax(compressorGain * compressorPeakGain, 1.0e-6f), -120.0f)),
         std::memory_order_relaxed);
 
-    // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
-    // This is a lightweight real-time soft-knee stage; no allocation or locking occurs here.
+    // SOFTEN stage: adaptive high-frequency reduction plus a very light soft knee.
+    // The detector and filters are preallocated; the audio callback performs no I/O or locking.
     const auto* softenAmountParameter = this->softenAmountParameter;
     const auto* softenModeParameter = this->softenModeParameter;
     const auto* softenBypassParameter = this->softenBypassParameter;
@@ -552,24 +609,139 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         (softenAmountParameter != nullptr ? softenAmountParameter->load(std::memory_order_relaxed) : 50.0f) * 0.01f);
     const int softenMode = softenModeParameter != nullptr
         ? static_cast<int>(softenModeParameter->load(std::memory_order_relaxed)) : 1;
-    const float modeDrive = softenMode == 0 ? 2.2f : softenMode == 2 ? 1.45f : 1.8f;
-    const float softenDrive = 1.0f + softenAmount * (modeDrive - 1.0f);
-    // Unity small-signal gain: dividing by drive avoids the quiet-vocal
-    // level lift caused by normalising against tanh(drive).
-    const float softenNormaliser = softenDrive;
+    const float sensitivity = softenMode == 0 ? 0.85f : softenMode == 2 ? 0.75f : 1.0f;
+    const float softenAttack = static_cast<float>(std::exp(-1.0 / (0.004 * activeSampleRate)));
+    const float softenRelease = static_cast<float>(std::exp(-1.0 / (0.075 * activeSampleRate)));
+    double softenHighEnergy = 0.0;
+    double softenTotalEnergy = 0.0;
+    double softenReductionTotal = 0.0;
+    int softenMetricSamples = 0;
     if (!softenBypassed && softenAmount > 0.0f)
     {
-        for (int channel = 0; channel < inputChannels; ++channel)
+        for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
         {
             auto* channelData = buffer.getWritePointer(channel);
             for (int sample = 0; sample < samples; ++sample)
             {
                 const float dry = channelData[sample];
-                const float softened = std::tanh(dry * softenDrive) / softenNormaliser;
-                channelData[sample] = dry + (softened - dry) * softenAmount;
+                const float high = softenHighPassFilters[channel].processSingleSampleRaw(dry);
+                const float magnitude = std::abs(high);
+                const float coefficient = magnitude > softenEnvelope[channel]
+                    ? softenAttack : softenRelease;
+                softenEnvelope[channel] = coefficient * softenEnvelope[channel]
+                    + (1.0f - coefficient) * magnitude;
+                const float threshold = 0.025f * sensitivity;
+                const float excess = juce::jmax(0.0f, softenEnvelope[channel] - threshold);
+                const float reduction = softenAmount * 0.72f
+                    * excess / (softenEnvelope[channel] + 1.0e-6f);
+                const float deEssed = dry - high * reduction;
+                const float drive = 1.0f + softenAmount * 0.35f;
+                const float rounded = std::tanh(deEssed * drive) / drive;
+                channelData[sample] = deEssed + (rounded - deEssed) * (softenAmount * 0.20f);
+                softenHighEnergy += static_cast<double>(high) * high;
+                softenTotalEnergy += static_cast<double>(dry) * dry;
+                softenReductionTotal += reduction;
+                ++softenMetricSamples;
             }
         }
     }
+    else if (softenBypassed)
+    {
+        for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
+            softenHighPassFilters[channel].reset();
+    }
+    if (!softenBypassed && softenMetricSamples > 0)
+    {
+        const float highRatio = static_cast<float>(std::sqrt(
+            softenHighEnergy / (softenTotalEnergy + 1.0e-12)));
+        const float averageReduction = static_cast<float>(
+            softenReductionTotal / static_cast<double>(softenMetricSamples));
+        const float residualHarshness = juce::jlimit(0.0f, 1.0f,
+            (highRatio - 0.16f) * 2.8f);
+        const float overSoftening = juce::jlimit(0.0f, 1.0f,
+            (averageReduction - 0.32f) * 2.0f);
+        softenLearningPosition.store(0.25f + 0.75f
+            * juce::jmax(residualHarshness, overSoftening), std::memory_order_relaxed);
+    }
+    else
+        softenLearningPosition.store(0.25f, std::memory_order_relaxed);
+
+    // DOUBLER stage: subtly modulated stereo delay taps create a moving double.
+    // The 1.2 ms modulation is bounded and interpolated to avoid zipper noise.
+    const auto* doublerMixParameter = this->doublerMixParameter;
+    const auto* doublerModeParameter = this->doublerModeParameter;
+    const auto* doublerBypassParameter = this->doublerBypassParameter;
+    const bool doublerBypassed = doublerBypassParameter != nullptr
+        && doublerBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const float doublerWet = juce::jlimit(0.0f, 1.0f,
+        (doublerMixParameter != nullptr ? doublerMixParameter->load(std::memory_order_relaxed) : 60.0f) * 0.01f);
+    const int doublerMode = doublerModeParameter != nullptr
+        ? static_cast<int>(doublerModeParameter->load(std::memory_order_relaxed)) : 1;
+    const float modeScale = doublerMode == 0 ? 0.85f : doublerMode == 2 ? 1.0f
+                             : doublerMode == 3 ? 1.12f : doublerMode == 4 ? 1.2f : 1.0f;
+    const float lfoRate = doublerMode == 0 ? 0.16f : doublerMode == 2 ? 0.24f
+                        : doublerMode == 3 ? 0.34f : doublerMode == 4 ? 0.28f : 0.22f;
+    const int doublerLength = doublerBuffer.getNumSamples();
+    const float baseDelayLeft = activeSampleRate * 0.017f * modeScale;
+    const float baseDelayRight = activeSampleRate * 0.023f * modeScale;
+    const int doublerChannels = juce::jmin(inputChannels, doublerBuffer.getNumChannels());
+    const float doublerWetTarget = doublerBypassed ? 0.0f : doublerWet;
+    const float doublerWetSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.030 * juce::jmax(1.0, activeSampleRate))));
+    double doublerLeftEnergy = 0.0;
+    double doublerRightEnergy = 0.0;
+    double doublerCrossEnergy = 0.0;
+    if (doublerLength > 1)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            doublerWetSmoothed = doublerWetSmoothing * doublerWetSmoothed
+                               + (1.0f - doublerWetSmoothing) * doublerWetTarget;
+            const float modulation = std::sin(doublerLfoPhase) * activeSampleRate * 0.0012f;
+            doublerLfoPhase += 2.0f * juce::MathConstants<float>::pi * lfoRate
+                             / static_cast<float>(juce::jmax(1.0, activeSampleRate));
+            if (doublerLfoPhase >= 2.0f * juce::MathConstants<float>::pi)
+                doublerLfoPhase -= 2.0f * juce::MathConstants<float>::pi;
+            const float delays[2] { baseDelayLeft + modulation, baseDelayRight - modulation };
+            for (int channel = 0; channel < doublerChannels; ++channel)
+            {
+                const float dry = buffer.getReadPointer(channel)[sample];
+                float readPosition = static_cast<float>(doublerWritePosition) - delays[channel];
+                while (readPosition < 0.0f) readPosition += static_cast<float>(doublerLength);
+                while (readPosition >= static_cast<float>(doublerLength)) readPosition -= static_cast<float>(doublerLength);
+                const int indexA = static_cast<int>(readPosition);
+                const int indexB = (indexA + 1) % doublerLength;
+                const float fraction = readPosition - static_cast<float>(indexA);
+                const float a = doublerBuffer.getSample(channel, indexA);
+                const float b = doublerBuffer.getSample(channel, indexB);
+                const float delayed = a + (b - a) * fraction;
+                doublerBuffer.setSample(channel, doublerWritePosition, dry);
+                buffer.getWritePointer(channel)[sample] = dry * (1.0f - doublerWetSmoothed)
+                                                           + delayed * doublerWetSmoothed;
+            }
+            if (doublerChannels >= 2)
+            {
+                const float left = buffer.getReadPointer(0)[sample];
+                const float right = buffer.getReadPointer(1)[sample];
+                doublerLeftEnergy += static_cast<double>(left) * left;
+                doublerRightEnergy += static_cast<double>(right) * right;
+                doublerCrossEnergy += static_cast<double>(left) * right;
+            }
+            doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
+        }
+    }
+    if (!doublerBypassed && doublerChannels >= 2 && samples > 0)
+    {
+        const double normaliser = std::sqrt(doublerLeftEnergy * doublerRightEnergy) + 1.0e-12;
+        const float correlation = static_cast<float>(doublerCrossEnergy / normaliser);
+        const float narrowRisk = juce::jlimit(0.0f, 1.0f, (correlation - 0.90f) / 0.10f);
+        const float phaseRisk = juce::jlimit(0.0f, 1.0f, (0.20f - correlation) / 0.20f);
+        doublerLearningPosition.store(0.25f + 0.75f * juce::jmax(narrowRisk, phaseRisk),
+                                      std::memory_order_relaxed);
+    }
+    else
+        doublerLearningPosition.store(doublerChannels < 2 && !doublerBypassed ? 0.50f : 0.25f,
+                                      std::memory_order_relaxed);
 
     // DELAY stage: preallocated circular buffer, adjustable 10-1000 ms tap,
     // wet/dry mix, and a conservative fixed feedback path for audible repeats.
@@ -623,59 +795,6 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                                                            + delayed * delayWetSmoothed;
             }
             delayWritePosition = (delayWritePosition + 1) % delayLength;
-        }
-    }
-
-    // DOUBLER stage: short stereo offsets create width without changing pitch.
-    // The selected mode adjusts the two delay taps; all storage is preallocated.
-    const auto* doublerMixParameter = this->doublerMixParameter;
-    const auto* doublerModeParameter = this->doublerModeParameter;
-    const auto* doublerBypassParameter = this->doublerBypassParameter;
-    const bool doublerBypassed = doublerBypassParameter != nullptr
-        && doublerBypassParameter->load(std::memory_order_relaxed) > 0.5f;
-    const float doublerWet = juce::jlimit(0.0f, 1.0f,
-        (doublerMixParameter != nullptr ? doublerMixParameter->load(std::memory_order_relaxed) : 60.0f) * 0.01f);
-    const int doublerMode = doublerModeParameter != nullptr
-        ? static_cast<int>(doublerModeParameter->load(std::memory_order_relaxed)) : 1;
-    const float modeScale = doublerMode == 0 ? 0.85f : doublerMode == 2 ? 1.0f
-                             : doublerMode == 3 ? 1.12f : doublerMode == 4 ? 1.2f : 1.0f;
-    const int doublerLength = doublerBuffer.getNumSamples();
-    const int delayLeft = juce::jlimit(1, doublerLength - 1,
-        static_cast<int>(activeSampleRate * 0.017f * modeScale));
-    const int delayRight = juce::jlimit(1, doublerLength - 1,
-        static_cast<int>(activeSampleRate * 0.023f * modeScale));
-    const int doublerChannels = juce::jmin(inputChannels, doublerBuffer.getNumChannels());
-    const float doublerWetTarget = doublerBypassed ? 0.0f : doublerWet;
-    const float doublerWetSmoothing = static_cast<float>(
-        std::exp(-1.0 / (0.030 * juce::jmax(1.0, activeSampleRate))));
-    if (doublerLength > 1)
-    {
-        for (int sample = 0; sample < samples; ++sample)
-        {
-            doublerWetSmoothed = doublerWetSmoothing * doublerWetSmoothed
-                               + (1.0f - doublerWetSmoothing) * doublerWetTarget;
-            const int readLeft = (doublerWritePosition - delayLeft + doublerLength) % doublerLength;
-            const int readRight = (doublerWritePosition - delayRight + doublerLength) % doublerLength;
-            for (int channel = 0; channel < doublerChannels; ++channel)
-            {
-                const float dry = buffer.getReadPointer(channel)[sample];
-                const int readPosition = channel == 0 ? readLeft : readRight;
-                const float delayed = doublerBuffer.getSample(channel, readPosition);
-                doublerBuffer.setSample(channel, doublerWritePosition, dry);
-                buffer.getWritePointer(channel)[sample] = dry * (1.0f - doublerWetSmoothed)
-                                                           + delayed * doublerWetSmoothed;
-            }
-            doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
-        }
-    }
-    else if (doublerLength > 1)
-    {
-        for (int sample = 0; sample < samples; ++sample)
-        {
-            for (int channel = 0; channel < doublerChannels; ++channel)
-                doublerBuffer.setSample(channel, doublerWritePosition,
-                                        buffer.getReadPointer(channel)[sample]);
-            doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
         }
     }
 
