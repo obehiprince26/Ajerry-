@@ -89,6 +89,10 @@ private:
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
+    float compressorMakeupSmoothed = 1.0f;
+    float delayWetSmoothed = 0.0f;
+    float doublerWetSmoothed = 0.0f;
+    float reverbWetSmoothed = 0.0f;
     std::array<float, 6000> beatOnsetHistory {};
     int beatOnsetWritePosition = 0;
     int beatOnsetFramesCollected = 0;
