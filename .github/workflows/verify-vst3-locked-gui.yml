@@ -5,6 +5,7 @@ on:
     branches:
       - build/vst3-source-foundation
       - gui/master-reference-alignment
+      - dsp/spot-pro-streaming-psola
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,10 @@ jobs:
 
       - name: Compile VST3
         run: cmake --build build --config Release --target AJERRY_VST3 --parallel
+      - name: Build and run DSP regression tests
+        run: |
+          cmake --build build --config Release --target AJERRY_DSP_Tests --parallel
+          ctest --test-dir build -C Release --output-on-failure
 
       - name: Verify VST3 artifact exists
         shell: pwsh
