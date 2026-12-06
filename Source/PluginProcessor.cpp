@@ -883,7 +883,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             else if (levelerOverDb > -3.0f)
             {
                 const float knee = levelerOverDb + 3.0f;
-                levelerReductionDb = (knee * knee / 12.0f) * (1.0f / compRatio - 1.0f);
+                levelerReductionDb = (knee * knee / 12.0f) * (1.0f / currentCompRatio - 1.0f);
             }
             const float levelerTargetGain = juce::Decibels::decibelsToGain(levelerReductionDb);
             compressorGain = compGainSmoothing * compressorGain
@@ -938,12 +938,14 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     int softenMetricSamples = 0;
     if (!softenBypassed)
     {
-        for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
+        // Advance the amount smoother once per sample and share that value
+        // across both channels to keep stereo processing time-aligned.
+        for (int sample = 0; sample < samples; ++sample)
         {
-            auto* channelData = buffer.getWritePointer(channel);
-            for (int sample = 0; sample < samples; ++sample)
+            const float softenAmount = softenAmountSmoothed.getNextValue();
+            for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
             {
-                const float softenAmount = softenAmountSmoothed.getNextValue();
+                auto* channelData = buffer.getWritePointer(channel);
                 const float dry = channelData[sample];
                 const float high = softenHighPassFilters[channel].processSingleSampleRaw(dry);
                 const float magnitude = std::abs(high);
