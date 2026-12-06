@@ -10,8 +10,8 @@ namespace ajerry::dsp
 {
 
 // Worker-owned statistics for the GATE room-noise LISTEN capture.
-// Audio-thread code must publish one RMS value per complete 10 ms frame;
-// percentile sorting and dB conversion belong on the analysis worker.
+// Audio-thread code publishes one RMS/linked-peak pair per complete 10 ms
+// frame; percentile sorting and dB conversion belong on the analysis worker.
 class GateListenStatistics final
 {
 public:
@@ -52,10 +52,13 @@ public:
         return true;
     }
 
-    bool addRmsFrame(std::uint32_t session, float rms, float peak = -1.0f) noexcept
+    bool addRmsFrame(std::uint32_t session, float rms) noexcept
     {
-        if (peak < 0.0f)
-            peak = rms;
+        return addRmsFrame(session, rms, rms);
+    }
+
+    bool addRmsFrame(std::uint32_t session, float rms, float peak) noexcept
+    {
         if (session == 0 || session != activeSession_ || frameCount_ >= requiredFrames
             || !std::isfinite(rms) || rms < 0.0f
             || !std::isfinite(peak) || peak < rms)
