@@ -981,7 +981,11 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     else if (softenBypassed)
     {
         for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
+        {
             softenHighPassFilters[channel].reset();
+            softenEnvelope[channel] = 0.0f;
+            softenBroadbandEnvelope[channel] = 0.0f;
+        }
     }
     if (!softenBypassed && softenMetricSamples > 0)
     {
@@ -1159,13 +1163,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     reverbSettings.width = 1.0f;
     reverbSettings.freezeMode = 0.0f;
     reverbProcessor.setParameters(reverbSettings);
-    if (reverbWetSmoothed > 1.0e-5f || reverbWetTarget > 1.0e-5f)
-    {
-        if (inputChannels >= 2)
-            reverbProcessor.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), samples);
-        else if (inputChannels == 1)
-            reverbProcessor.processMono(buffer.getWritePointer(0), samples);
-    }
+    // Keep the reverb network running at zero wet while bypassed so its
+    // internal delay lines continue to decay instead of freezing and
+    // reappearing as a stale tail when the stage is re-enabled.
+    if (inputChannels >= 2)
+        reverbProcessor.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), samples);
+    else if (inputChannels == 1)
+        reverbProcessor.processMono(buffer.getWritePointer(0), samples);
 
     for (int channel = inputChannels; channel < outputChannels; ++channel)
         buffer.clear(channel, 0, samples);
