@@ -15,6 +15,11 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
       ),
       parameters(*this, nullptr, "AJERRY_PARAMETERS", AjerryParameters::createLayout())
 {
+    spotAmountParameter = parameters.getRawParameterValue(AjerryParameters::spotAmount);
+    spotSpeedParameter = parameters.getRawParameterValue(AjerryParameters::spotSpeed);
+    spotKeyParameter = parameters.getRawParameterValue(AjerryParameters::spotKey);
+    spotScaleParameter = parameters.getRawParameterValue(AjerryParameters::spotScale);
+    spotBypassParameter = parameters.getRawParameterValue(AjerryParameters::spotBypass);
     eqHighPassParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
     eqLowPassParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
     gateThresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
@@ -54,6 +59,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     mpmWorker.setSampleRate(activeSampleRate);
     mpmWorker.resetSession();
     mpmWorker.start();
+    spotProEngine.prepare(activeSampleRate, samplesPerBlock);
+    setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
     delayBuffer.clear();
@@ -197,7 +204,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         beatConfidence.store(0.0f, std::memory_order_relaxed);
         spotSamplesCaptured = 0;
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
-        mpmWorker.resetSession();
+        // Keep MPM continuous across LISTEN sessions; the master requires live
+        // pitch tracking/correction before, during and after the 60-second capture.
         spotPitchHz.store(0.0f, std::memory_order_relaxed);
         spotPitchClarity.store(0.0f, std::memory_order_relaxed);
     }
@@ -381,6 +389,27 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 buffer.getWritePointer(channel)[sample] *= gateGain;
     }
 
+    // SPOT PRO is the second stage. MPM supplies F0/clarity telemetry only;
+    // the separate preallocated TD-PSOLA engine performs the actual correction.
+    // Its 50 ms latency is retained in dry, bypass and wet states.
+    const float spotHz = mpmWorker.frequencyHz();
+    const float spotClarity = mpmWorker.clarity();
+    const bool spotPitchValid = mpmWorker.hasPitch()
+        && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity;
+    spotPitchHz.store(spotHz, std::memory_order_relaxed);
+    spotPitchClarity.store(spotClarity, std::memory_order_relaxed);
+    const float spotAmount = spotAmountParameter != nullptr
+        ? spotAmountParameter->load(std::memory_order_relaxed) : 0.0f;
+    const float spotSpeed = spotSpeedParameter != nullptr
+        ? spotSpeedParameter->load(std::memory_order_relaxed) : 0.0f;
+    const int spotKey = spotKeyParameter != nullptr
+        ? static_cast<int>(spotKeyParameter->load(std::memory_order_relaxed)) : 0;
+    const int spotScale = spotScaleParameter != nullptr
+        ? static_cast<int>(spotScaleParameter->load(std::memory_order_relaxed)) : 0;
+    const bool spotBypassed = spotBypassParameter != nullptr
+        && spotBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    spotProEngine.processBlock(buffer, spotHz, spotClarity, spotPitchValid,
+                               spotAmount, spotSpeed, spotKey, spotScale, spotBypassed);
     // EQ filter stage: HP and LP controls now shape the live signal.
     // Coefficients are calculated once per block; the audio loop performs no allocation.
     const auto* hpParameter = eqHighPassParameter;
