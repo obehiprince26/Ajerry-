@@ -2212,3 +2212,19 @@ source/synthesis epochs so the stereo image and channel relationship are
 preserved. Validate in-phase, anti-phase, one-sided, and decorrelated stereo
 material at both supported sample rates; measure channel correlation and pitch
 accuracy rather than relying on a mono-only test. This does not alter the GUI.
+
+
+MPM WORKER FRESHNESS AMENDMENT — 2026-12-06
+
+The MPM tracker uses a 1536-sample window and 512-sample hop. The live SPOT
+processor must reject a worker pitch result if its source-sample timestamp is
+in the future or older than one complete MPM window plus one hop:
+1536 + 512 = 2048 samples. This preserves the previous 2048-sample absolute
+bound after the window was lengthened; do not scale the bound to two windows.
+The bound is approximately 46.44 ms at 44.1 kHz and 42.67 ms at 48 kHz.
+This is only a stale-result rejection limit, not a measured end-to-end latency
+claim and not permission to exceed the SPOT latency budget. Measure actual
+queue age and processing time under 64/128/256/512-sample host blocks.
+A stale, future-timestamped, or wrong-generation result is invalid for pitch
+correction; release smoothly to the latency-aligned dry path. Revalidate this
+bound if the MPM window or hop changes.
