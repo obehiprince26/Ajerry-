@@ -112,6 +112,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
         ? doublerMixParameter->load(std::memory_order_relaxed) : 60.0f) * 0.01f;
     reverbWetSmoothed = (reverbAmountParameter != nullptr
         ? reverbAmountParameter->load(std::memory_order_relaxed) : 40.0f) * 0.01f;
+    reverbRoomSizeSmoothed = 0.68f;
+    reverbDampingSmoothed = 0.50f;
     gainReductionDb.store(0.0f, std::memory_order_relaxed);
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
@@ -572,15 +574,31 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             // Stage 1: smooth optical-style compression. Stage 2: faster,
             // gentler FET-style peak catcher to control transients between
             // the slower detector's updates without changing the GUI controls.
-            const float levelerOverDb = juce::jmax(0.0f, compressorEnvelopeDb - compThresholdDb);
-            const float levelerReductionDb = levelerOverDb * (1.0f / compRatio - 1.0f);
+            // Six-dB soft knee gives the optical-style leveler a smooth onset.
+            const float levelerOverDb = compressorEnvelopeDb - compThresholdDb;
+            float levelerReductionDb = 0.0f;
+            if (levelerOverDb >= 3.0f)
+                levelerReductionDb = levelerOverDb * (1.0f / compRatio - 1.0f);
+            else if (levelerOverDb > -3.0f)
+            {
+                const float knee = levelerOverDb + 3.0f;
+                levelerReductionDb = (knee * knee / 12.0f) * (1.0f / compRatio - 1.0f);
+            }
             const float levelerTargetGain = juce::Decibels::decibelsToGain(levelerReductionDb);
             compressorGain = compGainSmoothing * compressorGain
                            + (1.0f - compGainSmoothing) * levelerTargetGain;
 
-            const float peakOverDb = juce::jmax(0.0f, compressorPeakEnvelopeDb - compThresholdDb);
+            // The faster FET-style catcher uses a tighter three-dB knee.
+            const float peakOverDb = compressorPeakEnvelopeDb - compThresholdDb;
             const float peakRatio = juce::jmax(2.0f, compRatio * 0.5f);
-            const float peakReductionDb = peakOverDb * (1.0f / peakRatio - 1.0f);
+            float peakReductionDb = 0.0f;
+            if (peakOverDb >= 1.5f)
+                peakReductionDb = peakOverDb * (1.0f / peakRatio - 1.0f);
+            else if (peakOverDb > -1.5f)
+            {
+                const float knee = peakOverDb + 1.5f;
+                peakReductionDb = (knee * knee / 6.0f) * (1.0f / peakRatio - 1.0f);
+            }
             const float peakTargetGain = juce::Decibels::decibelsToGain(peakReductionDb);
             compressorPeakGain = peakGainSmoothing * compressorPeakGain
                                + (1.0f - peakGainSmoothing) * peakTargetGain;
@@ -810,13 +828,17 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int reverbRoom = reverbRoomParameter != nullptr
         ? static_cast<int>(reverbRoomParameter->load(std::memory_order_relaxed)) : 2;
     juce::Reverb::Parameters reverbSettings;
-    reverbSettings.roomSize = reverbRoom == 0 ? 0.22f : reverbRoom == 1 ? 0.38f
-                              : reverbRoom == 3 ? 0.92f : 0.68f;
-    reverbSettings.damping = reverbRoom == 0 ? 0.72f : reverbRoom == 3 ? 0.28f : 0.5f;
-    const float reverbWetTarget = reverbBypassed ? 0.0f : reverbWet;
+    const float roomSizeTarget = reverbRoom == 0 ? 0.22f : reverbRoom == 1 ? 0.38f
+                                 : reverbRoom == 3 ? 0.92f : 0.68f;
+    const float dampingTarget = reverbRoom == 0 ? 0.72f : reverbRoom == 3 ? 0.28f : 0.50f;
     const float reverbBlockSmoothing = static_cast<float>(1.0 - std::exp(
-        -static_cast<double>(samples) / (0.050 * juce::jmax(1.0, activeSampleRate))));
-    reverbWetSmoothed += (reverbWetTarget - reverbWetSmoothed) * reverbBlockSmoothing;
+        -static_cast<double>(samples) / (0.080 * juce::jmax(1.0, activeSampleRate))));
+    reverbWetSmoothed += ((reverbBypassed ? 0.0f : reverbWet) - reverbWetSmoothed)
+                       * reverbBlockSmoothing;
+    reverbRoomSizeSmoothed += (roomSizeTarget - reverbRoomSizeSmoothed) * reverbBlockSmoothing;
+    reverbDampingSmoothed += (dampingTarget - reverbDampingSmoothed) * reverbBlockSmoothing;
+    reverbSettings.roomSize = reverbRoomSizeSmoothed;
+    reverbSettings.damping = reverbDampingSmoothed;
     reverbSettings.wetLevel = reverbWetSmoothed;
     reverbSettings.dryLevel = 1.0f - reverbWetSmoothed;
     reverbSettings.width = 1.0f;
