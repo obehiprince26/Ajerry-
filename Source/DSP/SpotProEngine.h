@@ -74,7 +74,6 @@ public:
         nextSynthesisSourceTime_ = 0.0;
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
-        invalidSamples_ = 0;
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
