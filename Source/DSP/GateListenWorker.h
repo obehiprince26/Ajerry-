@@ -152,6 +152,8 @@ private:
             if (!event.complete || failedSession_.load(std::memory_order_acquire) == event.session)
             {
                 statistics.cancel(event.session);
+                if (activeSession_.load(std::memory_order_acquire) == event.session)
+                    activeSession_.store(0, std::memory_order_release);
                 continue;
             }
 
