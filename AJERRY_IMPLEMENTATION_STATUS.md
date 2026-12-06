@@ -569,3 +569,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - VST3 workflow `47692058244` and locked-GUI workflow `47692058233` were triggered by the MPM test change.
 - Both completed as failures before runner allocation. Windows and Linux build jobs and the locked-GUI job each report `runner_id: 0`, zero steps, and no compiler/test output.
 - The MPM worker regression test and this checkpoint are confirmed present on `main`; execution remains unverified. No test-pass or build-pass claim is made.
+
+
+## Work session checkpoint — 2026-12-06 (MPM worker overflow and generation tests)
+
+- Added `testMpmWorkerGenerationAndOverflowProtocol()` to the DSP foundation test executable.
+- It deterministically fills the MPM worker's bounded SPSC queue before starting its consumer, forces exactly one overflow, checks the dropped-sample and failed-capture markers, checks that the generation advances and pitch validity is cleared, then resets to a fresh generation and starts the worker to confirm stale queued events do not publish pitch.
+- Also covers a cancelled capture marker before the overflow session.
+- The test was re-fetched from `main`; the public worker API calls and test registration were checked against the current header.
+- Commits: initial test `c8af0ff1`, public-API correction `a040ea7d`, deterministic single-overflow correction `3e4ca8ec`.
+- **Validation NOT VERIFIED:** this test is committed but not compiled or executed. Actions retries still fail before runner allocation. The test deliberately avoids claiming runtime correctness.
+
+### Next ordered work
+1. Re-evaluate the 2048-sample pitch freshness limit against the 1536-sample MPM window and actual 512-sample hop; establish a bounded age policy and regression cases.
+2. Add deterministic sample-rate/transport reset tests for worker generation, FIFO flushing and 60-second capture accounting.
+3. Measure worker queue lag, processing budget and pitch-result age at 44.1/48 kHz.
+4. Continue objective PSOLA formant/transient/stereo tests and the eight-stage bypass/automation/state/telemetry audit.
