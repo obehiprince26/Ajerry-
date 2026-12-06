@@ -230,6 +230,34 @@ void testSpotFixedLatency()
     CHECK(observedRight == expectedLatency);
 }
 
+void testSpotResetFlushesPreDiscontinuityAudio()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+
+    // Prime both the input delay and overlap-add output with voiced audio.
+    for (int frame = 0; frame < 12; ++frame)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float value = 0.4f * std::sin(2.0f * juce::MathConstants<float>::pi
+                * 220.0f * static_cast<float>(frame * blockSize + i) / 48000.0f);
+            block.setSample(0, i, value);
+            block.setSample(1, i, value * 0.7f);
+        }
+        engine.processBlock(block, 233.0819f, 0.99f, true, 100.0f, 100.0f, 0, 0, false);
+    }
+
+    engine.reset();
+    block.clear();
+    engine.processBlock(block, 0.0f, 0.0f, false, 100.0f, 100.0f, 0, 0, false);
+    for (int channel = 0; channel < block.getNumChannels(); ++channel)
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            CHECK(std::abs(block.getSample(channel, i)) < 1.0e-7f);
+}
 void testSpotDryAndBypassRemainFinite()
 {
     constexpr double sampleRate = 48000.0;
@@ -493,6 +521,7 @@ int main()
     testSpotFixedLatency<rate441>();
     testSpotFixedLatency<rate48>();
     testSpotDryAndBypassRemainFinite();
+    testSpotResetFlushesPreDiscontinuityAudio();
     testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
