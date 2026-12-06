@@ -315,10 +315,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
         gateAnalysisComplete.store(false, std::memory_order_release);
         gateCaptureSubmitted = false;
-        gateCaptureInProgress = gateWorker.failedSession() != gateCaptureSession;
-        if (gateCaptureInProgress)
-            gateWorker.beginCapture(gateCaptureSession);
-        else
+        gateCaptureInProgress = gateWorker.beginCapture(gateCaptureSession);
+        if (!gateCaptureInProgress)
             gateListenEnabled.store(false, std::memory_order_release);
     }
 
@@ -408,13 +406,14 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         gateCaptureInProgress = false;
         gateListenEnabled.store(false, std::memory_order_release);
     }
-    else if (gateCaptureInProgress
+    else if ((gateCaptureInProgress || gateCaptureSubmitted)
         && gateWorker.failedSession() == gateCaptureSession)
     {
         gateCaptureSubmitted = false;
         gateCaptureInProgress = false;
         gateListenEnabled.store(false, std::memory_order_release);
         gateAnalysisComplete.store(false, std::memory_order_release);
+        gateListenSamplesCaptured.store(0, std::memory_order_release);
     }
 
     // SPOT beat detector: analyse only while LISTEN is active. Reset is consumed
