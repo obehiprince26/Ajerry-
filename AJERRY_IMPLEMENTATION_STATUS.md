@@ -82,3 +82,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Inspect attempt 3 and its job logs. If a runner starts, fix the first concrete build/test error and rerun.
 2. If Actions still fails before a runner starts, record it as an infrastructure blocker; do not invent a C++ fix.
 3. Then implement the isolated GATE 10 ms RMS-frame worker path with generation-safe cancellation/overflow handling, add deterministic tests, commit to `main`, and verify the saved commit before moving to the next queued item.
+
+
+### CI retry result
+- Re-run attempt 3 of workflow `47677841263` also completed as failure before any job steps were reported. The job still exposes no steps or compiler output.
+- The Actions startup blocker is therefore still unresolved. Do not label this as a C++ compile failure.
+- Proceed to the next source task (GATE LISTEN worker-thread analysis) as a separate bounded change, while keeping build validation explicitly blocked until a runner produces logs.
