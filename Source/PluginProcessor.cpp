@@ -17,6 +17,26 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 {
     eqHighPassParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
     eqLowPassParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
+    gateThresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
+    gateRangeParameter = parameters.getRawParameterValue(AjerryParameters::gateRange);
+    gateBypassParameter = parameters.getRawParameterValue(AjerryParameters::gateBypass);
+    eqBypassParameter = parameters.getRawParameterValue(AjerryParameters::eqBypass);
+    compThresholdParameter = parameters.getRawParameterValue(AjerryParameters::compThreshold);
+    compRatioParameter = parameters.getRawParameterValue(AjerryParameters::compRatio);
+    compGainParameter = parameters.getRawParameterValue(AjerryParameters::compGain);
+    compBypassParameter = parameters.getRawParameterValue(AjerryParameters::compBypass);
+    softenAmountParameter = parameters.getRawParameterValue(AjerryParameters::softenAmount);
+    softenModeParameter = parameters.getRawParameterValue(AjerryParameters::softenMode);
+    softenBypassParameter = parameters.getRawParameterValue(AjerryParameters::softenBypass);
+    delayTimeParameter = parameters.getRawParameterValue(AjerryParameters::delayTime);
+    delayAmountParameter = parameters.getRawParameterValue(AjerryParameters::delayAmount);
+    delayBypassParameter = parameters.getRawParameterValue(AjerryParameters::delayBypass);
+    doublerMixParameter = parameters.getRawParameterValue(AjerryParameters::doublerMix);
+    doublerModeParameter = parameters.getRawParameterValue(AjerryParameters::doublerMode);
+    doublerBypassParameter = parameters.getRawParameterValue(AjerryParameters::doublerBypass);
+    reverbRoomParameter = parameters.getRawParameterValue(AjerryParameters::reverbRoom);
+    reverbAmountParameter = parameters.getRawParameterValue(AjerryParameters::reverbAmount);
+    reverbBypassParameter = parameters.getRawParameterValue(AjerryParameters::reverbBypass);
 
     constexpr const char* bandNames[4] { "low", "lowmid", "mid", "high" };
     constexpr const char* suffixes[3] { ".gain", ".freq", ".q" };
@@ -302,9 +322,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
     // Attack/release are automatic as specified by the master reference.
-    const auto* thresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
-    const auto* rangeParameter = parameters.getRawParameterValue(AjerryParameters::gateRange);
-    const auto* bypassParameter = parameters.getRawParameterValue(AjerryParameters::gateBypass);
+    const auto* thresholdParameter = gateThresholdParameter;
+    const auto* rangeParameter = gateRangeParameter;
+    const auto* bypassParameter = gateBypassParameter;
     const bool gateBypassed = bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float thresholdDb = thresholdParameter != nullptr
         ? thresholdParameter->load(std::memory_order_relaxed) : 0.0f;
@@ -342,7 +362,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // Coefficients are calculated once per block; the audio loop performs no allocation.
     const auto* hpParameter = eqHighPassParameter;
     const auto* lpParameter = eqLowPassParameter;
-    const auto* eqBypassParameter = parameters.getRawParameterValue(AjerryParameters::eqBypass);
+    const auto* eqBypassParameter = eqBypassParameter;
     const bool eqBypassed = eqBypassParameter != nullptr
         && eqBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float nyquistSafeMaximum = static_cast<float>(activeSampleRate * 0.45);
@@ -388,10 +408,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // COMP stage: linked detector, smooth gain reduction, and makeup gain.
-    const auto* compThresholdParameter = parameters.getRawParameterValue(AjerryParameters::compThreshold);
-    const auto* compRatioParameter = parameters.getRawParameterValue(AjerryParameters::compRatio);
-    const auto* compGainParameter = parameters.getRawParameterValue(AjerryParameters::compGain);
-    const auto* compBypassParameter = parameters.getRawParameterValue(AjerryParameters::compBypass);
+    const auto* compThresholdParameter = compThresholdParameter;
+    const auto* compRatioParameter = compRatioParameter;
+    const auto* compGainParameter = compGainParameter;
+    const auto* compBypassParameter = compBypassParameter;
     const bool compBypassed = compBypassParameter != nullptr
         && compBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float compThresholdDb = compThresholdParameter != nullptr
@@ -439,9 +459,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
     // This is a lightweight real-time soft-knee stage; no allocation or locking occurs here.
-    const auto* softenAmountParameter = parameters.getRawParameterValue(AjerryParameters::softenAmount);
-    const auto* softenModeParameter = parameters.getRawParameterValue(AjerryParameters::softenMode);
-    const auto* softenBypassParameter = parameters.getRawParameterValue(AjerryParameters::softenBypass);
+    const auto* softenAmountParameter = softenAmountParameter;
+    const auto* softenModeParameter = softenModeParameter;
+    const auto* softenBypassParameter = softenBypassParameter;
     const bool softenBypassed = softenBypassParameter != nullptr
         && softenBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float softenAmount = juce::jlimit(0.0f, 1.0f,
@@ -467,9 +487,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // DELAY stage: preallocated circular buffer, adjustable 10-1000 ms tap,
     // wet/dry mix, and a conservative fixed feedback path for audible repeats.
-    const auto* delayTimeParameter = parameters.getRawParameterValue(AjerryParameters::delayTime);
-    const auto* delayAmountParameter = parameters.getRawParameterValue(AjerryParameters::delayAmount);
-    const auto* delayBypassParameter = parameters.getRawParameterValue(AjerryParameters::delayBypass);
+    const auto* delayTimeParameter = delayTimeParameter;
+    const auto* delayAmountParameter = delayAmountParameter;
+    const auto* delayBypassParameter = delayBypassParameter;
     const bool delayBypassed = delayBypassParameter != nullptr
         && delayBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float delayTimeMs = juce::jlimit(10.0f, 1000.0f,
@@ -503,9 +523,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // DOUBLER stage: short stereo offsets create width without changing pitch.
     // The selected mode adjusts the two delay taps; all storage is preallocated.
-    const auto* doublerMixParameter = parameters.getRawParameterValue(AjerryParameters::doublerMix);
-    const auto* doublerModeParameter = parameters.getRawParameterValue(AjerryParameters::doublerMode);
-    const auto* doublerBypassParameter = parameters.getRawParameterValue(AjerryParameters::doublerBypass);
+    const auto* doublerMixParameter = doublerMixParameter;
+    const auto* doublerModeParameter = doublerModeParameter;
+    const auto* doublerBypassParameter = doublerBypassParameter;
     const bool doublerBypassed = doublerBypassParameter != nullptr
         && doublerBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float doublerWet = juce::jlimit(0.0f, 1.0f,
@@ -550,9 +570,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // REVERB stage: JUCE's stereo reverb with room-dependent decay and damping.
-    const auto* reverbRoomParameter = parameters.getRawParameterValue(AjerryParameters::reverbRoom);
-    const auto* reverbAmountParameter = parameters.getRawParameterValue(AjerryParameters::reverbAmount);
-    const auto* reverbBypassParameter = parameters.getRawParameterValue(AjerryParameters::reverbBypass);
+    const auto* reverbRoomParameter = reverbRoomParameter;
+    const auto* reverbAmountParameter = reverbAmountParameter;
+    const auto* reverbBypassParameter = reverbBypassParameter;
     const bool reverbBypassed = reverbBypassParameter != nullptr
         && reverbBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float reverbWet = juce::jlimit(0.0f, 1.0f,
