@@ -311,3 +311,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 ### Next implementation task
 1. Add deterministic worker/event-queue lifecycle coverage for begin/finish/cancel/overflow and generation invalidation, preferably by extracting a JUCE-independent protocol helper used by GateListenWorker.
 2. Continue PSOLA transient/formant/stereo objective tests and inspect the processor's stage/state/preset wiring.
+
+
+## Work session checkpoint — 2026-12-06 (preset-state validation)
+
+### Preset load safety
+- Found that the preset loader accepted any valid ValueTree with the expected root tag and immediately replaced the complete APVTS state. It did not validate the format version or guard individual parameter values.
+- Added a safe reconstruction path based on the current parameter layout: version 0 legacy/unversioned presets and current version 1 are accepted; future/negative versions are rejected; missing parameters retain their parameter defaults; unknown IDs are ignored; malformed/non-finite values are ignored; accepted normalized values are clamped to [0, 1].
+- Preset saves now include the explicit stateVersion property.
+- Commit: ddee100a3536ec681764d1fd9dbb67972e437974.
+- No GUI controls or layout changed.
+- **Validation NOT VERIFIED:** no successful compiler/test log is available yet. In particular, verify the JUCE ValueTree/APVTS serialization path in a real build before release.
+
+### Next implementation task
+1. Apply the same version/default/malformed-state policy to host getStateInformation()/setStateInformation() restoration, then add state round-trip/migration tests.
+2. Continue direct worker queue lifecycle tests and objective PSOLA transient/formant/stereo verification.
+3. Continue stage bypass/automation/telemetry audit without changing the locked GUI.
