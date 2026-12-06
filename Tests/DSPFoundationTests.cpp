@@ -278,6 +278,20 @@ void testGateListenStatistics()
     CHECK(result.frameCount == 6000);
     CHECK(std::abs(result.noiseFloorDb - (-60.0f)) < 0.01f);
     CHECK(std::abs(result.suggestedThresholdDb - (-54.0f)) < 0.01f);
+    CHECK(std::abs(result.suggestedRangeDb - (-12.0f)) < 0.01f);
+
+    // A distinct frame-peak distribution exercises the documented 90th
+    // percentile crest rule for the advisory RANGE suggestion.
+    CHECK(statistics.begin(11));
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames; ++i)
+        CHECK(statistics.addRmsFrame(11, i < 600 ? 0.001f : 0.01f, 0.1f));
+    const auto peakResult = statistics.finish(11);
+    CHECK(peakResult.valid);
+    CHECK(std::abs(peakResult.noiseFloorDb - (-60.0f)) < 0.01f);
+    CHECK(std::abs(peakResult.suggestedRangeDb - (-42.0f)) < 0.01f);
+    CHECK(statistics.begin(12));
+    CHECK(!statistics.addRmsFrame(12, 0.01f, 0.005f));
+    statistics.cancel(12);
 
     CHECK(statistics.begin(9));
     for (std::size_t i = 0; i < GateListenStatistics::requiredFrames - 1; ++i)
