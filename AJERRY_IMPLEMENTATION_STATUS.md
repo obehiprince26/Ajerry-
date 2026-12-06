@@ -756,3 +756,26 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 
 
 - Follow-up result: attempt 2 of VST3 run `47694440800` and locked-GUI run `47694440778` also failed before runner allocation. Every job again reports runner ID 0 and zero steps. There are still no compiler, linker, test, or GUI-verification logs.
+
+
+## Work session checkpoint — 2026-12-06 (continued engineering pass)
+
+### Current repository and verification state
+- Confirmed `main` is still at `2f76bf3607fe5bea081dd266ee89adcc9a03b704` before this checkpoint.
+- Re-checked the latest VST3 workflow run `47694523800` and locked-GUI run `47694523845`. GitHub reports every job failed with `runner_id: 0`, an empty `steps` array, and no runner name. The jobs terminate before checkout/configure/compile, so this is runner allocation/infrastructure failure, not a source diagnostic.
+- Retried the failed jobs in both runs. Retry requests were accepted; outcome remains pending and must be checked before calling CI successful.
+- A local build could not be started in this execution environment: the repository/JUCE checkout is absent and outbound DNS/network access prevents cloning GitHub. No local compiler or test result is claimed.
+
+### Lifecycle audit
+- Re-checked `prepareToPlay`: it stops both analysis workers before changing sample rate, resets their sessions, restarts them, re-prepares SPOT, and updates the host latency declaration. This correctly handles a full prepare/reprepare such as 44.1 ↔ 48 kHz.
+- Re-checked transport discontinuity handling: the audio callback invalidates MPM/GATE generations, clears both 60-second capture counters and partial-frame accumulators, resets SPOT, and flushes delay/doubler/reverb history. Old worker events are generation-tagged and ignored.
+- Important real-time constraint remains: a running worker FIFO must not have its SPSC indices reset concurrently by the audio thread. Transport resets therefore invalidate queued events by generation; physical FIFO reset occurs only after worker stop. Do not replace this with an unsafe concurrent FIFO clear.
+
+### Ordered next engineering blockers
+1. Obtain a functioning GitHub Actions runner or a network-enabled local build environment; then compile/link the real processor-linked DSP test target and execute all regression tests. Fix only concrete compiler/test failures.
+2. Measure the 45 Hz PSOLA output and formant/transient tests at 44.1/48 kHz and all supported host block sizes.
+3. Resolve the documented 50 ms SPOT latency versus 10–15 ms master target. This requires a redesigned, objectively measured low-F0 grain/scheduling strategy; do not simply lower the latency constant or misreport host latency.
+4. Measure MPM worker queue lag under sustained realtime load and verify capture completion/overflow/restart behavior.
+5. Complete VST3, locked-GUI, and (only with the licensed SDK) AAX build/host validation.
+
+**No new DSP source change is marked complete in this checkpoint.** The lifecycle review is a source inspection only; it does not substitute for compiled tests or host validation.
