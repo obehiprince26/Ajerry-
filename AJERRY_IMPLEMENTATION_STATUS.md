@@ -465,3 +465,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Resolve the locked 1024-sample versus 45 Hz at 48 kHz conflict through an explicit DSP-spec amendment, then add a true 45 Hz regression at both sample rates.
 3. Add direct worker event-protocol tests and measured MPM queue-lag tests.
 4. Complete objective SPOT formant/transient/stereo and eight-stage bypass/automation/preset/telemetry/GUI validation.
+
+
+## Work session checkpoint — 2026-12-06 (MPM stale-result epoch guard)
+
+### Stale worker publication defect corrected
+- The audio thread can advance the MPM session generation after FIFO overflow or a transport reset while the worker is finishing an older pitch frame. The prior pitch publication had no generation tag, so a late old result could briefly be mistaken for current pitch data.
+- MPM pitch publications now carry the worker generation. The processor reads the generation before and after the pitch snapshot and accepts it only when the published result belongs to that unchanged generation; stale pitch cannot drive SPOT correction.
+- Key candidates now carry both their capture-session ID and generation. The processor rejects a candidate from a previous LISTEN capture or stream epoch, preventing stale chroma/key results from reappearing after reset.
+- Added a deterministic generation-consistency helper and regression assertions for stale publication, reset during snapshot, and future-generation cases.
+- Commits: worker pitch generation `a359a45a`; processor pitch guard `873b918c`; helper `97c71cee`; regression tests `a080abbd`; candidate session/generation tags `716c6e8b`; processor candidate guard `1a404414`; shared guard use `72b48b61`.
+- **Validation NOT VERIFIED:** source files have been re-fetched from main and the expected guard paths are present. CI still fails before runner allocation; no compile or runtime test is claimed.
+
+### Next implementation batch
+1. Re-check the new MPM epoch guard with an actual C++20/JUCE build and add direct worker lifecycle/overflow tests.
+2. Resolve the documented 1024-sample versus 45 Hz at 48 kHz tracking boundary according to the normative master guidance (which explicitly permits longer windows when the lowest supported vocal fundamental requires them).
+3. Continue objective PSOLA formant/transient/stereo tests and full stage bypass/automation/preset/telemetry/GUI acceptance.
