@@ -7,6 +7,10 @@
 #include "../Source/DSP/SpotProEngine.h"
 #include "../Source/DSP/StereoAnalysis.h"
 #include "../Source/DSP/TransportDiscontinuityTracker.h"
+#ifndef JucePlugin_Name
+#define JucePlugin_Name "AJERRY"
+#endif
+#include "../Source/PluginProcessor.h"
 
 #include <array>
 #include <cstdlib>
@@ -860,6 +864,52 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     orderedWorker.stop();
 }
 
+
+void testProcessorParameterAutomationAndStateRoundTrip()
+{
+    AJERRYAudioProcessor source;
+    const std::array<const char*, 8> bypassIds {
+        AjerryParameters::gateBypass, AjerryParameters::spotBypass,
+        AjerryParameters::eqBypass, AjerryParameters::compBypass,
+        AjerryParameters::softenBypass, AjerryParameters::doublerBypass,
+        AjerryParameters::delayBypass, AjerryParameters::reverbBypass
+    };
+
+    for (const auto* id : bypassIds)
+    {
+        auto* parameter = source.parameters.getParameter(id);
+        CHECK(parameter != nullptr);
+        CHECK(parameter->isAutomatable());
+    }
+
+    auto* spotAmount = source.parameters.getParameter(AjerryParameters::spotAmount);
+    auto* compRatio = source.parameters.getParameter(AjerryParameters::compRatio);
+    auto* gateBypass = source.parameters.getParameter(AjerryParameters::gateBypass);
+    auto* reverbRoom = source.parameters.getParameter(AjerryParameters::reverbRoom);
+    CHECK(spotAmount != nullptr && compRatio != nullptr
+          && gateBypass != nullptr && reverbRoom != nullptr);
+
+    spotAmount->setValueNotifyingHost(0.73f);
+    compRatio->setValueNotifyingHost(0.61f);
+    gateBypass->setValueNotifyingHost(1.0f);
+    reverbRoom->setValueNotifyingHost(0.25f);
+
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    CHECK(state.getSize() > 0);
+
+    AJERRYAudioProcessor restored;
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+
+    CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
+                   - 0.73f) < 0.01f);
+    CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::compRatio)->getValue()
+                   - 0.61f) < 0.01f);
+    CHECK(restored.parameters.getParameter(AjerryParameters::gateBypass)->getValue() > 0.5f);
+    CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::reverbRoom)->getValue()
+                   - 0.25f) < 0.01f);
+}
+
 } // namespace
 
 int main()
@@ -913,6 +963,7 @@ int main()
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
     testTransportDiscontinuityTracker();
+    testProcessorParameterAutomationAndStateRoundTrip();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
     return 0;
