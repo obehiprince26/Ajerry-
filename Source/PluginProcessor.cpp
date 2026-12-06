@@ -130,8 +130,18 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int outputChannels = getTotalNumOutputChannels();
     const int samples = buffer.getNumSamples();
 
+    // Contain invalid host/input samples at the processor boundary. A single
+    // NaN must not poison a whole filter state, compressor envelope or reverb.
     for (int channel = 0; channel < inputChannels; ++channel)
+    {
+        auto* data = buffer.getWritePointer(channel);
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            if (!std::isfinite(data[sample]))
+                data[sample] = 0.0f;
+        }
         inputPeak = juce::jmax(inputPeak, buffer.getMagnitude(channel, 0, samples));
+    }
 
     // Analyse the untouched input before any processing so the learning meter
     // reports source integrity, not changes introduced by the GATE or later DSP.
