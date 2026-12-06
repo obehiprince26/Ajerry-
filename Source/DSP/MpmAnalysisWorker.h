@@ -34,7 +34,18 @@ public:
         const QueuedSample queued { sample, sessionGeneration_.load(std::memory_order_acquire) };
         const bool accepted = fifo_.push(queued);
         if (!accepted)
+        {
             droppedSamples_.fetch_add(1, std::memory_order_relaxed);
+
+            // A dropped sample breaks the contiguous audio stream. Advance the
+            // generation so the consumer discards queued pre-gap samples and
+            // starts a fresh MPM frame after the next accepted sample. Never
+            // concatenate audio from opposite sides of a FIFO overflow.
+            sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+            frequencyHz_.store(0.0f, std::memory_order_release);
+            clarity_.store(0.0f, std::memory_order_release);
+            hasPitch_.store(false, std::memory_order_release);
+        }
         return accepted;
     }
 
