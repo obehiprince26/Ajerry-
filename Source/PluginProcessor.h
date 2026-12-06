@@ -88,7 +88,9 @@ private:
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
     float compressorEnvelopeDb = -120.0f;
+    float compressorPeakEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
+    float compressorPeakGain = 1.0f;
     float compressorMakeupSmoothed = 1.0f;
     float delayWetSmoothed = 0.0f;
     float doublerWetSmoothed = 0.0f;
