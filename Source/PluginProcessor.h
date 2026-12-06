@@ -84,6 +84,10 @@ public:
     std::atomic<bool> spotAnalysisLocked { false };
     std::atomic<float> spotPitchHz { 0.0f };
     std::atomic<float> spotPitchClarity { 0.0f };
+    std::atomic<int> spotCandidateKey { -1 };
+    std::atomic<int> spotCandidateScale { 0 }; // 0=Major, 1=Minor
+    std::atomic<float> spotKeyConfidence { 0.0f };
+    std::atomic<bool> spotCandidateKeyValid { false };
     std::uint64_t spotSamplesCaptured = 0;
     static constexpr int waveformHistorySize = 128;
     std::array<std::atomic<float>, waveformHistorySize> inputLevelHistory {};
@@ -102,6 +106,9 @@ private:
     float doublerWetSmoothed = 0.0f;
     float reverbWetSmoothed = 0.0f;
     std::array<float, 6000> beatOnsetHistory {};
+    std::array<double, 12> spotChromaHistogram {};
+    int spotChromaEvidenceFrames = 0;
+    int spotKeyAnalysisCountdown = 0;
     int beatOnsetWritePosition = 0;
     int beatOnsetFramesCollected = 0;
     int beatOnsetAnalysisCountdown = 0;
