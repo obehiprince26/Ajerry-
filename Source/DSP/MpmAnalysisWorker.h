@@ -53,7 +53,6 @@ public:
         clarity_.store(0.0f, std::memory_order_release);
         hasPitch_.store(false, std::memory_order_release);
         pitchSamplePosition_.store(0, std::memory_order_release);
-        lastConsumedSamplePosition_.store(0, std::memory_order_release);
         maximumQueueLagSamples_.store(0, std::memory_order_release);
         failedCaptureSession_.store(0, std::memory_order_release);
         completedCaptureSession_.store(0, std::memory_order_release);
