@@ -327,3 +327,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Apply the same version/default/malformed-state policy to host getStateInformation()/setStateInformation() restoration, then add state round-trip/migration tests.
 2. Continue direct worker queue lifecycle tests and objective PSOLA transient/formant/stereo verification.
 3. Continue stage bypass/automation/telemetry audit without changing the locked GUI.
+
+
+### Host plugin-state restoration
+- Applied the same safe restore policy to VST3 host state: legacy unversioned/version 0 and current version 1 are accepted; negative or future versions are rejected; restoration starts from the current parameter layout with factory defaults; known finite numeric values are clamped to normalized [0, 1]; unknown IDs and malformed values are ignored; empty/unusable state is not applied.
+- Commit: 135f4ae8281b80060be54f8fc025e595c5c4e450.
+- This is source-level state hardening. Round-trip, legacy migration and malformed-state tests are still required, and no successful build has been observed.
