@@ -416,6 +416,46 @@ void testGateListenStatistics()
     CHECK(!statistics.addRmsFrame(10, 0.01f));
 }
 
+
+void testGateListenStatisticsSessionIsolation()
+{
+    using ajerry::dsp::GateListenStatistics;
+    GateListenStatistics statistics;
+
+    CHECK(statistics.begin(21));
+    for (int i = 0; i < 250; ++i)
+        CHECK(statistics.addRmsFrame(21, 0.005f));
+    statistics.cancel(21);
+    CHECK(statistics.frameCount() == 0);
+    CHECK(!statistics.addRmsFrame(21, 0.005f));
+    CHECK(!statistics.finish(21).valid);
+
+    // A new capture owns a fresh session. Old queued frames/end markers must
+    // not contribute to, finish, or invalidate the new capture.
+    CHECK(statistics.begin(22));
+    CHECK(!statistics.addRmsFrame(21, 0.001f));
+    CHECK(!statistics.finish(21).valid);
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames; ++i)
+        CHECK(statistics.addRmsFrame(22, 0.005f));
+
+    const auto completed = statistics.finish(22);
+    CHECK(completed.valid);
+    CHECK(completed.session == 22);
+    CHECK(completed.frameCount == GateListenStatistics::requiredFrames);
+    CHECK(!statistics.addRmsFrame(22, 0.005f));
+
+    // Beginning another session discards any unfinished evidence from the
+    // previous session instead of allowing it to leak across LISTEN presses.
+    CHECK(statistics.begin(23));
+    CHECK(statistics.addRmsFrame(23, 0.01f));
+    CHECK(statistics.begin(24));
+    CHECK(!statistics.addRmsFrame(23, 0.01f));
+    CHECK(statistics.frameCount() == 0);
+    CHECK(statistics.addRmsFrame(24, 0.01f));
+    statistics.cancel(24);
+    CHECK(!statistics.finish(24).valid);
+}
+
 } // namespace
 
 int main()
@@ -456,6 +496,7 @@ int main()
     testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
+    testGateListenStatisticsSessionIsolation();
     testTransportDiscontinuityTracker();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
