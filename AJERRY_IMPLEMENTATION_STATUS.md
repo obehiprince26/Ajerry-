@@ -447,3 +447,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add direct worker event-protocol tests for GATE/MPM begin, frame, finish, cancellation, overflow and stale-generation behaviour.
 3. Measure MPM worker lag and the full 45 Hz boundary at 44.1/48 kHz with supported host block sizes.
 4. Finish objective SPOT formant/transient/stereo measurements and the eight-stage bypass/automation/preset/telemetry plus locked-GUI audit.
+
+
+## Work session checkpoint — 2026-12-06 (main-branch GUI verification)
+
+### Locked GUI CI trigger corrected
+- The dedicated locked-GUI VST3 verification workflow previously ran on three development branches but omitted `main`. It now also triggers on pushes to `main`, so the canonical branch receives the same compile and DSP-test gate.
+- Commit: `c1c0dd8e`.
+
+### Low-F0 specification boundary recorded
+- The current MPM tracker uses a fixed 1024-sample window. At 48 kHz, 45 Hz has a period of approximately 1066.7 samples, longer than the entire window; the tracker cannot reliably resolve that lower boundary from this window. At 44.1 kHz, the period is approximately 980 samples and fits.
+- Existing 48 kHz tests begin at 50 Hz, so they do not verify the stated 45 Hz lower limit. This is a real specification/implementation mismatch, not a test pass.
+- The master DSP requirement currently specifies a 1024-sample MPM window. Do not silently change it. The technically small direct option is a 1152-sample window (still about 24 ms at 48 kHz), but that changes the locked tracker window and hop cadence; record as an explicit master-spec amendment decision before implementing it. Until resolved, 45 Hz at 48 kHz remains unverified and must not be advertised as supported.
+
+### Next implementation batch
+1. Obtain a real Actions runner; recent VST3, Linux and AAX jobs still fail before runner allocation (runner_id 0, no steps).
+2. Resolve the locked 1024-sample versus 45 Hz at 48 kHz conflict through an explicit DSP-spec amendment, then add a true 45 Hz regression at both sample rates.
+3. Add direct worker event-protocol tests and measured MPM queue-lag tests.
+4. Complete objective SPOT formant/transient/stereo and eight-stage bypass/automation/preset/telemetry/GUI validation.
