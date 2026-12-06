@@ -101,3 +101,18 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - It accepts exactly 6,000 10 ms RMS-frame values for a 60-second capture, rejects wrong-session, non-finite, negative, extra, and incomplete input, and calculates the nearest-rank 10th percentile on `finish()`.
 - Added deterministic tests for 44.1 kHz / 48 kHz exact capture sample counts, 10 ms frame sizes, 10th-percentile selection, session mismatch, overrun, cancellation, and incomplete capture.
 - This is a tested statistics foundation only. It is NOT yet wired into the processor/worker, and the existing GATE audio-callback histogram remains an open defect. Do not mark GATE LISTEN complete until queue publication, worker ownership, cancellation/reset integration, and end-to-end tests are complete.
+
+
+## Work session checkpoint — 2026-12-06 18:05 UTC
+
+### GATE LISTEN implementation pass
+- Added `Source/DSP/GateListenWorker.h`, a dedicated worker-thread consumer with a bounded SPSC event queue. It owns the 6,000-frame statistics lifecycle; sorting and percentile decisions do not run in `processBlock()`.
+- Replaced the old callback-side whole-capture RMS and per-sample peak histogram with bounded 10 ms frame feature extraction (RMS plus linked peak) and exact 60-second sample counting.
+- The worker estimates the 10th-percentile frame RMS noise floor and the 90th-percentile frame peak. The documented advisory RANGE rule is `clamp(-12 dB - 0.75 × max(0, peak90_dB - noise10_dB), -60 dB, -12 dB)`; THRESHOLD remains noise-floor + 6 dB, clamped to the existing limits.
+- Suggestions are published as atomics for the existing GUI only. Neither THRESHOLD nor RANGE parameters are written or automated. No GUI files or master-reference files were changed.
+- Added deterministic statistics assertions for the range rule and invalid peak/RMS input. Existing 44.1/48 kHz frame-count and exact 60-second tests remain.
+- Commits on `main`: statistics `bb16b622`, worker `5f29984c`, processor/header integration `0017619f` / `657d1345`, tests `b0f7de1a` / `b70c7b30`, worker shutdown safety `04910736`.
+- **Validation status: NOT VERIFIED.** No successful compile or test run is claimed. GitHub Actions runner-startup failure still prevents trustworthy build/test evidence. Review the new code and get a real CI runner before marking this task complete.
+
+### Next action
+- Obtain a runnable CI attempt and fix any concrete compiler/test failures first. Then continue the ordered sample-rate, transport-discontinuity, generation/session-reset audit. Keep GUI and master reference locked.
