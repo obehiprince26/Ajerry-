@@ -84,6 +84,9 @@ public:
     std::atomic<float> outputPeakLinear { 0.0f };
     std::atomic<float> gainReductionDb { 0.0f };
     std::atomic<float> inputQuality { 0.5f };
+    std::atomic<float> eqLearningPosition { 0.25f };
+    std::atomic<float> softenLearningPosition { 0.25f };
+    std::atomic<float> doublerLearningPosition { 0.25f };
     std::atomic<bool> inputSignalPresent { false };
     std::atomic<float> detectedBpm { 0.0f };
     std::atomic<float> beatConfidence { 0.0f };
@@ -105,6 +108,9 @@ public:
 private:
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
+    int gateHoldSamplesRemaining = 0;
+    float softenEnvelope[2] {};
+    float doublerLfoPhase = 0.0f;
     double gateListenSumSquares = 0.0;
     float gateListenPeak = 0.0f;
     float compressorEnvelopeDb = -120.0f;
@@ -122,6 +128,7 @@ private:
     juce::IIRFilter eqHighPassFilters[2];
     juce::IIRFilter eqLowPassFilters[2];
     juce::IIRFilter eqPeakFilters[4][2];
+    juce::IIRFilter softenHighPassFilters[2];
     juce::AudioBuffer<float> delayBuffer;
     int delayWritePosition = 0;
     float delaySamplesSmoothed = 13230.0f;
