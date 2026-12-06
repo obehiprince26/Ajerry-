@@ -182,7 +182,18 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     analysisListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
     analysisListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     analysisListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    analysisListenButton.setTooltip("LISTEN control - analysis capture engine connection pending");
+    analysisListenButton.setTooltip("LISTEN - GATE measures room noise for 60 seconds");
+    analysisListenButton.onClick = [this]
+    {
+        if (activeTab == 0)
+        {
+            const bool listening = analysisListenButton.getToggleState();
+            audioProcessor.gateListenEnabled.store(listening, std::memory_order_release);
+            if (listening)
+                audioProcessor.gateListenResetRequested.store(true, std::memory_order_release);
+        }
+        repaint();
+    };
     addAndMakeVisible(analysisListenButton);
 
     const juce::StringArray names { "1 GATE", "2 SPOT", "3 EQ", "4 COMP",
@@ -558,6 +569,9 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
 void AJERRYAudioProcessorEditor::timerCallback()
 {
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
+    const bool gateListening = audioProcessor.gateListenEnabled.load(std::memory_order_relaxed);
+    if (analysisListenButton.getToggleState() != gateListening)
+        analysisListenButton.setToggleState(gateListening, juce::dontSendNotification);
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
     // The master reference keeps the LISTEN label and red circular control unchanged.
@@ -956,14 +970,32 @@ void AJERRYAudioProcessorEditor::drawGate(juce::Graphics& g)
 {
     drawPanel(g, { 28, 160, 462, 520 }, "ROOM NOISE / GATE STATUS");
     drawPanel(g, { 510, 160, 462, 520 }, "GATE CONTROLS");
-    // The live GATE LISTEN control is a child component.
+    // The existing LISTEN control now captures exactly one minute of room noise.
+    const bool gateListening = audioProcessor.gateListenEnabled.load(std::memory_order_relaxed);
+    const bool gateComplete = audioProcessor.gateAnalysisComplete.load(std::memory_order_acquire);
+    const auto captured = audioProcessor.gateListenSamplesCaptured.load(std::memory_order_relaxed);
+    const auto target = static_cast<std::uint64_t>(std::max(1.0, audioProcessor.getSampleRate() * 60.0));
+    const float progress = target > 0 ? juce::jlimit(0.0f, 100.0f,
+        100.0f * static_cast<float>(captured) / static_cast<float>(target)) : 0.0f;
+    const juce::String thresholdText = gateComplete
+        ? juce::String(audioProcessor.gateSuggestedThresholdDb.load(std::memory_order_relaxed), 1) + " dB" : "---";
+    const juce::String rangeText = gateComplete
+        ? juce::String(audioProcessor.gateSuggestedRangeDb.load(std::memory_order_relaxed), 1) + " dB" : "---";
+    const juce::String statusText = gateComplete ? "Room-noise analysis complete"
+        : gateListening ? "LISTENING: " + juce::String(progress, 0) + "% - KEEP QUIET"
+                        : "Press LISTEN to analyse room noise for 1 minute";
     g.setFont(uiFont(11)); g.setColour(juce::Colours::white);
-    g.drawFittedText("Listen to room noise 1 min\nSUGGESTED THRESHOLD: ---\nSUGGESTED RANGE: ---\nPress LISTEN to show suggestion\nSuggestion Only\nYou Set It Yourself",
+    g.drawFittedText("Listen to room noise 1 min\nSUGGESTED THRESHOLD: " + thresholdText
+                     + "\nSUGGESTED RANGE: " + rangeText + "\n" + statusText
+                     + "\nSuggestion Only\nYou Set It Yourself",
                      70, 400, 380, 130, juce::Justification::centred, 6);
     g.setColour(gold); g.drawRect(48, 565, 422, 90, 1);
     g.drawVerticalLine(259, 565, 655);
-    g.setFont(uiFont(13)); g.setColour(juce::Colours::white);
+    const bool gateOpen = audioProcessor.gateCurrentlyOpen.load(std::memory_order_relaxed);
+    g.setFont(uiFont(13));
+    g.setColour(gateOpen ? green : juce::Colours::white);
     g.drawText("GATE OPEN", 48, 590, 211, 30, juce::Justification::centred);
+    g.setColour(gateOpen ? juce::Colours::white : meterRed);
     g.drawText("GATE CLOSED", 259, 590, 211, 30, juce::Justification::centred);
     // Live APVTS-attached rotary component supplies the THRESHOLD control.
     // Live APVTS-attached rotary component supplies the RANGE control.
