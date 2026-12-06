@@ -573,7 +573,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     if (!compBypassed)
     {
-        for (int sample = 0; sample < samples)
+        for (int sample = 0; sample < samples; ++sample)
         {
             float detectorPeak = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
