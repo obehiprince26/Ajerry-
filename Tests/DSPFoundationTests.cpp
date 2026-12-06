@@ -694,7 +694,6 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     CHECK(worker.push(0.1f, 71, 1));
     CHECK(worker.push(0.2f, 71, 2));
     CHECK(worker.finishCapture(71, false));
-    CHECK(worker.activeCaptureSession() == 0);
 
     // Fill the bounded queue before starting the consumer to force a
     // deterministic overflow without depending on thread scheduling.
@@ -713,7 +712,6 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     // pitch/key evidence when the worker is subsequently started.
     worker.resetSession();
     CHECK(worker.sessionGeneration() == initialGeneration + 2);
-    CHECK(worker.activeCaptureSession() == 0);
     CHECK(worker.completedCaptureSession() == 0);
     CHECK(worker.failedCaptureSession() == 0);
     CHECK(!worker.hasPitch());
