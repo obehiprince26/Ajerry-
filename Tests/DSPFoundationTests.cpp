@@ -1,5 +1,6 @@
 #include "../Source/DSP/MpmPitchTracker.h"
 #include "../Source/DSP/SpscAudioFifo.h"
+#include "../Source/DSP/SpotProEngine.h"
 
 #include <array>
 #include <cstdlib>
@@ -93,6 +94,79 @@ void testRejectsWrongWindowSize()
     CHECK(!tracker.process(samples.data(), samples.size(), rate441).valid);
 }
 
+void testSpotScaleQuantization()
+{
+    using ajerry::dsp::SpotProEngine;
+    CHECK(std::abs(SpotProEngine::computeTargetCents(440.0f, 0, 0)) < 0.1f);
+    CHECK(std::abs(SpotProEngine::computeTargetCents(440.0f, 0, 2)) < 0.1f);
+    CHECK(SpotProEngine::computeTargetCents(233.0819f, 0, 0) < -90.0f);
+    CHECK(std::abs(SpotProEngine::computeTargetCents(233.0819f, 0, 2)) < 2.0f);
+}
+
+void testSpotPsolaPitchCorrection()
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr float inputHz = 233.0819f; // A#4; nearest C-major note is A4 or B4.
+    constexpr int blockSize = 256;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    std::array<float, totalSamples> output{};
+    int written = 0;
+    double phase = 0.0;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        engine.processBlock(block, inputHz, 0.99f, true, 100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < count; ++i)
+            output[static_cast<size_t>(written++)] = block.getSample(0, i);
+    }
+
+    // Measure zero-crossing frequency after the fixed-latency startup region.
+    const int begin = static_cast<int>(sampleRate * 2.0);
+    const int end = totalSamples - static_cast<int>(sampleRate * 0.25);
+    int crossings = 0;
+    for (int i = begin + 1; i < end; ++i)
+        if (output[static_cast<size_t>(i - 1)] <= 0.0f && output[static_cast<size_t>(i)] > 0.0f)
+            ++crossings;
+    const float measuredHz = static_cast<float>(crossings) * static_cast<float>(sampleRate)
+                           / static_cast<float>(end - begin);
+    CHECK(std::abs(measuredHz - 220.0f) < 5.0f);
+    for (int i = begin; i < end; ++i)
+        CHECK(std::isfinite(output[static_cast<size_t>(i)]));
+}
+
+void testSpotDryAndBypassRemainFinite()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    for (int i = 0; i < blockSize; ++i)
+    {
+        const float value = 0.25f * std::sin(2.0f * juce::MathConstants<float>::pi
+                                            * 220.0f * static_cast<float>(i) / 48000.0f);
+        block.setSample(0, i, value);
+        block.setSample(1, i, value * 0.5f);
+    }
+    engine.processBlock(block, 220.0f, 0.99f, true, 0.0f, 0.0f, 0, 0, false);
+    engine.processBlock(block, 220.0f, 0.99f, true, 100.0f, 100.0f, 0, 0, true);
+    for (int ch = 0; ch < block.getNumChannels(); ++ch)
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            CHECK(std::isfinite(block.getSample(ch, i)));
+}
+
 void testFifoFullEmptyAndOrder()
 {
     ajerry::dsp::SpscAudioFifo<float, 8> fifo;
@@ -140,6 +214,9 @@ int main()
     testRejectsSilenceDcAndNonFinite();
     testInvalidFrameResetsMedian();
     testRejectsWrongWindowSize();
+    testSpotScaleQuantization();
+    testSpotPsolaPitchCorrection();
+    testSpotDryAndBypassRemainFinite();
     testFifoFullEmptyAndOrder();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
