@@ -638,7 +638,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 const float drive = 1.0f + softenAmount * 0.35f;
                 const float rounded = std::tanh(deEssed * drive) / drive;
                 channelData[sample] = deEssed + (rounded - deEssed) * (softenAmount * 0.20f);
-                softenHighEnergy += static_cast<double>(high) * high;
+                const float residualHigh = high * (1.0f - reduction);
+                softenHighEnergy += static_cast<double>(residualHigh) * residualHigh;
                 softenTotalEnergy += static_cast<double>(dry) * dry;
                 softenReductionTotal += reduction;
                 ++softenMetricSamples;
