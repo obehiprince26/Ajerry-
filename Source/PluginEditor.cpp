@@ -262,7 +262,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
                 audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
         {
-            keyParameter->setValueNotifyingHost(keyParameter->convertTo0to1(static_cast<float>(candidateKey)));
+            keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(static_cast<float>(candidateKey)));
             if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
                 lockParameter->setValueNotifyingHost(1.0f);
             spotLockButton.setToggleState(true, juce::dontSendNotification);
