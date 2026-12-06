@@ -679,3 +679,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Reset the queue-lag high-water mark on both explicit session reset and overflow-driven generation advance.
 - This is a diagnostic correctness improvement; it does not change audio output or relax stale-pitch rejection.
 - Commits: generation-tagged metric `534f3c37`; overflow reset `3090a21f`.
+
+
+### CI retry after queue-lag and 45 Hz PSOLA changes
+- VST3 workflow `47693816183` and locked-GUI workflow `47693816182` both initially failed before runner allocation (`runner_id: 0`, zero steps, no build logs).
+- Retried failed jobs; both are queued on attempt 2 at this checkpoint. This is not a successful build/test result.
+- The new 45 Hz PSOLA regression, MPM queue-lag instrumentation, and generation-safe telemetry changes remain uncompiled and unexecuted.
