@@ -107,6 +107,8 @@ private:
     float reverbWetSmoothed = 0.0f;
     std::array<float, 6000> beatOnsetHistory {};
     std::uint32_t spotCaptureSession = 0;
+    bool spotCaptureInProgress = false;
+    bool hasCompletedSpotAnalysis = false;
     int beatOnsetWritePosition = 0;
     int beatOnsetFramesCollected = 0;
     int beatOnsetAnalysisCountdown = 0;
