@@ -21,6 +21,57 @@ namespace
         return juce::Font(juce::FontOptions(size).withName("Arial")
                           .withStyle(bold ? "Bold" : "Regular"));
     }
+
+    // Rebuild a preset over the current parameter layout. Missing parameters
+    // retain their factory defaults; unknown IDs are ignored; malformed values
+    // never enter APVTS. Version 0 is the legacy unversioned preset format.
+    juce::ValueTree makeSafePresetState(
+        const juce::ValueTree& source,
+        juce::AudioProcessorValueTreeState& parameters)
+    {
+        if (!source.isValid() || source.getType() != parameters.state.getType())
+            return {};
+
+        const int version = static_cast<int>(source.getProperty("stateVersion", 0));
+        if (version < 0 || version > AJERRYAudioProcessor::currentStateVersion)
+            return {};
+
+        auto restored = parameters.copyState();
+        bool loadedAnyParameter = false;
+        for (int i = 0; i < restored.getNumChildren(); ++i)
+        {
+            auto destination = restored.getChild(i);
+            const auto id = destination.getProperty("id").toString();
+            if (id.isEmpty())
+                continue;
+
+            if (auto* parameter = parameters.getParameter(id))
+                destination.setProperty("value", parameter->getDefaultValue(), nullptr);
+
+            const auto incoming = source.getChildWithProperty("id", id);
+            if (!incoming.isValid())
+                continue;
+
+            const auto rawValue = incoming.getProperty("value");
+            const bool numeric = rawValue.isInt() || rawValue.isInt64() || rawValue.isDouble();
+            if (!numeric)
+                continue;
+
+            const double value = static_cast<double>(rawValue);
+            if (!std::isfinite(value))
+                continue;
+
+            destination.setProperty("value", juce::jlimit(0.0, 1.0, value), nullptr);
+            loadedAnyParameter = true;
+        }
+
+        if (!loadedAnyParameter)
+            return {};
+
+        restored.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+        restored.setProperty("presetName", source.getProperty("presetName", "Imported Preset"), nullptr);
+        return restored;
+    }
 }
 
 void AJERRYKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
@@ -544,6 +595,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 if (!file.hasFileExtension("ajerry"))
                     file = file.withFileExtension(".ajerry");
                 auto state = audioProcessor.parameters.copyState();
+                state.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
                 state.setProperty("presetName", file.getFileNameWithoutExtension(), nullptr);
                 if (const auto xml = state.createXml(); xml != nullptr && file.replaceWithText(xml->toString()))
                 {
@@ -568,7 +620,8 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 const auto xml = juce::XmlDocument::parse(file);
                 if (xml == nullptr || !xml->hasTagName(audioProcessor.parameters.state.getType().toString()))
                     return;
-                auto state = juce::ValueTree::fromXml(*xml);
+                const auto sourceState = juce::ValueTree::fromXml(*xml);
+                auto state = makeSafePresetState(sourceState, audioProcessor.parameters);
                 if (!state.isValid()) return;
                 audioProcessor.parameters.replaceState(state);
                 currentPresetName = state.getProperty("presetName", file.getFileNameWithoutExtension()).toString();
