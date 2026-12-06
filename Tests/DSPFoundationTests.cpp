@@ -1,6 +1,7 @@
 #include "../Source/DSP/MpmPitchTracker.h"
 #include "../Source/DSP/PitchFrameFreshness.h"
 #include "../Source/DSP/GateListenStatistics.h"
+#include "../Source/DSP/GateListenWorker.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
 #include "../Source/DSP/StereoAnalysis.h"
@@ -579,6 +580,66 @@ void testGateListenStatisticsSessionIsolation()
     CHECK(!statistics.finish(24).valid);
 }
 
+
+void testGateListenWorkerEventProtocol()
+{
+    using ajerry::dsp::GateListenStatistics;
+    using ajerry::dsp::GateListenWorker;
+
+    GateListenWorker worker;
+    worker.start();
+
+    // A cancelled capture must not publish a completion or contaminate the
+    // following session, even though its events share the same FIFO.
+    CHECK(worker.beginCapture(31));
+    for (int i = 0; i < 200; ++i)
+        CHECK(worker.pushFrame(31, 0.005f, 0.01f));
+    CHECK(worker.finishCapture(31, false));
+
+    CHECK(worker.beginCapture(32));
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames; ++i)
+        CHECK(worker.pushFrame(32, 0.001f, 0.01f));
+    CHECK(worker.finishCapture(32, true));
+
+    // Wait with a hard bound; a stalled worker fails the test instead of
+    // hanging CI indefinitely.
+    bool completed = false;
+    for (int attempt = 0; attempt < 5000; ++attempt)
+    {
+        if (worker.completedSession() == 32)
+        {
+            completed = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+    CHECK(completed);
+    CHECK(worker.failedSession() != 32);
+    CHECK(std::abs(worker.noiseFloorDb() - (-60.0f)) < 0.02f);
+    CHECK(std::abs(worker.suggestedThresholdDb() - (-54.0f)) < 0.02f);
+
+    // A generation reset invalidates already queued events and clears the
+    // externally visible completion token before another session begins.
+    worker.resetSession();
+    CHECK(worker.completedSession() == 0);
+    CHECK(worker.beginCapture(33));
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames; ++i)
+        CHECK(worker.pushFrame(33, 0.01f, 0.02f));
+    CHECK(worker.finishCapture(33, true));
+    completed = false;
+    for (int attempt = 0; attempt < 5000; ++attempt)
+    {
+        if (worker.completedSession() == 33)
+        {
+            completed = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+    CHECK(completed);
+    worker.stop();
+}
+
 } // namespace
 
 int main()
@@ -624,6 +685,7 @@ int main()
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
+    testGateListenWorkerEventProtocol();
     testMpmPitchFrameFreshness();
     testTransportDiscontinuityTracker();
 
