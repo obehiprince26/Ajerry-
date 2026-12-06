@@ -747,3 +747,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Both sample rates are registered in the DSP test executable.
 - Commit: `a0b5923a3f2b09afb566e47b1550ac3ca94fcb6e`.
 - **Validation NOT VERIFIED:** the test is committed but has not compiled or run; its thresholds must be confirmed and tuned only from actual test output, not assumed to pass.
+
+
+### CI retry for PSOLA formant-envelope tests
+- Formant regression commit `a0b5923a3f2b09afb566e47b1550ac3ca94fcb6e` triggered VST3 run `47694440800` and locked-GUI run `47694440778`.
+- Both initial attempts failed before runner allocation (runner ID 0, zero steps); both failed jobs were re-queued on attempt 2.
+- No compiler or test diagnostics are available, so formant thresholds and processor-linked state tests remain unverified.
