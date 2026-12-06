@@ -258,3 +258,8 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Add a testable, JUCE-independent capture lifecycle protocol so begin/frame/finish/cancel/overflow and stale-session outcomes can be tested deterministically.
 2. Add low-frequency MPM boundary tests at both supported sample rates and reconcile any 1024-window limitation with the locked master specification before changing algorithmic latency.
 3. Continue PSOLA objective tests (pitch error, latency, formant envelope, transient recovery, stereo phase/coherence) and the eight-stage/state/GUI audit.
+### SPOT pending-finalisation overflow fix
+- Found that untagged live MPM samples continue to share the FIFO while the ordered 60-second LISTEN end marker is pending. If one of those pushes overflowed, the worker advanced the generation and made the marker stale, but did not associate the overflow with the still-active capture. The processor could then remain in submitted/waiting state indefinitely.
+- On any MPM FIFO overflow, the worker now identifies the explicit capture tag or, for untagged live samples, the still-active capture session; it publishes that session as failed before advancing the generation and clears the active capture ID.
+- Commit: afab7c33e6787e5c5354c68bcbeb57521adfd0b8.
+- This closes the failure notification path by source inspection; runtime validation remains blocked until Actions allocates a runner.
