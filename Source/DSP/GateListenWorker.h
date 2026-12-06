@@ -28,7 +28,7 @@ public:
     void stop()
     {
         if (isThreadRunning())
-            stopThread(1000);
+            stopThread(-1); // Wait until the consumer has fully stopped.
         fifo_.resetWhenStopped();
     }
 
