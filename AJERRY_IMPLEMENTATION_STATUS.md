@@ -431,3 +431,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Verify the pitch worker's 45 Hz lower boundary at 44.1/48 kHz and its freshness behaviour with real block sizes.
 4. Continue objective PSOLA formant/transient/stereo and latency testing.
 5. Finish the eight-stage parameter/bypass/automation/preset/telemetry audit and locked-GUI comparison.
+
+
+## Work session checkpoint — 2026-12-06 (AAX build configuration)
+
+### Concrete build-target mismatch corrected
+- The AAX workflow configured the private SDK path and requested target `AJERRY_AAX`, but the shared CMake project declared only `VST3 Standalone`. The AAX target therefore was not part of the configured plugin formats.
+- Added opt-in `AJERRY_BUILD_AAX` (default OFF). When enabled, CMake requires `JUCE_AAX_SDK_PATH` and appends AAX to the JUCE plugin formats. Ordinary VST3/Standalone builds remain SDK-independent.
+- Updated the AAX workflow to pass `-DAJERRY_BUILD_AAX=ON` with its discovered SDK path.
+- Commits: CMake `bf978d4e`; AAX workflow `f71da8d9`.
+- **Validation NOT VERIFIED:** GitHub Actions jobs inspected so far failed before runner allocation (runner_id 0, no steps), so no configure/build result is available. Re-fetch the files and require a real Windows AAX configure/build plus VST3 CI before release claims.
+
+### Next implementation batch
+1. Verify the AAX and VST3 workflows reach actual runners; fix compiler/configure diagnostics rather than treating infrastructure failures as code results.
+2. Add direct worker event-protocol tests for GATE/MPM begin, frame, finish, cancellation, overflow and stale-generation behaviour.
+3. Measure MPM worker lag and the full 45 Hz boundary at 44.1/48 kHz with supported host block sizes.
+4. Finish objective SPOT formant/transient/stereo measurements and the eight-stage bypass/automation/preset/telemetry plus locked-GUI audit.
