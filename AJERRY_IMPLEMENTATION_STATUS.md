@@ -48,3 +48,22 @@ Baseline commit: `aeda38215e60ca9b3ab532620330074562f11fc9`
 
 ## Save discipline
 For each implementation task: inspect current `main`, make one bounded change, add/adjust tests, run available checks, commit to `main`, then re-fetch and verify the committed content before proceeding. Never mark a task complete solely because a commit was created.
+
+## Follow-up audit — 2026-12-06
+
+### Confirmed details from the current main source
+- The Windows Actions run `47676821228` (attempt 2) failed before the job started. GitHub reports `runner_id: 0`, no runner name, and no step records. There is no compiler output to diagnose. This is an Actions runner-startup blocker, not evidence that the C++ source compiled or failed to compile.
+- `processBlock()` still performs GATE LISTEN's sample-square accumulation, per-sample linked-peak histogram updates, percentile scan, and suggestion calculation. The current algorithm uses whole-capture RMS plus a 95th-percentile peak histogram; it is not the required 10 ms RMS-frame / 10th-percentile RMS worker analysis.
+- The current GATE capture counters and histogram are processor members. They must be replaced by a bounded frame-publication path and worker-owned statistics; do not simply move the existing per-sample histogram loop to another thread.
+- SPOT already publishes mono samples to the MPM worker and counts the 60-second capture on the audio thread. The SPOT capture must remain independent from the GATE capture and its completion/cancellation must not freeze live MPM/SPOT pitch correction.
+- No code change is marked complete by this audit. The locked GUI and the master reference remain unchanged.
+
+### Next implementation step
+1. Add an isolated GATE analysis path that publishes fixed-size 10 ms RMS frame records through a bounded SPSC queue. The callback may perform bounded frame energy accumulation and exact sample counting only; percentile/statistical analysis stays on the worker.
+2. Use a distinct GATE capture generation/session so cancellation, queue overflow, a new LISTEN, or transport/sample-rate reset cannot publish stale results.
+3. Calculate the specified 10th-percentile RMS from valid frames on the worker, publish suggestions atomically, and never write THRESHOLD or RANGE parameters automatically.
+4. Add deterministic tests for 44.1 kHz and 48 kHz frame boundaries, 60-second capture length, percentile selection, cancellation, overflow, and stale-session rejection.
+5. Build/test and verify the commit before marking this step complete.
+
+### Validation rule
+The Actions startup issue remains open until a run obtains a real hosted runner and produces build/test logs. Do not change DSP code to guess at an infrastructure failure, and do not claim release acceptance until DSP tests and the VST3 build pass.
