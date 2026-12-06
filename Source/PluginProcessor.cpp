@@ -1137,10 +1137,51 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
         return;
 
-    auto restoredState = juce::ValueTree::fromXml(*xml);
-    const auto stateVersion = static_cast<int>(restoredState.getProperty("stateVersion", 1));
-    if (stateVersion == currentStateVersion)
-        parameters.replaceState(restoredState);
+    const auto sourceState = juce::ValueTree::fromXml(*xml);
+    if (!sourceState.isValid())
+        return;
+
+    // Version 0 is the legacy unversioned host-state format. Rebuild over the
+    // current layout so missing parameters use factory defaults, unknown IDs
+    // are ignored, and malformed/non-finite values cannot poison APVTS state.
+    const int stateVersion = static_cast<int>(sourceState.getProperty("stateVersion", 0));
+    if (stateVersion < 0 || stateVersion > currentStateVersion)
+        return;
+
+    auto restoredState = parameters.copyState();
+    bool loadedAnyParameter = false;
+    for (int i = 0; i < restoredState.getNumChildren(); ++i)
+    {
+        auto destination = restoredState.getChild(i);
+        const auto id = destination.getProperty("id").toString();
+        if (id.isEmpty())
+            continue;
+
+        if (auto* parameter = parameters.getParameter(id))
+            destination.setProperty("value", parameter->getDefaultValue(), nullptr);
+
+        const auto incoming = sourceState.getChildWithProperty("id", id);
+        if (!incoming.isValid())
+            continue;
+
+        const auto rawValue = incoming.getProperty("value");
+        const bool numeric = rawValue.isInt() || rawValue.isInt64() || rawValue.isDouble();
+        if (!numeric)
+            continue;
+
+        const double value = static_cast<double>(rawValue);
+        if (!std::isfinite(value))
+            continue;
+
+        destination.setProperty("value", juce::jlimit(0.0, 1.0, value), nullptr);
+        loadedAnyParameter = true;
+    }
+
+    if (!loadedAnyParameter)
+        return;
+
+    restoredState.setProperty("stateVersion", currentStateVersion, nullptr);
+    parameters.replaceState(restoredState);
 }
 
 juce::AudioProcessorEditor* AJERRYAudioProcessor::createEditor()
