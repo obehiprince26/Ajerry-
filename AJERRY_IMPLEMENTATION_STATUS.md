@@ -67,3 +67,18 @@ For each implementation task: inspect current `main`, make one bounded change, a
 
 ### Validation rule
 The Actions startup issue remains open until a run obtains a real hosted runner and produces build/test logs. Do not change DSP code to guess at an infrastructure failure, and do not claim release acceptance until DSP tests and the VST3 build pass.
+
+
+## Work session update — 2026-12-06 17:17 UTC
+
+### Current checkpoint
+- Re-read the current `main` source and this implementation queue before changing code.
+- The latest VST3 Actions run (`47677841263`) had failed before a runner started: its job record contained no runner and no steps. This provides no compiler diagnostics and must not be treated as a source-code failure.
+- Requested a retry of the failed job. Attempt 3 is now queued; its result must be inspected before deciding whether the CI blocker is resolved.
+- The GATE LISTEN worker-thread / 10 ms RMS / 10th-percentile gap remains confirmed and is still the next DSP implementation task.
+- No DSP source code has been changed in this checkpoint. No task is marked complete. GUI and master reference remain untouched.
+
+### Required next actions
+1. Inspect attempt 3 and its job logs. If a runner starts, fix the first concrete build/test error and rerun.
+2. If Actions still fails before a runner starts, record it as an infrastructure blocker; do not invent a C++ fix.
+3. Then implement the isolated GATE 10 ms RMS-frame worker path with generation-safe cancellation/overflow handling, add deterministic tests, commit to `main`, and verify the saved commit before moving to the next queued item.
