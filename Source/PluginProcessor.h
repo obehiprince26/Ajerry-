@@ -45,6 +45,26 @@ public:
     const std::atomic<float>* eqHighPassParameter = nullptr;
     const std::atomic<float>* eqLowPassParameter = nullptr;
     const std::atomic<float>* eqBandParameters[4][3] {};
+    const std::atomic<float>* gateThresholdParameter = nullptr;
+    const std::atomic<float>* gateRangeParameter = nullptr;
+    const std::atomic<float>* gateBypassParameter = nullptr;
+    const std::atomic<float>* eqBypassParameter = nullptr;
+    const std::atomic<float>* compThresholdParameter = nullptr;
+    const std::atomic<float>* compRatioParameter = nullptr;
+    const std::atomic<float>* compGainParameter = nullptr;
+    const std::atomic<float>* compBypassParameter = nullptr;
+    const std::atomic<float>* softenAmountParameter = nullptr;
+    const std::atomic<float>* softenModeParameter = nullptr;
+    const std::atomic<float>* softenBypassParameter = nullptr;
+    const std::atomic<float>* delayTimeParameter = nullptr;
+    const std::atomic<float>* delayAmountParameter = nullptr;
+    const std::atomic<float>* delayBypassParameter = nullptr;
+    const std::atomic<float>* doublerMixParameter = nullptr;
+    const std::atomic<float>* doublerModeParameter = nullptr;
+    const std::atomic<float>* doublerBypassParameter = nullptr;
+    const std::atomic<float>* reverbRoomParameter = nullptr;
+    const std::atomic<float>* reverbAmountParameter = nullptr;
+    const std::atomic<float>* reverbBypassParameter = nullptr;
 
     std::atomic<float> inputPeakLinear { 0.0f };
     std::atomic<float> outputPeakLinear { 0.0f };
