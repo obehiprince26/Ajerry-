@@ -635,7 +635,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     double softenTotalEnergy = 0.0;
     double softenReductionTotal = 0.0;
     int softenMetricSamples = 0;
-    if (!softenBypassed && softenAmount > 0.0f)
+    if (!softenBypassed)
     {
         for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
         {
