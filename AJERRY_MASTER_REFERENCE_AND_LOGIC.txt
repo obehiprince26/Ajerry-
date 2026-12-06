@@ -2196,3 +2196,19 @@ low-F0 tracking age, CPU load, and real-vocal transitions with measured tests.
 Do not claim the 45 Hz boundary or latency budget is release-validated until
 the 44.1/48 kHz regression suite and real host measurements pass. This DSP
 amendment does not alter the locked GUI, parameters, labels, or layout.
+
+
+STEREO PITCH-ANALYSIS FOLD-DOWN CLARIFICATION
+Revision: 2026-12-06
+
+The analysis-only mono fold-down must not cancel a centered or dual-mono vocal
+when the stereo channels have opposite polarity. Estimate inter-channel
+correlation over a bounded audio block and use a hysteretic polarity decision
+for the analysis fold-down. Apply the same decision to MPM input and SPOT's
+local-periodicity/epoch analysis. This decision is analysis-only: never invert,
+replace, or sum the actual left/right audio channels in the audible path. PSOLA
+must continue to schedule and overlap-add the original channels at identical
+source/synthesis epochs so the stereo image and channel relationship are
+preserved. Validate in-phase, anti-phase, one-sided, and decorrelated stereo
+material at both supported sample rates; measure channel correlation and pitch
+accuracy rather than relying on a mono-only test. This does not alter the GUI.
