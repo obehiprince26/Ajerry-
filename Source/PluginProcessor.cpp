@@ -103,6 +103,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateGain = 1.0f;
     gateHoldSamplesRemaining = 0;
     softenEnvelope[0] = softenEnvelope[1] = 0.0f;
+    softenBroadbandEnvelope[0] = softenBroadbandEnvelope[1] = 0.0f;
     doublerLfoPhase = 0.0f;
     gateListenEnabled.store(false, std::memory_order_relaxed);
     gateListenResetRequested.store(false, std::memory_order_relaxed);
@@ -724,11 +725,20 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 const float dry = channelData[sample];
                 const float high = softenHighPassFilters[channel].processSingleSampleRaw(dry);
                 const float magnitude = std::abs(high);
+                const float broadbandMagnitude = std::abs(dry);
                 const float coefficient = magnitude > softenEnvelope[channel]
                     ? softenAttack : softenRelease;
                 softenEnvelope[channel] = coefficient * softenEnvelope[channel]
                     + (1.0f - coefficient) * magnitude;
-                const float threshold = 0.025f * sensitivity;
+                const float broadbandCoefficient = broadbandMagnitude > softenBroadbandEnvelope[channel]
+                    ? softenAttack : softenRelease;
+                softenBroadbandEnvelope[channel] = broadbandCoefficient * softenBroadbandEnvelope[channel]
+                    + (1.0f - broadbandCoefficient) * broadbandMagnitude;
+                // Scale the de-essing threshold to the current vocal level so
+                // quiet takes are not ignored and loud takes are not clamped
+                // by one fixed absolute threshold.
+                const float threshold = juce::jmax(0.004f,
+                    softenBroadbandEnvelope[channel] * 0.38f * sensitivity);
                 const float excess = juce::jmax(0.0f, softenEnvelope[channel] - threshold);
                 const float reduction = softenAmount * 0.72f
                     * excess / (softenEnvelope[channel] + 1.0e-6f);
