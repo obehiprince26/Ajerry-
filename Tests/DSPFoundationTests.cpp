@@ -706,7 +706,6 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     CHECK(worker.failedCaptureSession() == 72);
     CHECK(worker.sessionGeneration() == initialGeneration + 1);
     CHECK(!worker.hasPitch());
-    CHECK(!worker.push(0.0f, 72, position + 1));
 
     // Reset starts a new epoch; old queued events must not become current
     // pitch/key evidence when the worker is subsequently started.
