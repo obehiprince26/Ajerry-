@@ -298,3 +298,16 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Add direct tests for the GATE capture lifecycle/session protocol, including cancel/restart and queue-overflow invalidation.
 2. Continue objective SPOT tests for transients, formant-envelope deviation, octave transitions, and stereo image/phase.
 3. Audit state/preset round-trip, all eight bypass paths, parameter smoothing, and the locked GUI wiring.
+
+
+## Work session checkpoint — 2026-12-06 (GATE session-isolation regression tests)
+
+### GATE statistics lifecycle tests
+- Added deterministic tests proving cancellation clears partial frame evidence, cancelled-session frames/end markers are rejected, completed sessions cannot accept more frames, and beginning a new session discards unfinished evidence from the previous session.
+- Test commit: 8328875dabb4ac8c13bfa4b8aab38d7d189f930c.
+- This covers the worker-owned statistics session semantics. It does not yet exercise the JUCE worker thread or force an actual event-queue overflow; those remain separate integration-test gaps.
+- Validation NOT VERIFIED until CI executes the DSP test target.
+
+### Next implementation task
+1. Add deterministic worker/event-queue lifecycle coverage for begin/finish/cancel/overflow and generation invalidation, preferably by extracting a JUCE-independent protocol helper used by GateListenWorker.
+2. Continue PSOLA transient/formant/stereo objective tests and inspect the processor's stage/state/preset wiring.
