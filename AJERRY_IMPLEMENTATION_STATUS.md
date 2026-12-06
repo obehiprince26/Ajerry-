@@ -142,3 +142,26 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Re-fetched and verified the latest source files on `main`. The locked GUI source is unchanged (same blob SHA as the baseline), and the canonical master reference is unchanged (blob `c4107ed01f8250a9eb7ab88e19f98ac3dff61667`).
 - Latest VST3 run `47682626029` again failed before runner allocation (`runner_id: 0`, no steps, no logs). This does not establish whether the new code compiles. Tests/build remain unverified.
 - Next code-review focus after validation: SPOT pitch confidence/median/octave transitions and continuous correction during LISTEN; then objective PSOLA and eight-stage host validation.
+
+## Work session checkpoint — 2026-12-06 19:35 UTC
+
+### Latest CI retry
+- Re-ran failed workflow run `47682654863` (attempt 2).
+- GitHub again failed the job before runner allocation: `runner_id: 0`, empty runner name, and no steps.
+- This remains a hosted Actions runner-startup failure. It provides no compiler or test diagnostics; source compilation and DSP tests remain unverified.
+
+### Source review after GATE integration
+- Re-inspected the GATE worker, fixed-capacity statistics, MPM worker, processor capture path, and current build workflow on `main`.
+- GATE worker owns the fixed 6,000-frame statistics lifecycle and percentile sorting. The processor forms bounded 10 ms RMS/linked-peak features and counts the exact 60-second capture; suggestions remain advisory and do not write APVTS parameters.
+- MPM worker performs pitch tracking, BPM onset-history analysis, and key/chroma accumulation off the audio callback. The processor publishes mono samples to its bounded queue and tags the exact LISTEN capture window.
+- The GATE and MPM queues use generation tags to reject stale queued records; neither audio-thread reset path resets SPSC indices concurrently with the consumer.
+- This review is source inspection only, not proof of runtime thread safety, DSP correctness, or successful compilation. No implementation task is marked newly complete by this review.
+
+### Current blocker and next work
+1. Keep retrying/obtaining a real Windows Actions runner; do not alter DSP code to compensate for runner allocation failure.
+2. Once a runner starts, fix the first concrete compiler or test failure and rerun the complete DSP test + VST3 build.
+3. Continue deterministic tests for transport/session discontinuities, MPM median/confidence/octave behaviour, and the exact 60-second BPM/key capture lifecycle.
+4. Continue PSOLA latency, formant/transient, stereo coherence, and fallback validation.
+5. Audit all eight stages, parameter smoothing, bypass/automation, preset/state round-trips, and actual telemetry against the locked master specification.
+6. Verify the locked GUI without changing its design.
+
