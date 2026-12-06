@@ -376,9 +376,17 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
         if (!queueHealthy)
         {
+            // A rejected frame invalidates this capture. Discard the partial
+            // frame and reset the visible count immediately so the GUI cannot
+            // display progress for analysis that will never be published.
             gateCaptureInProgress = false;
             gateCaptureSubmitted = false;
             gateListenEnabled.store(false, std::memory_order_release);
+            gateListenSamplesCaptured.store(0, std::memory_order_release);
+            gateListenFrameSumSquares = 0.0;
+            gateListenFramePeak = 0.0f;
+            gateListenFrameSamples = 0;
+            gateAnalysisComplete.store(false, std::memory_order_release);
         }
         else if (totalCaptured >= captureLimit)
         {
@@ -390,7 +398,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             else
             {
                 gateCaptureInProgress = false;
+                gateCaptureSubmitted = false;
                 gateListenEnabled.store(false, std::memory_order_release);
+                gateListenSamplesCaptured.store(0, std::memory_order_release);
+                gateListenFrameSumSquares = 0.0;
+                gateListenFramePeak = 0.0f;
+                gateListenFrameSamples = 0;
+                gateAnalysisComplete.store(false, std::memory_order_release);
             }
         }
     }
