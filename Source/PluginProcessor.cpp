@@ -74,6 +74,14 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateGain = 1.0f;
     compressorEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
+    compressorMakeupSmoothed = juce::Decibels::decibelsToGain(
+        compGainParameter != nullptr ? compGainParameter->load(std::memory_order_relaxed) : 4.0f);
+    delayWetSmoothed = (delayAmountParameter != nullptr
+        ? delayAmountParameter->load(std::memory_order_relaxed) : 30.0f) * 0.01f;
+    doublerWetSmoothed = (doublerMixParameter != nullptr
+        ? doublerMixParameter->load(std::memory_order_relaxed) : 60.0f) * 0.01f;
+    reverbWetSmoothed = (reverbAmountParameter != nullptr
+        ? reverbAmountParameter->load(std::memory_order_relaxed) : 40.0f) * 0.01f;
     gainReductionDb.store(0.0f, std::memory_order_relaxed);
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
@@ -426,6 +434,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         std::exp(-1.0 / (0.100 * juce::jmax(1.0, activeSampleRate))));
     const float compGainSmoothing = static_cast<float>(
         std::exp(-1.0 / (0.005 * juce::jmax(1.0, activeSampleRate))));
+    const float makeupSmoothing = compGainSmoothing;
     if (!compBypassed)
     {
         for (int sample = 0; sample < samples; ++sample)
@@ -447,7 +456,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float targetGain = juce::Decibels::decibelsToGain(reductionDb);
             compressorGain = compGainSmoothing * compressorGain
                            + (1.0f - compGainSmoothing) * targetGain;
-            const float appliedGain = compressorGain * makeupGain;
+            compressorMakeupSmoothed = makeupSmoothing * compressorMakeupSmoothed
+                                       + (1.0f - makeupSmoothing) * makeupGain;
+            const float appliedGain = compressorGain * compressorMakeupSmoothed;
             for (int channel = 0; channel < inputChannels; ++channel)
                 buffer.getWritePointer(channel)[sample] *= appliedGain;
         }
@@ -501,21 +512,25 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         static_cast<int>(std::round(activeSampleRate * delayTimeMs * 0.001)));
     const int delayChannels = juce::jmin(inputChannels, delayBuffer.getNumChannels());
     constexpr float delayFeedback = 0.25f;
+    const float delayWetTarget = delayBypassed ? 0.0f : delayWet;
+    const float delayWetSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.020 * juce::jmax(1.0, activeSampleRate))));
 
     if (delayChannels > 0 && delayLength > 1)
     {
         for (int sample = 0; sample < samples; ++sample)
         {
             const int readPosition = (delayWritePosition - delaySamples + delayLength) % delayLength;
+            delayWetSmoothed = delayWetSmoothing * delayWetSmoothed
+                             + (1.0f - delayWetSmoothing) * delayWetTarget;
             for (int channel = 0; channel < delayChannels; ++channel)
             {
                 const float dry = buffer.getReadPointer(channel)[sample];
                 const float delayed = delayBuffer.getSample(channel, readPosition);
                 const float feedback = delayBypassed ? 0.0f : delayFeedback;
                 delayBuffer.setSample(channel, delayWritePosition, dry + delayed * feedback);
-                if (!delayBypassed)
-                    buffer.getWritePointer(channel)[sample] = dry * (1.0f - delayWet)
-                                                               + delayed * delayWet;
+                buffer.getWritePointer(channel)[sample] = dry * (1.0f - delayWetSmoothed)
+                                                           + delayed * delayWetSmoothed;
             }
             delayWritePosition = (delayWritePosition + 1) % delayLength;
         }
@@ -540,10 +555,15 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int delayRight = juce::jlimit(1, doublerLength - 1,
         static_cast<int>(activeSampleRate * 0.023f * modeScale));
     const int doublerChannels = juce::jmin(inputChannels, doublerBuffer.getNumChannels());
-    if (!doublerBypassed && doublerWet > 0.0f && doublerLength > 1)
+    const float doublerWetTarget = doublerBypassed ? 0.0f : doublerWet;
+    const float doublerWetSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.030 * juce::jmax(1.0, activeSampleRate))));
+    if (doublerLength > 1)
     {
         for (int sample = 0; sample < samples; ++sample)
         {
+            doublerWetSmoothed = doublerWetSmoothing * doublerWetSmoothed
+                               + (1.0f - doublerWetSmoothing) * doublerWetTarget;
             const int readLeft = (doublerWritePosition - delayLeft + doublerLength) % doublerLength;
             const int readRight = (doublerWritePosition - delayRight + doublerLength) % doublerLength;
             for (int channel = 0; channel < doublerChannels; ++channel)
@@ -552,8 +572,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 const int readPosition = channel == 0 ? readLeft : readRight;
                 const float delayed = doublerBuffer.getSample(channel, readPosition);
                 doublerBuffer.setSample(channel, doublerWritePosition, dry);
-                buffer.getWritePointer(channel)[sample] = dry * (1.0f - doublerWet)
-                                                           + delayed * doublerWet;
+                buffer.getWritePointer(channel)[sample] = dry * (1.0f - doublerWetSmoothed)
+                                                           + delayed * doublerWetSmoothed;
             }
             doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
         }
@@ -583,12 +603,16 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     reverbSettings.roomSize = reverbRoom == 0 ? 0.22f : reverbRoom == 1 ? 0.38f
                               : reverbRoom == 3 ? 0.92f : 0.68f;
     reverbSettings.damping = reverbRoom == 0 ? 0.72f : reverbRoom == 3 ? 0.28f : 0.5f;
-    reverbSettings.wetLevel = reverbWet;
-    reverbSettings.dryLevel = 1.0f - reverbWet;
+    const float reverbWetTarget = reverbBypassed ? 0.0f : reverbWet;
+    const float reverbBlockSmoothing = static_cast<float>(1.0 - std::exp(
+        -static_cast<double>(samples) / (0.050 * juce::jmax(1.0, activeSampleRate))));
+    reverbWetSmoothed += (reverbWetTarget - reverbWetSmoothed) * reverbBlockSmoothing;
+    reverbSettings.wetLevel = reverbWetSmoothed;
+    reverbSettings.dryLevel = 1.0f - reverbWetSmoothed;
     reverbSettings.width = 1.0f;
     reverbSettings.freezeMode = 0.0f;
     reverbProcessor.setParameters(reverbSettings);
-    if (!reverbBypassed && reverbWet > 0.0f)
+    if (reverbWetSmoothed > 1.0e-5f || reverbWetTarget > 1.0e-5f)
     {
         if (inputChannels >= 2)
             reverbProcessor.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), samples);
