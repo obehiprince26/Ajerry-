@@ -121,6 +121,8 @@ private:
     float delayWetSmoothed = 0.0f;
     float doublerWetSmoothed = 0.0f;
     float reverbWetSmoothed = 0.0f;
+    float reverbRoomSizeSmoothed = 0.68f;
+    float reverbDampingSmoothed = 0.50f;
     std::uint32_t spotCaptureSession = 0;
     bool spotCaptureInProgress = false;
     bool spotCaptureSubmitted = false;
