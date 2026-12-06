@@ -515,7 +515,8 @@ int main()
     testTone<rate441>(440.0f);
     testTone<rate441>(880.0f);
     testTone<rate441>(1000.0f);
-    testTone<rate48>(50.0f); // Near the 1024-sample low-frequency boundary.
+    testTone<rate48>(45.0f); // Required low-F0 boundary at 48 kHz.
+    testTone<rate48>(50.0f);
     testTone<rate48>(55.0f);
     testTone<rate48>(65.41f);
     testTone<rate48>(110.0f);
