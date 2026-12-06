@@ -497,3 +497,20 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Measure MPM worker processing time and pitch-result age at 44.1/48 kHz with common host block sizes; confirm 50 ms PSOLA scheduling remains safe.
 3. Add direct GATE/MPM worker event-protocol tests for begin/frame/finish/cancel/overflow/stale generations.
 4. Finish objective formant/transient/stereo, eight-stage bypass/automation/preset/telemetry, and locked-GUI acceptance.
+
+
+## Work session checkpoint — 2026-12-06 (phase-safe stereo pitch analysis)
+
+### Stereo cancellation defect corrected
+- The previous MPM fold-down averaged left and right directly, and SPOT's local-periodicity test did the same. Equal-level opposite-polarity stereo vocals could therefore cancel in the analysis path even though both audible channels contained a strong vocal.
+- Added a bounded block-correlation polarity decision with a deadband/hysteresis. MPM and SPOT now use the same phase-aligned analysis fold-down; the actual left/right channels are never inverted or summed in the audible path. PSOLA still schedules the original channels at shared epochs, preserving their level and polarity relationship.
+- Added deterministic polarity-selection tests and an anti-phase stereo PSOLA regression that checks corrected pitch plus preserved anti-phase channel correlation.
+- Updated the master reference with the analysis-only fold-down rule. No GUI or parameter changes.
+- Commits: helper `87596ccf`; engine `a27fb300`; processor state `789b7d44`; processor fold-down `70acc2ea`; tests `d11f8ab` and `2e9ab899`; master amendment `2696771c`.
+- **Validation NOT VERIFIED:** tests are committed but not executed. Require actual CI results and real stereo vocal tests, including decorrelated material and channel image measurements.
+
+### Next implementation batch
+1. Re-fetch the complete stereo fold-down and test changes, inspect all call sites/signatures, and run a real C++20/JUCE build when Actions runners are available.
+2. Measure MPM CPU/queue lag with the 1536/512 configuration and verify 45 Hz at both sample rates.
+3. Add worker event-protocol tests for GATE/MPM cancellation, overflow, stale generations and exact 60-second completion.
+4. Complete objective formant/transient and all-stage bypass/automation/preset/telemetry/locked-GUI acceptance.
