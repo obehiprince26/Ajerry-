@@ -1,4 +1,5 @@
 #include "../Source/DSP/MpmPitchTracker.h"
+#include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
 
@@ -249,6 +250,45 @@ void testSpotStereoLinkAndInvalidTelemetry()
             CHECK(std::isfinite(block.getSample(channel, i)));
 }
 
+
+void testGateListenStatistics()
+{
+    using ajerry::dsp::GateListenStatistics;
+    CHECK(GateListenStatistics::captureSamples(44100.0) == 2646000u);
+    CHECK(GateListenStatistics::captureSamples(48000.0) == 2880000u);
+    CHECK(GateListenStatistics::samplesPerFrame(44100.0) == 441u);
+    CHECK(GateListenStatistics::samplesPerFrame(48000.0) == 480u);
+
+    GateListenStatistics statistics;
+    CHECK(!statistics.begin(0));
+    CHECK(statistics.begin(7));
+
+    // Exactly 10% quiet frames and 90% ordinary room frames. The 10th
+    // percentile must select the quiet baseline, not the capture average
+    // or an upper-tail peak percentile.
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames; ++i)
+        CHECK(statistics.addRmsFrame(7, i < 600 ? 0.001f : 0.01f));
+
+    CHECK(!statistics.addRmsFrame(7, 0.02f));
+    CHECK(!statistics.addRmsFrame(8, 0.01f));
+
+    const auto result = statistics.finish(7);
+    CHECK(result.valid);
+    CHECK(result.session == 7);
+    CHECK(result.frameCount == 6000);
+    CHECK(std::abs(result.noiseFloorDb - (-60.0f)) < 0.01f);
+    CHECK(std::abs(result.suggestedThresholdDb - (-54.0f)) < 0.01f);
+
+    CHECK(statistics.begin(9));
+    for (std::size_t i = 0; i < GateListenStatistics::requiredFrames - 1; ++i)
+        CHECK(statistics.addRmsFrame(9, 0.01f));
+    CHECK(!statistics.finish(9).valid); // incomplete capture cannot publish
+    CHECK(statistics.begin(10));
+    CHECK(!statistics.addRmsFrame(10, std::numeric_limits<float>::quiet_NaN()));
+    statistics.cancel(10);
+    CHECK(!statistics.addRmsFrame(10, 0.01f));
+}
+
 } // namespace
 
 int main()
@@ -283,6 +323,7 @@ int main()
     testSpotDryAndBypassRemainFinite();
     testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
+    testGateListenStatistics();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
     return 0;
