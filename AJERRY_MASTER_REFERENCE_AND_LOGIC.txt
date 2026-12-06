@@ -1,0 +1,1946 @@
+Here is the full file, GUI logic remain lock, no GUI change, no control moved, no control added, no control removed.
+
+Here is the full file, with the new line added below it at the very bottom:
+
+---
+
+Here is everything in the file, from beginning to end:
+
+You're right, sorry man. No cutting, no removing logic. Here is the FULL one, complete. Layout logic + GUI pixels, both kept, together in one master.
+
+Copy this whole thing as your new master:
+
+---
+
+AJERRY CHANNEL STRIP - Compact - FINAL FULL SPEC 1 TO 8 - UPDATED - COMPLETE FILE - MERGED LAYOUT + GUI
+
+MASTER PROMPT - USE ON ALL 8 SCREENS - DO NOT CHANGE
+Flat 2D digital audio workstation (DAW) VST plugin GUI mockup, 4:3 landscape, 1000 x 820 pixels. Solid matte black background. Thin 1px crisp yellow-gold rectangular outer frame and thin 1px internal dividers. Modern clean bold sans-serif typography, all text in yellow-gold unless stated as white. No shadows, no gradients except on GATE knobs, no 3D except GATE knobs, no icons except stated.
+
+GLOBAL LAYOUT + STANDARD - FOR ENTIRE PLUGIN - UPDATED
+Same color for entire plugin, for all 8 tabs.
+Same font for entire plugin, for all 8 tabs.
+Same knobs for entire plugin, for all 8 tabs.
+Same layout for entire plugin, for all 8 tabs.
+Same graphic front for entire plugin, for all 8 tabs.
+Top = Title + IN/OUT + AJ + Tabs, Middle = 2 or 3 Boxes, Bottom = Meter / BYPASS / Footer / PRESET
+Tabs: 1 GATE, 2 SPOT, 3 EQ, 4 COMP, 5 SOFTEN, 6 DOUBLER, 7 DELAY, 8 REVERB
+
+GLOBAL LAYOUT - SAME FOR ALL 8 TABS
+Background: Pure Black, Outer border: Thin gold line
+Top-left: AJERRY
+Top-right: IN / OUT meters + AJ emblem. AJ = Gold circle outline, gold inside, far top-right, same size as picture
+Tabs: same size, rounded boxes, thin gold border. Active: gold fill, black text. Inactive: black fill, gold text.
+FIXED: Must be 1 to 8 in order, include 4 COMP, no duplicate, no missing tab
+Rule: Top = Title + IN/OUT + AJ + Tabs, Middle = 2 or 3 Boxes, Bottom = Meter / BYPASS / Footer / PRESET
+
+TOP HEADER BAR, top 0 to 60px - GUI DRAWING EXACT
+Left-aligned bold yellow text, top-left corner, 28px: AJERRY
+Top-right, in a row, left to right: Two horizontal segmented LED meters. First meter labeled IN in white 10px above it, second labeled OUT in white 10px above it. Each meter is 110px wide, 10px tall, 3 segments: left 50% green, middle 25% yellow, right 25% red. One small white downward-pointing triangle, 12px wide, sits on top of the yellow segment, pointing down to the meter. Next to meters, on far right: yellow circular outline, 45px diameter, 2px outline, inside bold yellow letters AJ, 18px, centered.
+
+NAVIGATION TAB BAR, 60px to 115px - GUI DRAWING EXACT
+Horizontal row of 8 equal rectangular tabs, each 119px wide, 52px tall, 4px gap, 1px border, black background. Text inside each tab, bold yellow, 14px, centered. Active tab only: filled solid yellow, text bold black. All other tabs: black fill, yellow text. Only one tab is active per screen.
+
+STANDARD COLOR - FOR ALL 8 TABS
+Black 60% - base, background, boxes. Solid black #0A0A0A. Must dominate.
+Gold 8-10% - only thin 1px borders, titles, labels, knobs. Main gold #FFD700. Never big gold blocks, never beige background.
+Blue 2% - only selected button + waveform. #1E6BFF.
+Green + Yellow + Red 3% total - only meters. Green #00C853, Yellow #FFD600, Red #FF1744.
+White thin only - only small text, pointer, active tab fill. Never background.
+Red 1% - only LISTEN circle. #FF0000.
+Color reference: The DOUBLER color you liked. Black background, thin gold border, gold text, gold knobs #FFD700, red LISTEN #FF0000, blue MODE / waveform, meters Green - Yellow - Red.
+Do NOT use a different color per tab. Do NOT change color for COMP, SOFTEN, or any tab.
+
+STANDARD FONT - FOR ALL 8 TABS
+Font: Arial Bold, 700-800. If no Arial, Inter Bold.
+Titles: ALL CAPS, bold, gold.
+Buttons: First Letter Capital, bold, white.
+Small text: Arial Bold, very small, gold / white.
+No other font in any tab.
+
+STANDARD KNOBS - FOR ALL 8 TABS - UPDATED WITH GUI DRAWING RULE
+KNOB: Round Gold, perfect circle, gold #FFD700, black marker line, thick, clear. EQ mini knobs same, just smaller.
+Small, round. Label above knob, gold, ALL CAPS, bold, small. Number below knob, gold, bold.
+Same size in every tab. No other knob style in any tab.
+Drawing rule from GUI: Type A GATE ONLY: Large 3D scalloped / ridged, 130px, shading. Type B ALL OTHER SCREENS: Flat 2D bright yellow circle, no shading, no ridges, 3px black line, 25px long, 12 o'clock, except SPOT 7 o'clock.
+Type A - GATE ONLY: Large 3D-shaded scalloped/ridged gold knob, 130px diameter, bright yellow-gold with darker gold shading on edges and scalloped ridges around rim, thin black vertical indicator line, 4px wide, 30px long, from center straight up to 12 o'clock.
+Type B - ALL OTHER SCREENS: Flat 2D bright yellow circle, no shading, no ridges, thin black indicator line, 3px wide, 25px long, from center straight up to 12 o'clock, except SPOT where indicator points down-left to 7 o'clock. Label above knob in yellow, value below knob in white/yellow, exact text per screen.
+
+LISTEN - UPDATED WITH GUI DRAWING RULE
+LISTEN: Round Red, perfect circle, red #FF0000, white text, centered. Left Box, upper left, first position, top-left corner. Same placement, same color, same shape in all 8 tabs. No gold pill anywhere.
+Size from GUI: GATE = large, 120px diameter, centered in left panel. All other screens = small, 70px diameter, top-left corner of left column.
+All LISTEN buttons are solid red circle, bold white text, 10px, centered. GATE screen: large, 120px diameter, centered in left panel. All other screens: small, 70px diameter, top-left corner of left column. Do not change colour, do not change text.
+
+BYPASS
+BYPASS: EQ = inside FILTERS box at bottom, exactly as in image. All other tabs 1,2,4,5,6,7,8 = EXACTLY ONE, centered at very bottom, above footer. No second BYPASS. Do NOT put BYPASS in any EQ band row or any other box except EQ FILTERS.
+GUI: Centered rectangular BYPASS button, 140px wide, 32px tall, 1px border, black fill, bold text, yellow, 11px, centered. Do not move BYPASS, do not change its text.
+
+BOTTOM PRESET BAR - FINAL
+Very bottom bar, black fill, full width, thin gold line above it
+ONE single row, left to right, small gold text, same small size as footer, not big, not tall
+Exact: [PRESET 1: ---] [SAVE] [LOAD]
+PRESET 1: Press to see your saved presets to load
+Name: Dynamic. Shows any name you type when you save. Example only: Vocal Clean v1. NOT fixed.
+SAVE: Save current setting with any name you type
+LOAD: Load the preset you picked
+FORBIDDEN: No big buttons, no tall boxes, no 2 lines, no 2 presets, no separate PRESET NAME box, no move to middle
+
+FOOTER, bottom 60px - GUI DRAWING EXACT
+Full-width thin yellow top divider line. Centered white text, 11px. Above that, centered rectangular BYPASS button, 140px wide, 32px tall, 1px border, black fill, bold text, yellow, 11px, centered. Do not move BYPASS, do not change its text. For EQ, BYPASS is inside FILTERS, not here.
+
+IN / OUT METER - SAME ALL 8 TABS
+Top-right, next to AJ, side-by-side, NOT stacked. IN left, OUT right. Labels gold above each.
+Each meter: Small horizontal bar: Green left - Yellow middle - Red right. Small white pointer on top, pointing down.
+IN: Volume coming INTO plugin, before AJERRY. OUT: Volume going OUT of plugin, after GATE, EQ, COMP, etc.
+GREEN = Too silent / quiet. YELLOW = Just right. RED = Too loud. Will distort / clip.
+IN / OUT POINTER: LIVE, moves left/right with real level while you sing. Quiet = left GREEN. Good = YELLOW. Loud = right RED. Do NOT draw fixed. It is live level, not setting.
+
+LEARNING METER - FOR 3 EQ, 5 SOFTEN, 6 DOUBLER - SOURCE: Ajerry_layout - LOGIC + GUI DRAWING
+THIS METER DOES NOT COUNT LOUDNESS. Loudness is IN / OUT meters on top.
+THIS METER COUNTS HOW NICE THE SOUND IS, how good your setting is. It is a quality score, not a volume meter.
+Numbers -12, -9, -6, -3, 0 are a score scale, not volume.
+GREEN -12 to -6: Good, keep here. YELLOW -6 to -3: Careful, listen. RED -3 to 0: Too much, turn back.
+WHAT IT COUNTS: 3 EQ: if EQ is balanced or too boosted / harsh. 5 SOFTEN: if AMOUNT is softening nicely or too much and making voice dull. 6 DOUBLER: THICKNESS / WIDENESS, not loudness. MIX up = more wide + thick. Too much = hollow, washed out, voice lost, phasey.
+Drawing: ONE horizontal bar, straight, same height. 3 parts touching, no gaps: GREEN left 50%, YELLOW middle 25%, RED right 25%
+Bar 16px tall, numbers white 9px above bar, triangle 16px wide.
+Numbers ABOVE bar, ONE straight line, same size: above LEFT EDGE of GREEN, above MIDDLE of GREEN, above GREEN/YELLOW border, above YELLOW/RED border, above RIGHT EDGE of RED
+In order left to right: -12 at LEFT EDGE of GREEN, -9 at MIDDLE of GREEN, -6 at GREEN/YELLOW border, -3 at YELLOW/RED border, 0 at RIGHT EDGE of RED
+FORBIDDEN: No numbers inside bar, no scattered numbers
+Pointer: ONLY 1 white triangle. Flat side TOP, point BOTTOM, pointing DOWN. Sits ON TOP of bar, point TOUCHES bar. For picture, on GREEN, because setting is good. For picture, on -9 GREEN.
+Labels BELOW: under GREEN, under YELLOW, under RED. Labels below bar in matching colours, 9px. GOOD under GREEN, CAREFUL under YELLOW, TOO MUCH under RED.
+HOW IT WORKS: You do NOT set pointer, you do NOT drag to -9. You set knobs, e.g. AMOUNT in SOFTEN, EQ bands in EQ, MIX in DOUBLER. Then pointer MOVES BY ITSELF. Good = GREEN. A bit too much = YELLOW. Bad = RED.
+FORBIDDEN: Do NOT describe as knob you turn. Do NOT describe as fixed forever.
+Drawing sizes from GUI: Bar 16px tall, numbers white 9px above bar, triangle 16px wide.
+
+DIFFERENCE BETWEEN POINTERS
+IN/OUT pointer: LIVE LOUDNESS, moves while you sing, with voice level.
+Learning Meter pointer: SETTING FEEDBACK / QUALITY SCORE, moves when setting changes.
+
+GAIN REDUCTION METER - 4 COMP ONLY - REVERSED - LOGIC + GUI
+Title: GAIN REDUCTION
+Numbers above bar left to right: 0 at LEFT EDGE GREEN, -3 at GREEN/YELLOW border, -6 at YELLOW/RED border, -9 middle RED, -12 at RIGHT EDGE RED
+GREEN 0 to -3, YELLOW -3 to -6, RED -6 to -12. Same pointer: 1 white triangle only, DOWN, touching bar. For picture, on YELLOW/GREEN border at -3. Labels: GOOD under GREEN, CAREFUL under YELLOW, TOO MUCH under RED. Pointer is live feedback, moves with compression.
+Drawing sizes from GUI: Bar 16px tall, triangle 16px wide.
+
+1 GATE
+Header: AJERRY GATE PRO
+Centered bold yellow subheader, 22px: AJERRY GATE PRO
+Main workspace: Two equal yellow-bordered panels, side by side.
+Left Panel: Large red LISTEN button, Type LISTEN large, centered upper half. Below it, centered white text stack, 10px, line by line, exact: Listen to room noise 1 min, SUGGESTED THRESHOLD: ---, SUGGESTED RANGE: ---, Press LISTEN to show suggestion, Suggestion Only, You Set It Yourself. Bottom sub-box, full width of panel, split by vertical yellow line into two equal halves. Left half text white centered: GATE OPEN. Right half text white centered: GATE CLOSED.
+Left Box full LOGIC: Round Red LISTEN, Listen to room noise 1 min, SUGGESTED THRESHOLD: ---, SUGGESTED RANGE: ---, Press LISTEN to show suggestion, Suggestion Only, You Set It Yourself, bottom split GATE OPEN | GATE CLOSED
+Right Panel: Two Type A 3D scalloped gold knobs, side by side. THRESHOLD / 0 Round Gold knob LEFT, RANGE / 0 Round Gold knob TOP
+Right Box full LOGIC: THRESHOLD / 0 Round Gold knob LEFT, RANGE / 0 Round Gold knob TOP
+LOGIC - THRESHOLD: MIN -60 dB, MAX 0 dB, Default 0, Picture 0, Step 1 dB
+LOGIC - RANGE: MIN -60 dB, MAX 0 dB, Default 0, Picture 0, Step 1 dB
+Bottom: BYPASS only, centered above footer
+Footer: TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO - CLEAN + CUT - Only one opens at a time, Inbuilt: Attack Hold Release AUTO - Always ON
+Preset: As Global
+
+2 SPOT Pro
+Header: AJERRY SPOT PRO
+Left side, BEAT KEY DETECTOR: Round red LISTEN button, 70px, top-left, first position. Key: A Minor, BPM: 110, Confidence: 95%, AUTO APPLIED, and just below AUTO APPLIED is the LOCK THIS KEY button. The LOCK THIS KEY button is a small, rectangular blue button, centered in the left panel. The text LOCK THIS KEY is white and centered. Press this button to lock the detected key and send it to VOCAL AUTO-TUNE.
+Right side, VOCAL AUTO-TUNE: Piano at the top, with some keys highlighted in green. AMOUNT knob is set to 0 and the knob pointer faces 7 o'clock, to the lower left. SPEED knob is set to 0 and the knob pointer faces 7 o'clock, to the lower left.
+LOGIC - AMOUNT: MIN 0, MAX 100%, Default 0, Picture 0, Step 1%
+LOGIC - SPEED: MIN 0, MAX 100%, Default 0, Picture 0, Step 1%
+There is clear space below the knobs. Well below, with a gap, there is KEY: C dropdown, below it SCALE: MAJOR dropdown, below it BYPASS.
+KEY logic: The default is C only. The 12 keys are: C, C#, D, D#, E, F, F#, G, G#, A, A#, B.
+SCALE logic: The default is MAJOR only. The options are Major, Minor, and Chromatic.
+Footer: AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection - Always ON.
+Preset: As Global
+
+3 EQ
+Header: AJERRY EQ PRO
+Left Top SUGGESTION: Red round LISTEN, 70px, upper left, first position, headphone icon, SUGGESTION title, HP / LP suggestion text, bottom APPLY SUGGESTION
+Left Bottom LEARNING METER: As Global Rule. Numbers -12 -9 -6 -3 0, Green to Yellow to Red, white triangle DOWN on -9 GREEN, Explainer: Pointer shows if EQ is good.
+Middle FILTERS: Top: Round Gold knob TOP HP, HP: 80 Hz example. Bottom: Round Gold knob LP, LP: 16 kHz example. Bottom inside FILTERS: BYPASS only.
+Right EQ GRAPH: Blue grid, gold curve, 4 dots Cyan, Green, Orange, Purple.
+Right 4-BAND: GAIN / FREQ / Q left to right, per band: LOW, LOW-MID, MID, HIGH. Each band has GAIN, FREQ, Q knobs, small Type B. Drawing: Each band row, left to right exact order: GAIN knob, FREQ knob, Q knob. Do NOT stack, do NOT scatter.
+LOGIC - HP: MIN 20 Hz, MAX 20000 Hz, Default 80 Hz, Picture 80 Hz, Step 1 Hz
+LOGIC - LP: MIN 20 Hz, MAX 20000 Hz, Default 16000 Hz, Picture 16 kHz, Step 1 Hz
+LOGIC - GAIN per band: MIN -12 dB, MAX +12 dB, Default 0, Picture 0, Step 0.1 dB
+LOGIC - FREQ per band: MIN 20 Hz, MAX 20000 Hz, Default per band, Picture per band
+LOGIC - Q per band: MIN 0.1, MAX 10, Default 0.8, Picture 0.8 Wide, Step 0.1
+Footer: Step 3 of 8 - AJERRY EQ PRO - HP cuts low rumble - LP cuts high hiss - GAIN boosts / cuts - FREQ picks frequency - Q picks width
+Preset: As Global
+
+4 COMP
+Header: AJERRY COMP PRO
+Left: LISTEN 70px, top-left. THRESHOLD knob, RATIO knob, GAIN NORMAL knob, all Type B, 12 o'clock.
+Middle: GAIN REDUCTION METER as above, reversed, Title GAIN REDUCTION, numbers 0 -3 -6 -9 -12, pointer on -3.
+Right: ANALYSIS blue waveform, tall left, smaller to right.
+LOGIC: E = 2 compressors in 1. Stage 1 GENTLE LA-2A: soft, smooth, catches gently first. Stage 2 CATCHER 1176: faster, catches peaks. Sharing work = more natural than 1 working too hard. GAIN NORMAL = after squeezing, vocal quieter. Turns whole thing back up, +4dB in picture as example, range -12dB to +12dB. You set yourself.
+IN SHORT: THRESHOLD decides when, RATIO decides how hard, GAIN NORMAL puts volume back, meter shows how much squeezing now.
+LOGIC - THRESHOLD: MIN -60 dB, MAX 0 dB, Default -18 dB, Picture -18 dB, Step 1 dB
+LOGIC - RATIO: MIN 1:1, MAX 20:1, Default 4:1, Picture 4:1, Step 0.1
+LOGIC - GAIN NORMAL: MIN -12 dB, MAX +12 dB, Default +4 dB, Picture +4 dB, Step 0.1 dB
+Bottom: BYPASS only, centered above footer
+Footer: Step 4 of 8 - AJERRY COMP PRO - THRESHOLD decides when - RATIO decides how hard - GAIN NORMAL puts volume back
+Preset: As Global
+
+5 SOFTEN - NUMBER 5
+Header: AJERRY SOFTEN PRO
+Left MODE: Round Red LISTEN, 70px, upper left, first position, Guitar, Vocals, Mix Bus
+Vocals selected solid blue
+Mix Bus = Mix, beat + vocals mix together. Mix or Mix Bus, anyone is okay.
+Middle AMOUNT: 1 Round Gold knob TOP, 50%
+LOGIC - AMOUNT: MIN 0%, MAX 100%, Default 50%, Picture 50%, Step 1%
+Right ANALYSIS - HARSHNESS / ESSES: Blue waveform, tall middle, smaller sides, almost like in your picture
+Below Boxes: As Global LEARNING METER. Numbers -12 -9 -6 -3 0, Green to Yellow to Red, white triangle DOWN on -9 GREEN, Counts how nice softening is, not loudness.
+Bottom: BYPASS only, below meter above footer
+Footer: Step 5 of 8 - AJERRY SOFTEN PRO - MODE picks source - AMOUNT softens harshness
+Preset: As Global
+
+6 DOUBLER
+Header: AJERRY DOUBLER PRO
+Left MODE: Round Red LISTEN, 70px, upper left, first position, 5 buttons stacked vertically (Verse, Chorus, Rap, Trap, Hook), Chorus selected solid blue, taller box
+Middle AMOUNT: 1 Round Gold knob TOP, Range 0% to 100%, Steps 1%, Default 60% (Label below: MIX 60% / 12 o'clock)
+LOGIC - MIX: MIN 0%, MAX 100%, Default 60%, Picture 60%, Step 1%
+Right OUTPUT (ANALYSIS - DOUBLED VOICE / STEREO): Blue stereo waveform display
+Below Boxes (AJERRY LEARNING METER): Scale -12, -9 (GREEN GOOD), -6 (YELLOW CAREFUL), -3 (RED TOO MUCH), white triangle pointing DOWN on -9 GREEN. Counts THICKNESS / WIDENESS quality, NOT loudness. MIX 60% = GREEN -9 GOOD. MIX too high = YELLOW then RED, too wide / thick / hollow.
+Bottom: BYPASS only, centered above footer
+Footer: TIP: Chorus needs wider doubler / Step 6 of 8 - AJERRY DOUBLER - Select vocal section mode - Adjust MIX for stereo width and thickness.
+Preset: As Global
+
+7 DELAY - 2 KNOBS, 2 JOBS
+Header: AJERRY DELAY PRO
+3 boxes equal tall.
+Left TIME / SPEED: Round Red LISTEN, 70px, upper left, first position, 1 Round Gold knob TOP, Range 10ms to 1000ms, Default 300ms, picture 300ms. This is TIME in ms. Turn left = FAST, short ms, quick echo, tight gap after you sing. Turn right = SLOW, long ms, wide gap after you sing.
+LOGIC - TIME: MIN 10ms, MAX 1000ms, Default 300ms, Picture 300ms, Step 1ms
+Middle DELAY / ECHO: 1 Round Gold knob TOP, Range 0% to 100%, Default 30%, picture 30%. This is HOW MUCH echo you hear. Turn left = little echo, almost dry. Turn middle = half echo, picture 30%. Turn right = lots of echo, very echoey.
+LOGIC - DELAY: MIN 0%, MAX 100%, Default 30%, Picture 30%, Step 1%
+Right ANALYSIS: Blue waveform tall left, smaller to right, echo fading. Slow speed = gaps wider. Fast speed = gaps tighter.
+Bottom: BYPASS only, below boxes above footer
+Footer: Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount
+Preset: As Global
+
+8 REVERB - UPDATED ROOMS
+Header: AJERRY REVERB PRO
+3 boxes equal tall.
+Left TIME / SIZE: Round Red LISTEN, 70px, upper left, first position, 1 Round Gold knob TOP, chooses room. 4 rooms: Small Room, Studio, Hall, Cathedral. Picture shows HALL.
+Small Room = tight, close, like small bedroom, short echo
+Studio = clean, controlled, like recording studio
+Hall = big, open, like concert hall, longer echo
+Cathedral = very big, church, very long echo, huge space
+LOGIC - TIME / SIZE: 4 rooms only: Small Room, Studio, Hall, Cathedral. Default Hall, Picture Hall.
+Middle REVERB / ROOM: 1 Round Gold knob TOP, Range 0% to 100%, Default 40%, picture 40%. 0% = dry, no room. 40% = picture example, voice still clear. 100% = full room, very washy.
+LOGIC - REVERB: MIN 0%, MAX 100%, Default 40%, Picture 40%, Step 1%
+Right ANALYSIS: Blue waveform tall then long decaying tail to right. Small Room = short tail. Studio = medium tail. Hall = long tail. Cathedral = very long tail.
+Bottom: BYPASS only, below boxes above footer
+Footer: Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear
+Preset: As Global
+
+MIN / MAX INSIDE LOGIC - UPDATED
+MIN / MAX added inside logic only. No other logic removed.
+
+FINAL CHECK
+Preset exactly one line at very bottom, YES
+BYPASS rule kept, YES
+Learning Meter from Ajerry_layout, YES
+Specific drawing from GUI, YES
+Logic kept, NOT removed, YES
+
+--- END ---
+
+That is the full one now. Logic kept, GUI incorporated, nothing removed.
+
+Want me to use this exact full version as the master for all next draws? ‎<This message was edited>
+
+AJERRY — COMPLETE FUNCTIONAL LOGIC APPENDED BELOW MASTER REFERENCE LAYOUT
+
+AJERRY CHANNEL STRIP
+MASTER LOGIC SPECIFICATION — TABS 1 TO 8
+Source of truth: Ajerry layout (1).txt
+Purpose: Functional DSP and control logic reference. Preserve the master GUI layout exactly.
+
+GLOBAL PLUGIN RULES
+
+Signal chain:
+ GATE -> SPOT -> EQ -> COMP -> SOFTEN -> DOUBLER -> DELAY -> REVERB
+
+Technology and engineering:
+ - C++20.
+ - Real-time-safe audio processing.
+ - No unnecessary allocation, blocking, or file/network operations on the audio thread.
+ - All controls must operate real DSP; no decorative or simulated controls.
+ - Each stage's BYPASS disables that stage's processing.
+ - Parameters must be automatable and saved/restored with presets.
+
+Global controls and meters:
+ - IN meter measures signal entering AJERRY.
+ - OUT meter measures signal leaving AJERRY.
+ - IN/OUT pointers respond live to actual signal level.
+ - Learning meters measure processing quality, not loudness.
+ - COMP gain-reduction meter displays actual gain reduction.
+ - LISTEN controls analyse actual incoming audio.
+ - Presets save and restore the complete plugin settings.
+
+Master GUI must remain unchanged across all eight tabs:
+ - Matte black background, thin gold borders and dividers.
+ - Gold titles, labels and knobs; white secondary text.
+ - Same typography, colours, header, navigation, footer and preset row.
+ - Fixed tab order: 1 GATE, 2 SPOT, 3 EQ, 4 COMP,
+ 5 SOFTEN, 6 DOUBLER, 7 DELAY, 8 REVERB.
+ - Do not add, remove, duplicate, or reposition controls contrary to
+ the master reference.
+
+GLOBAL METER LOGIC
+
+A. IN / OUT METERS — LIVE LEVEL
+ - IN = audio level before AJERRY processing.
+ - OUT = audio level after the complete processing chain.
+ - Three touching segments: GREEN 50%, YELLOW 25%, RED 25%.
+ - Pointer moves live with actual signal level.
+ - Quiet = left/green; appropriate level = yellow; excessive level = red.
+ - These meters represent loudness/signal level, not processing quality.
+
+B. LEARNING METER — QUALITY FEEDBACK
+ Used on:
+ - Tab 3 EQ
+ - Tab 5 SOFTEN
+ - Tab 6 DOUBLER
+
+ Scale, left to right:
+ -12, -9, -6, -3, 0
+
+ Segments:
+ - GREEN: -12 to -6 — GOOD.
+ - YELLOW: -6 to -3 — CAREFUL.
+ - RED: -3 to 0 — TOO MUCH.
+
+ Display:
+ - One horizontal bar, 16 px tall.
+ - Green 50%, yellow 25%, red 25%, touching with no gaps.
+ - Numbers above the bar in one straight line.
+ - One white downward-pointing triangle touching the bar.
+ - GOOD, CAREFUL and TOO MUCH labels below their matching segments.
+
+ Behaviour:
+ - Pointer is calculated automatically from the relevant processing
+ settings and actual analysis; user does not drag it.
+ - It must not be a loudness meter.
+ - It must respond to parameter changes and meaningful audio analysis.
+ - It must not display fabricated or hard-coded quality feedback.
+
+C. COMP GAIN REDUCTION METER — REVERSED
+ Used only on Tab 4 COMP.
+ - 0 at left edge, -3 at green/yellow boundary,
+ -6 at yellow/red boundary, -9 in red, -12 at right edge.
+ - GREEN: 0 to -3 dB.
+ - YELLOW: -3 to -6 dB.
+ - RED: -6 to -12 dB.
+ - One white downward-pointing triangle touches the bar.
+ - Pointer moves with actual compression gain reduction.
+
+GATE PRO — NOISE CONTROL
+
+Purpose:
+Reduce unwanted room/background noise between vocal phrases.
+
+LEFT PANEL — LISTEN / SUGGESTION
+Large red LISTEN button, 120 px diameter, centred in left panel.
+LISTEN analyses room noise for one minute.
+Display:
+ "Listen to room noise 1 min"
+ "SUGGESTED THRESHOLD: ---"
+ "SUGGESTED RANGE: ---"
+ "Press LISTEN to show suggestion"
+ "Suggestion Only"
+ "You Set It Yourself"
+Suggestions are advisory. The user sets the controls.
+Bottom state display is split into:
+ "GATE OPEN" | "GATE CLOSED"
+State must reflect the actual gate detector/output state.
+
+RIGHT PANEL — CONTROLS
+THRESHOLD knob.
+RANGE knob.
+Both are large GATE-style knobs.
+
+THRESHOLD:
+Minimum: -60 dB
+Maximum: 0 dB
+Default: 0 dB
+Display example: 0 dB
+Step: 1 dB
+Logic: determines the input level at which the gate opens.
+
+RANGE:
+Minimum: -60 dB
+Maximum: 0 dB
+Default: 0 dB
+Display example: 0 dB
+Step: 1 dB
+Logic: determines attenuation applied when the gate is closed.
+
+Additional gate behaviour:
+Attack, Hold and Release operate automatically as specified by the
+ master reference.
+Gate opens/closes based on actual signal detection and threshold.
+Do not invent additional visible controls.
+
+BYPASS:
+Exactly one centred BYPASS button at the bottom above the footer.
+
+Footer:
+"TIP: Gate cuts room noise between words / Step 1 of 8 - AJERRY GATE PRO -
+CLEAN + CUT - Only one opens at a time, Inbuilt: Attack Hold Release AUTO -
+Always ON"
+
+SPOT PRO — BEAT / KEY DETECTION AND VOCAL AUTO-TUNE
+
+Purpose:
+Analyse incoming audio, identify musical timing and key, and correct vocal
+pitch against the selected musical scale.
+
+LEFT PANEL — BEAT KEY DETECTOR
+Red LISTEN button, 70 px, upper-left first position.
+Display detected KEY.
+Display BPM.
+Display CONFIDENCE.
+Display AUTO APPLIED.
+LOCK THIS KEY button is a small rectangular blue button below
+ AUTO APPLIED.
+Pressing LOCK THIS KEY locks the detected key and sends it to
+ VOCAL AUTO-TUNE.
+
+LISTEN / ANALYSIS WINDOW
+Press LISTEN to begin a fresh capture from incoming audio.
+Analyse for exactly 60 seconds.
+Calculate BPM from beat/onset periodicity measured in the captured audio.
+Calculate confidence from actual detection quality, including the
+ reliability and distinctiveness of the detected periodicity.
+Detect musical key from actual audio pitch/chroma evidence.
+During the capture, update the analysis display from real measurements.
+At the end of 60 seconds, finalise and lock BPM and confidence.
+Once locked, BPM and confidence must not change when the input audio
+ changes or when playback continues.
+Keep the final values visible after LISTEN stops.
+A new LISTEN session starts a new capture and resets the analysis state.
+Replace the previous locked result only when the new analysis completes.
+If evidence is insufficient, show an unavailable/low-confidence result;
+ do not invent BPM, confidence, or key values.
+BPM detection and musical-key detection are separate analyses.
+ BPM must not be treated as musical key.
+
+RIGHT PANEL — VOCAL AUTO-TUNE
+Piano keyboard at the top.
+Highlight allowed scale notes in green.
+AMOUNT knob pointer faces 7 o'clock.
+SPEED knob pointer faces 7 o'clock.
+Clear space below knobs.
+KEY dropdown below the knobs.
+SCALE dropdown below KEY.
+BYPASS below SCALE.
+
+AMOUNT:
+Minimum: 0%
+Maximum: 100%
+Default: 0%
+Step: 1%
+Logic: controls pitch-correction strength.
+
+SPEED:
+Minimum: 0%
+Maximum: 100%
+Default: 0%
+Step: 1%
+Logic: controls correction response speed.
+
+KEY:
+Default: C.
+Options: C, C#, D, D#, E, F, F#, G, G#, A, A#, B.
+LOCK THIS KEY transfers the detected key to the auto-tune key selection.
+
+SCALE:
+Default: MAJOR.
+Options: Major, Minor, Chromatic.
+Piano highlights must follow the selected key and scale.
+
+DSP requirements:
+Track actual incoming vocal pitch.
+Determine target notes from selected key and scale.
+Apply pitch correction according to AMOUNT and SPEED.
+Smooth correction to avoid abrupt note jumps and artifacts.
+Preserve formants as promised by the master product description;
+ do not claim formant preservation until it is implemented and tested.
+SPOT BYPASS disables pitch correction.
+The 60-second BPM/confidence lock must not freeze or disable the
+ continuous pitch-correction audio path.
+
+Footer:
+"AJERRY - Formant Preservation - Smooth Correction - Better Pitch Detection -
+Always ON"
+
+EQ PRO — FREQUENCY SHAPING
+
+Purpose:
+Control vocal frequency balance, remove unwanted frequencies and shape tone.
+
+LEFT TOP — SUGGESTION
+Red LISTEN button, 70 px, upper-left first position.
+Headphone icon and SUGGESTION title as shown in master reference.
+Analyse incoming audio and provide HP / LP suggestions.
+APPLY SUGGESTION applies the proposed filter settings.
+
+LEFT BOTTOM — LEARNING METER
+Use global Learning Meter rules.
+Evaluate whether EQ is balanced or excessively boosted/harsh.
+Pointer is automatic quality feedback, not loudness.
+
+MIDDLE — FILTERS
+HP knob at top.
+LP knob below HP.
+BYPASS is inside the FILTERS box at the bottom.
+No EQ-band BYPASS controls.
+
+HP:
+Minimum: 20 Hz
+Maximum: 20,000 Hz
+Default: 80 Hz
+Display example: 80 Hz
+Step: 1 Hz
+Logic: high-pass filter removes low-frequency rumble.
+
+LP:
+Minimum: 20 Hz
+Maximum: 20,000 Hz
+Default: 16,000 Hz
+Display example: 16 kHz
+Step: 1 Hz
+Logic: low-pass filter reduces unwanted high-frequency hiss.
+
+RIGHT — EQ GRAPH AND FOUR BANDS
+EQ graph: blue grid, gold curve, four coloured control dots:
+ cyan, green, orange and purple.
+Four bands: LOW, LOW-MID, MID, HIGH.
+Each band has three knobs in one horizontal row, exact order:
+ GAIN -> FREQ -> Q.
+Do not stack or scatter the controls.
+
+GAIN, per band:
+Minimum: -12 dB
+Maximum: +12 dB
+Default: 0 dB
+Step: 0.1 dB
+Logic: boosts or cuts the band.
+
+FREQ, per band:
+Minimum: 20 Hz
+Maximum: 20,000 Hz
+Default: per-band default defined by the implementation/master values.
+Logic: selects the centre frequency.
+
+Q, per band:
+Minimum: 0.1
+Maximum: 10
+Default: 0.8
+Step: 0.1
+Logic: controls bandwidth; 0.8 is a wide setting.
+
+Footer:
+"Step 3 of 8 - AJERRY EQ PRO - HP cuts low rumble - LP cuts high hiss -
+GAIN boosts / cuts - FREQ picks frequency - Q picks width"
+
+COMP PRO — TWO-STAGE COMPRESSION
+
+Purpose:
+Control vocal dynamics and peaks while retaining a natural sound.
+
+PROCESSING ARCHITECTURE
+Two compressors share the work:
+GENTLE LA-2A stage: smooth, gentle level control.
+CATCHER 1176 stage: faster peak catching.
+The combined operation should be more natural than forcing one stage
+to perform all the compression.
+
+LEFT PANEL
+LISTEN button, 70 px, upper-left.
+THRESHOLD knob.
+RATIO knob.
+GAIN NORMAL knob.
+Type B flat gold knobs; pointers at 12 o'clock.
+
+MIDDLE PANEL — GAIN REDUCTION
+Display the global reversed COMP gain-reduction meter.
+Meter must show actual gain reduction from the compressor stages.
+
+RIGHT PANEL — ANALYSIS
+Blue waveform display.
+Tall waveform on the left, smaller toward the right, as in master GUI.
+
+THRESHOLD:
+Minimum: -60 dB
+Maximum: 0 dB
+Default: -18 dB
+Step: 1 dB
+Logic: decides when compression begins.
+
+RATIO:
+Minimum: 1:1
+Maximum: 20:1
+Default: 4:1
+Step: 0.1
+Logic: decides how strongly levels above threshold are compressed.
+
+GAIN NORMAL:
+Minimum: -12 dB
+Maximum: +12 dB
+Default: +4 dB
+Step: 0.1 dB
+Logic: makeup gain after compression.
+
+Summary:
+THRESHOLD decides when.
+RATIO decides how hard.
+GAIN NORMAL restores level.
+Meter shows how much compression is happening now.
+
+BYPASS:
+Exactly one centred BYPASS button at the bottom above the footer.
+
+Footer:
+"Step 4 of 8 - AJERRY COMP PRO - THRESHOLD decides when - RATIO decides
+how hard - GAIN NORMAL puts volume back"
+
+SOFTEN PRO — HARSHNESS / SIBILANCE REDUCTION
+
+Purpose:
+Reduce harshness and excessive esses without making the voice dull.
+
+LEFT PANEL — MODE
+LISTEN button, 70 px, upper-left first position.
+Modes: Guitar, Vocals, Mix Bus.
+VOCALS is selected by default (blue).
+Mix Bus means a mix containing beat and vocals.
+
+MIDDLE PANEL — AMOUNT
+One Type B gold knob.
+Default display: 50%.
+
+AMOUNT:
+Minimum: 0%
+Maximum: 100%
+Default: 50%
+Step: 1%
+Logic: controls the amount of softening/harshness reduction.
+
+RIGHT PANEL — ANALYSIS
+Blue waveform display.
+Harshness / esses analysis.
+Tall waveform in the middle, smaller on both sides, matching master GUI.
+
+LEARNING METER
+Use global Learning Meter rules.
+Evaluate whether softening is effective or excessive.
+Excessive processing that dulls the voice must lower the quality score.
+Meter is not loudness.
+
+BYPASS:
+Exactly one centred BYPASS button below the meter and above the footer.
+
+Footer:
+"Step 5 of 8 - AJERRY SOFTEN PRO - MODE picks source - AMOUNT softens
+harshness"
+
+DOUBLER — VOCAL THICKNESS / STEREO WIDTH
+
+Purpose:
+Create a controlled doubled vocal sound with stereo width and thickness.
+
+LEFT PANEL — MODE
+LISTEN button, 70 px, upper-left first position.
+Five vertically stacked mode buttons:
+ Verse, Chorus, Rap, Trap, Hook.
+CHORUS selected by default (blue).
+Left mode panel is taller as shown in master GUI.
+
+MIDDLE PANEL — AMOUNT / MIX
+One Type B gold knob at top.
+Label: MIX.
+Default: 60%.
+Default pointer: 12 o'clock.
+
+MIX:
+Minimum: 0%
+Maximum: 100%
+Default: 60%
+Step: 1%
+Logic: controls doubled signal amount / stereo width and thickness.
+
+RIGHT PANEL — OUTPUT / ANALYSIS
+Blue stereo waveform display.
+Represents doubled voice / stereo output.
+
+LEARNING METER
+Use global Learning Meter rules.
+Measures thickness / wideness quality, NOT loudness.
+At the master example of MIX 60%, target indication is GREEN / -9 GOOD.
+Excessive MIX must move toward YELLOW then RED when the sound becomes
+ hollow, washed out, phasey or the voice is lost.
+
+BYPASS:
+Exactly one centred BYPASS button at the bottom above the footer.
+
+Footer:
+"TIP: Chorus needs wider doubler / Step 6 of 8 - AJERRY DOUBLER -
+Select vocal section mode - Adjust MIX for stereo width and thickness."
+
+DELAY PRO — TIME AND ECHO AMOUNT
+
+Purpose:
+Create rhythmic vocal repetitions.
+
+GUI:
+Three equal-height boxes.
+Left: TIME / SPEED.
+Middle: DELAY / ECHO.
+Right: ANALYSIS waveform.
+LISTEN button, 70 px, upper-left first position in left panel.
+
+LEFT — TIME / SPEED
+One Type B gold knob at top.
+Range: 10 ms to 1000 ms.
+Default: 300 ms.
+Step: 1 ms.
+Lower time = faster repetitions / tighter gaps.
+Higher time = slower repetitions / wider gaps.
+
+MIDDLE — DELAY / ECHO
+One Type B gold knob at top.
+Range: 0% to 100%.
+Default: 30%.
+Step: 1%.
+0% = little/no echo, mostly dry.
+30% = master reference example.
+100% = lots of echo.
+
+RIGHT — ANALYSIS
+Blue waveform: tall at left, progressively smaller to the right.
+Represents echo repetitions fading over time.
+Longer TIME = wider gaps.
+Shorter TIME = tighter gaps.
+
+BYPASS:
+Exactly one centred BYPASS button below the boxes and above the footer.
+
+Footer:
+"Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls
+echo amount"
+
+REVERB PRO — ROOM SIZE AND REVERB AMOUNT
+
+Purpose:
+Give vocals acoustic space while retaining clarity.
+
+GUI:
+Three equal-height boxes.
+Left: TIME / SIZE.
+Middle: REVERB / ROOM.
+Right: ANALYSIS waveform.
+LISTEN button, 70 px, upper-left first position in left panel.
+
+LEFT — TIME / SIZE
+Exactly four room choices:
+Small Room — tight, close, short decay, like a small bedroom.
+Studio — clean, controlled recording-studio sound.
+Hall — big, open, longer decay, like a concert hall.
+Cathedral — very large space, very long decay.
+
+Default room: Hall.
+Master picture example: Hall.
+TIME / SIZE chooses the room type.
+
+MIDDLE — REVERB / ROOM
+One Type B gold knob at top.
+
+REVERB:
+Minimum: 0%
+Maximum: 100%
+Default: 40%
+Step: 1%
+0% = dry, no room.
+40% = master example; vocal remains clear.
+100% = full room, very washy.
+
+RIGHT — ANALYSIS
+Blue waveform with a long decaying tail.
+Small Room = short tail.
+Studio = medium tail.
+Hall = long tail.
+Cathedral = very long tail.
+
+BYPASS:
+Exactly one centred BYPASS button below the boxes and above the footer.
+
+Footer:
+"Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps
+voice clear"
+
+GLOBAL BYPASS, PRESET AND VALIDATION RULES
+
+BYPASS placement:
+GATE, SPOT, COMP, SOFTEN, DOUBLER, DELAY and REVERB:
+ exactly one BYPASS button centred at the bottom above the footer.
+EQ:
+ BYPASS is inside the FILTERS box at the bottom.
+No duplicate bypass controls.
+
+PRESET BAR:
+Exact single-line order:
+[PRESET 1: ---] [SAVE] [LOAD]
+
+PRESET 1 opens the saved-preset selection.
+SAVE stores current settings under a name entered by the user.
+LOAD restores the selected preset.
+Preset name is dynamic, not fixed.
+Save/restore all eight stages and their relevant parameter states.
+Keep the preset row at the very bottom; do not add a second preset row,
+ a separate large name box, or a tall preset panel.
+
+FINAL ENGINEERING VALIDATION
+Before calling AJERRY complete, verify:
+
+Master GUI layout and all tab positions match the reference.
+All controls are connected to real parameters and DSP.
+All parameter ranges, defaults and steps match this specification.
+LISTEN analyses real incoming audio.
+GATE suggestions derive from actual room-noise analysis.
+SPOT BPM and confidence use the 60-second capture and lock correctly.
+SPOT key detection is separate from BPM detection.
+LOCK THIS KEY transfers the detected key to auto-tune.
+SPOT pitch tracking and correction work on real incoming audio.
+EQ filters and all four bands work correctly.
+COMP two-stage processing and gain-reduction meter work correctly.
+SOFTEN and DOUBLER learning meters reflect actual quality analysis.
+DELAY time and echo amount work independently.
+REVERB room selection and amount produce the specified decay behaviour.
+Each BYPASS disables only its own stage.
+IN/OUT meters measure actual input/output levels.
+Presets save and restore all settings.
+Build the complete VST3 successfully.
+Verify the VST3 artifact exists and loads in a compatible audio host.
+Do not claim a feature or build is complete until it has been tested.
+
+END OF AJERRY MASTER LOGIC SPECIFICATION
+
+---
+
+BELOW IT - READ THIS FIRST - ALL VALUES ON THE PIC ARE EXAMPLES ONLY
+
+All the values on the pic are examples only.
+They are NOT static.
+They are NOT fixed.
+They are DYNAMIC.
+
+They change live with your real audio and with your knobs.
+Do NOT keep them stuck on the picture numbers.
+
+Picture examples only:
+GATE: THRESHOLD 0, RANGE 0, SUGGESTED THRESHOLD ---, SUGGESTED RANGE ---
+SPOT: Key A Minor, BPM 110, Confidence 95%, AMOUNT 0, SPEED 0, KEY C, SCALE MAJOR
+EQ: HP 80 Hz, LP 16 kHz, GAIN 0, FREQ per band, Q 0.8, Learning Meter -9 GREEN
+COMP: THRESHOLD -18 dB, RATIO 4:1, GAIN NORMAL +4 dB, Gain Reduction -3
+SOFTEN: AMOUNT 50%, Learning Meter -9 GREEN
+DOUBLER: MIX 60%, Learning Meter -9 GREEN
+DELAY: TIME 300ms, DELAY 30%
+REVERB: TIME HALL, REVERB 40%
+IN / OUT meters, Learning Meter pointers, Gain Reduction pointer, GATE OPEN / CLOSED, waveforms, piano highlights, preset name
+
+In the real plugin, all of these move.
+IN / OUT move while you sing.
+Learning Meter moves when you change knobs.
+Gain Reduction moves when compression happens.
+LISTEN results move after real analysis.
+Knob numbers move when you turn the knob.
+
+Picture = example only.
+Real plugin = dynamic only.
+
+---
+
+Want me to use this full version with the new bottom line as your master for all next draws? ‎<This message was edited>
+
+MASTER SPEC ADDENDUM — SPOT PRO DSP ARCHITECTURE AND LOCK SEMANTICS
+Revision: 2026-12-05
+Status: Normative engineering clarification. This addendum does not alter
+or authorize any change to the locked GUI layout, dimensions, controls,
+labels, colours, tab order, or visual styling above.
+
+RESOLVED LOCK SEMANTICS — THREE DISTINCT STATES
+
+A. BPM AND CONFIDENCE LOCK
+LISTEN starts a new analysis capture of exactly 60 seconds of incoming
+ audio, measured in audio samples at the active sample rate.
+BPM and confidence are calculated from actual onset/beat-periodicity
+ evidence collected during that capture.
+During capture, the existing BPM and confidence displays may show
+ provisional values derived only from measurements collected so far.
+At the 60-second sample boundary, finalise the capture's BPM and
+ confidence results and freeze those two displayed values.
+Once finalised, BPM and confidence remain unchanged when playback or
+ input audio continues. They change only after a subsequent LISTEN session
+ completes its own 60-second capture.
+If the evidence is insufficient, preserve an explicit unavailable or
+ low-confidence state; never substitute guessed values.
+A worker may finish processing queued samples shortly after the exact
+ 60-second capture boundary. In that case, keep the previous final result
+ until all samples belonging to the new capture have been processed, then
+ publish the new final BPM/confidence atomically. Do not extend the audio
+ capture window to hide worker latency.
+
+B. MUSICAL KEY DETECTION AND MANUAL KEY LOCK
+Musical-key analysis is separate from BPM analysis.
+Estimate the candidate key from pitch/chroma evidence collected during
+ the LISTEN capture. The candidate may update as valid evidence arrives.
+The detected candidate key is NOT automatically committed to the
+ VOCAL AUTO-TUNE KEY selection.
+The blue LOCK THIS KEY button is the only action that transfers the
+ currently valid detected candidate key into the existing KEY parameter.
+Until the user presses LOCK THIS KEY, the KEY dropdown remains under
+ user control and the detected candidate remains unlocked.
+Pressing LOCK THIS KEY copies the valid candidate key into the existing
+ auto-tune key parameter and updates the existing piano highlights through
+ the selected key/scale. It must not add a new GUI control or panel.
+If no reliable candidate key exists, LOCK THIS KEY must not write a
+ fabricated key. Provide a safe unavailable/no-op state using existing UI.
+Starting a new LISTEN session may refresh the detected candidate key,
+ but must not silently overwrite the user's selected/locked auto-tune key.
+ Only another explicit LOCK THIS KEY action transfers a new candidate.
+
+C. CONTINUOUS PITCH-CORRECTION STATE
+The 60-second BPM/confidence lock applies only to the analysis result
+ displays/state. It must never pause, freeze, or disable live pitch tracking
+ or pitch correction.
+Pitch tracking and correction continue on every eligible audio block,
+ before, during, and after LISTEN, subject only to SPOT's own BYPASS and
+ the existing AMOUNT/SPEED/KEY/SCALE settings.
+
+SPOT PRO REAL-TIME THREAD ARCHITECTURE
+
+A. AUDIO THREAD — REAL-TIME PATH
+The audio callback must remain bounded, deterministic, and real-time safe.
+No heap allocation/deallocation, mutex acquisition, blocking waits,
+ file/network access, logging, or unbounded loops on the audio thread.
+Preallocate all pitch-tracker, resampler/decimator, ring-buffer,
+ pitch-shifter, delay-line, and scratch-buffer storage before processing.
+Implement monophonic vocal fundamental-frequency tracking with MPM
+ (McLeod Pitch Method), using a fixed-size 1024-sample analysis window
+ at supported 44.1 kHz / 48 kHz sample rates, normalized square
+ difference function (NSDF), peak selection, and parabolic interpolation.
+Publish the MPM clarity score (0.0 to 1.0) as pitch-frame reliability.
+ Reject frames below the initial 0.80 clarity threshold; validate and tune
+ this threshold against real vocal material, including breathy vocals,
+ sibilants, silence, vocal fry, vibrato, and low-register voices.
+Pass accepted F0 estimates through a fixed-storage 3-frame median filter
+ before the pitch-correction path. The filter must not allocate and its
+ latency must be measured and documented. Do not claim octave errors are
+ eliminated; test octave-error rate across the supported vocal range.
+Feed valid F0 estimates to the existing correction path continuously.
+Determine target notes from the selected KEY and SCALE. Apply AMOUNT
+ as correction strength and SPEED as correction response/smoothing.
+The pitch shifter must be preallocated and real-time safe. Formant
+ preservation is a required product behaviour but MUST NOT be claimed
+ complete until the chosen algorithm is implemented and objectively tested.
+Keep the dry path available for safe transitions and bypass.
+
+B. BACKGROUND ANALYSIS WORKER
+Use a bounded, preallocated, lock-free single-producer/single-consumer
+ FIFO (or another demonstrably lock-free bounded queue) to transfer compact
+ analysis frames/features from the audio thread to a worker.
+The audio thread must never wait for the worker. On queue overflow,
+ increment a bounded diagnostic/drop counter and mark analysis quality
+ accordingly; never block or allocate to recover.
+The worker performs the heavier 60-second onset-periodicity/BPM analysis
+ and 12-bin chromagram/key estimation outside the audio callback.
+MPM pitch/F0 or pitch-class evidence may be calculated on the audio thread
+ and passed as compact records to the worker; alternatively, a bounded
+ worker-side analysis of queued audio frames may be used if the queue and
+ capture mechanism are proven not to lose or reorder required samples.
+Maintain exact capture sample counts and session identifiers so stale
+ worker results from an earlier LISTEN session cannot overwrite a newer one.
+Publish completed BPM, confidence, candidate key, validity flags, and
+ session identifiers using atomics or a safe lock-free result handoff.
+The GUI reads published snapshots on its message/timer thread; it must
+ not access mutable worker/audio-thread state directly.
+
+C. CAPTURE AND RESET
+A new LISTEN press starts a new session, resets that session's onset and
+ chroma accumulators, and records exactly 60 seconds of incoming samples.
+The previous completed BPM/confidence result remains visible until the
+ new session has completed processing and its final result is ready.
+Stop/cancel, sample-rate changes, transport discontinuities, and queue
+ overflow must have explicit safe handling. Never publish partial data as
+ a completed 60-second result.
+
+MPM PITCH TRACKING AND KEY ESTIMATION REQUIREMENTS
+
+MPM estimates monophonic F0; it does not by itself identify musical key
+ and it is not a pitch-shifting algorithm.
+Use the MPM clarity score as a distinct pitch-frame reliability measure.
+ Apply the initial 0.80 clarity gate, then a fixed-storage 3-frame median
+ filter to accepted F0 values before pitch correction. Validate the gate
+ and filter with recorded vocal test sets rather than assuming universal
+ performance from a single threshold or window size.
+Convert reliable, filtered F0 estimates to pitch class / MIDI note evidence.
+Accumulate a 12-bin chroma histogram over the capture, weighting or
+ rejecting frames according to measured MPM clarity and voiced energy.
+Estimate major/minor key candidates by comparing the chroma evidence
+ against documented key profiles/templates. Chromatic mode bypasses
+ diatonic note restriction as already specified by the KEY/SCALE controls.
+Report candidate-key confidence from evidence quality and separation
+ between competing candidates. Do not equate MPM clarity with key
+ confidence or BPM confidence; these are separate measurements.
+A weak or ambiguous chroma distribution must result in unavailable or
+ low-confidence key detection, not a forced key.
+
+FORMANT-PRESERVING PITCH-SHIFTER VERIFICATION GATE
+
+Do not claim formant preservation until measured tests pass.
+Test representative dry vocal stems across the supported register,
+ voiced/unvoiced transitions, and sustained vowels/consonants.Include the extreme AMOUNT=100% and SPEED=100% case, plus intermediate
+ settings and transitions between notes.
+Measure/inspect pitch accuracy, formant-envelope displacement, transient
+ smearing, phase coherence, latency, clicks, ringing, and artefacts.
+Compare processed output with dry reference and document the algorithm,
+ sample rates, block sizes, test material, measurements, and limitations.
+If the selected algorithm cannot preserve formants adequately at an
+ extreme setting, improve or constrain the DSP honestly; do not represent
+ an unverified result as formant-preserving.
+
+SPOT BYPASS, EIGHT-STAGE CHAIN, AND PRESET VALIDATION
+
+SPOT BYPASS disables SPOT pitch correction only. It must not bypass,
+ mute, reset, or otherwise disable GATE, EQ, COMP, SOFTEN, DOUBLER,
+ DELAY, or REVERB.
+Every stage bypass affects only its own stage in the fixed chain:
+ GATE -> SPOT -> EQ -> COMP -> SOFTEN -> DOUBLER -> DELAY -> REVERB.
+Verify each stage bypass independently and in combinations, confirming
+ unaffected stages continue processing and state is not unintentionally
+ reset.
+Verify the exact existing single-line preset bar:
+ [PRESET 1: ---] [SAVE] [LOAD]
+SAVE/LOAD must serialize and restore all eight stages, including every
+ relevant parameter, each stage's bypass state, and the selected preset
+ identity/name. Validate round-trip equality and compatibility/error
+ handling for missing, invalid, or older preset data.
+Preset operations must not perform file I/O on the audio thread.
+
+IMPLEMENTATION AND RELEASE GATES
+
+Do not mark SPOT PRO complete until all applicable items are implemented
+and tested:
+MPM pitch tracking runs on real incoming audio; the 0.80 initial clarity
+ gate and 3-frame median filter reject unreliable frames and suppress
+ isolated pitch spikes, with performance verified on vocal test material.
+BPM and BPM confidence derive from actual onset periodicity and freeze
+ only after the exact 60-second capture is complete.
+Musical-key detection derives from real chroma evidence and remains
+ separate from BPM/confidence and from the user's manual KEY selection.
+LOCK THIS KEY manually transfers only a valid detected candidate into
+ the existing KEY parameter and updates existing piano highlights.
+Continuous pitch tracking/correction remains active throughout LISTEN
+ and after the BPM/confidence result is frozen.
+Pitch-shifter formant preservation and artefact behaviour pass documented
+ vocal-stem tests, including extreme AMOUNT/SPEED settings.
+SPOT BYPASS disables pitch correction only; all other seven stages remain
+ active and independently bypassable.
+All eight stages and their bypass/parameter states survive preset
+ SAVE/LOAD round trips.
+Complete C++20 VST3 build succeeds; the produced artifact exists, loads
+ in a compatible host, and is tested with real audio.
+
+NON-NEGOTIABLE GUI LOCK
+
+This addendum changes DSP, threading, analysis, state semantics, and tests
+only. The master GUI remains locked exactly as defined above. Do not add,
+remove, resize, reposition, relabel, restyle, or duplicate any GUI element.
+Do not add worker-thread indicators, extra meters, extra buttons, or new
+panels. Reuse only the existing LISTEN, BPM, CONFIDENCE, KEY, AUTO APPLIED,
+LOCK THIS KEY, piano, dropdowns, AMOUNT, SPEED, and BYPASS elements.
+
+END OF SPOT PRO ENGINEERING ADDENDUM
+
+MASTER SPEC ADDENDUM — SPOT PRO PITCH TRACKER DECISION: MPM
+Revision: 2026-12-05
+Status: Normative replacement for YIN in the SPOT PRO DSP architecture.
+This addendum supersedes every earlier YIN-specific instruction in this
+master. It changes DSP implementation requirements only; the locked GUI,
+60-second BPM/confidence lock, key-lock semantics, and release gates remain.
+
+PRIMARY PITCH TRACKER
+MPM (McLeod Pitch Method) is the required primary monophonic vocal F0
+ tracker for SPOT PRO. Do not implement YIN as the primary tracker.
+Use a fixed 1024-sample analysis window at 44.1 kHz / 48 kHz as the
+ initial specified configuration. Validate low-register performance;
+ if evidence shows the fixed window is insufficient, propose a measured
+ engineering revision rather than silently changing this specification.
+Implement the normalized square difference function (NSDF), robust
+ peak selection, and parabolic interpolation.
+Expose MPM clarity as a normalized reliability value from 0.0 to 1.0.
+ Treat clarity as pitch-frame quality, not musical-key confidence or
+ BPM confidence.
+
+CLARITY GATE AND GLITCH FILTER
+Initial clarity gate: accept a pitch frame only when MPM clarity is
+ at least 0.80. Reject unvoiced, silent, breathy/noisy, or ambiguous
+ frames when they fail this gate; do not fabricate an F0 value.
+Apply a 3-frame median filter to accepted F0 estimates before they
+ reach the pitch-correction path. Use fixed-size storage only. Define
+ safe behaviour when fewer than three valid frames are available and
+ when invalid frames interrupt the sequence.
+Measure and document filter latency and pitch response. Do not imply
+ that median filtering guarantees elimination of octave errors.
+Validate clarity threshold and filter behaviour using test recordings
+ spanning low and high vocal registers, vocal fry, breathy phonation,
+ sibilants, silence, vibrato, note transitions, and background noise.
+ Record false-pitch rate, octave-error rate, missed-frame rate, pitch
+ accuracy, CPU cost, and end-to-end latency.
+
+REAL-TIME AND DSP SEPARATION
+Keep all MPM windows, NSDF scratch storage, peak data, median history,
+ and pitch-shifter buffers preallocated. No heap allocation, mutex,
+ blocking wait, file/network access, logging, or unbounded work in
+ processBlock.
+MPM and the 3-frame median filter provide pitch estimates only. They
+ do not perform pitch shifting or formant preservation.
+The pitch shifter remains a separate DSP component and must be tested
+ for correction accuracy, formant-envelope stability, artefacts,
+ transients, phase coherence, and latency before product claims are made.
+Continue live pitch tracking/correction before, during, and after the
+ 60-second LISTEN capture. BPM/confidence finalisation must not freeze
+ the live pitch path.
+
+SEPARATE ANALYSIS CONFIDENCES
+MPM clarity measures reliability of an individual F0 frame.
+Musical-key confidence measures chroma evidence and separation between
+ competing key candidates.
+BPM confidence measures onset-periodicity evidence and distinctiveness.
+These three measures must be computed and reported independently.
+ The 60-second BPM/confidence lock and manual LOCK THIS KEY behaviour
+ remain exactly as already specified.
+
+IMPLEMENTATION STATUS AND ACCEPTANCE
+This specification decision does not mean MPM has already been coded,
+ integrated, built, or verified. Mark it complete only after source
+ implementation, automated tests, successful C++20 VST3 build, and
+ real-audio validation.
+The master GUI remains locked: no new controls, meters, labels, panels,
+ layout changes, or visual indicators are authorised by this addendum.
+
+END OF MPM PITCH TRACKER ADDENDUM
+
+AJERRY SPOT PRO — MPM PITCH TRACKER AMENDMENT
+Version: 2.0 — 2026-12-05
+Status: MASTER SPECIFICATION UPDATE (DSP IMPLEMENTATION NOT IMPLIED)
+
+PURPOSE AND SCOPE
+This amendment supersedes the earlier YIN-specific fundamental-frequency
+tracker requirements for SPOT. It changes the pitch-tracking specification
+only. It does not change the locked GUI, signal-chain order, control layout,
+parameter defaults, 60-second BPM/confidence lock, manual musical-key lock,
+or any other module requirements. If an earlier SPOT paragraph specifies
+YIN as the required primary F0 tracker, this amendment takes precedence.
+
+PRIMARY VOCAL PITCH TRACKER — McLEOD PITCH METHOD (MPM)
+Use McLeod Pitch Method (MPM) as the primary monophonic vocal F0 tracker.
+Compute the Normalized Square Difference Function (NSDF).
+Identify periodicity peaks and select a fundamental-period candidate using
+ documented, deterministic peak-selection and voicing logic.
+Apply parabolic interpolation around the selected peak for sub-sample
+ period refinement, then convert the period to frequency in Hz.
+Produce an MPM clarity/periodicity score normalized to 0.0–1.0 where the
+ implementation supports that interpretation. Document the exact mapping.
+MPM clarity is a pitch-frame reliability measure. It is NOT musical-key
+ confidence, BPM confidence, or the global Learning Meter.
+
+FRAME VALIDATION AND TEMPORAL STABILITY
+Use a three-valid-frame median filter for F0 stabilization. Preserve frame
+ timestamps and document the effective delay introduced by the filter.
+Initial clarity acceptance threshold: 0.80. Treat this as a tunable starting
+ value to be validated on representative vocals, not a universal guarantee.
+Frames below the validated threshold are unreliable/unvoiced: do not force
+ them into pitch correction. Use appropriate hysteresis and correction
+ release/hold behavior to avoid abrupt audible jumps at voiced boundaries.
+Median filtering reduces isolated outliers; it does not guarantee elimination
+ of octave errors and must not be described as doing so.
+
+WINDOW, HOP, SAMPLE RATE AND VOCAL RANGE
+A 1024-sample window may be used as a baseline at 44.1/48 kHz, but it is
+ NOT a hard limit and must not be assumed sufficient for every vocal range.
+At 44.1 kHz, 1024 samples span about 23.2 ms; at 48 kHz, about 21.3 ms.
+ Longer windows may be required to resolve low-register fundamentals.
+Choose window and hop sizes based on supported sample rates, target lowest
+ vocal fundamental, latency budget, and measured tracking reliability.
+Explicitly document the supported F0 floor/ceiling and validate across the
+ intended vocal range, including low notes, breathy notes, legato, vibrato,
+ and transient consonants.
+Use preallocated buffers and bounded work. No heap allocation is permitted
+ in the audio callback/processBlock.
+
+MUSICAL-KEY ESTIMATION IS A SEPARATE ANALYSIS
+MPM estimates monophonic F0; it does not independently determine musical key.
+Map accepted pitch estimates to pitch classes and accumulate a weighted
+ chroma/key profile over the LISTEN analysis interval.
+Keep key confidence separate from MPM clarity and BPM confidence.
+The detected key remains unlocked until the user presses the existing
+ LOCK THIS KEY control. That action transfers the detected key to the existing
+ auto-tune key selection and updates the existing piano-key highlighting.
+Do not add GUI indicators, buttons, meters, panels, or controls for this logic.
+
+BPM AND 60-SECOND LOCK — UNCHANGED
+BPM and BPM confidence are calculated from incoming audio during the
+ LISTEN session for exactly 60 seconds, then finalized and held unchanged.
+A new LISTEN session resets and starts a new 60-second analysis.
+BPM/onset analysis remains independent of MPM pitch tracking and key/chroma
+ estimation. MPM clarity must never be substituted for BPM confidence.
+Continuous vocal pitch tracking/correction remains active independently
+ after the 60-second BPM/confidence analysis has locked.
+
+PITCH CORRECTION IS A SEPARATE DSP STAGE
+MPM is a pitch detector/tracker; it is NOT a pitch shifter and does not
+ itself perform pitch correction or formant preservation.
+Implement the pitch-shifting/correction stage separately. Evaluate a suitable
+ low-latency method such as TD-PSOLA and/or a phase-vocoder approach with
+ explicit spectral-envelope/formant preservation. Select based on measured
+ audio quality, latency, CPU cost, and artifacts—not by assumption.
+Preserve the existing SPOT Amount and Speed controls and their specified
+ ranges/defaults. They must control actual correction behavior.
+SPOT BYPASS disables only SPOT pitch correction; it must not disable the
+ other seven processing stages or unrelated analysis.
+
+REAL-TIME SAFETY
+No heap allocation/deallocation, mutex locking, blocking calls, logging,
+ file I/O, or network I/O in processBlock/audio callback.
+Use preallocated, bounded buffers and a bounded lock-free handoff where
+ background analysis is required. The audio thread must remain deterministic.
+Any worker-thread analysis must have explicit ownership, overflow handling,
+ reset semantics, and safe shutdown behavior.
+
+REQUIRED VALIDATION BEFORE RELEASE
+Benchmark MPM against the previous YIN implementation on representative
+ vocal material before release; retain measured results in the project record.
+Measure pitch error in cents, octave-error rate, voiced/unvoiced decisions,
+ low-register reliability, breathy/legato performance, vibrato response,
+ transient behavior, CPU use, and end-to-end latency.
+Verify the 0.80 clarity starting threshold against soft and sustained vocals;
+ adjust only from documented test results.
+Verify the three-frame median filter's stability/latency trade-off.
+Verify formant behavior and audible artifacts in the separate pitch shifter.
+Test exactly-60-second BPM/confidence lock, new-session reset, manual key
+ lock/transfer, continuous correction after BPM lock, SPOT bypass isolation,
+ all module bypass states, and preset save/restore round trips.
+Complete a C++20 VST3 build and host-load test before claiming release-ready.
+Do not claim sub-cent real-world accuracy, zero octave errors, or guaranteed
+ artifact-free correction unless objective measurements substantiate it.
+
+LOCKED GUI — NO CHANGE AUTHORIZED
+The master GUI remains locked and must be reproduced exactly. This amendment
+authorizes NO visual changes: do not add, remove, rename, resize, move, restyle,
+or rearrange any tab, panel, label, knob, button, meter, colour, or graphic.
+The existing eight-tab order and every existing control position remain fixed.
+
+END OF MPM PITCH TRACKER AMENDMENT ‎<This message was edited>
+
+
+======================================================================
+AJERRY DSP AND LISTEN MASTER IMPLEMENTATION SPECIFICATION
+======================================================================
+Revision: 2026-12-06
+Status: Normative engineering addendum appended to the master reference.
+Scope: DSP architecture, LISTEN analysis, telemetry, thread ownership,
+       implementation priorities, and validation only.
+
+PRECEDENCE AND LOCKED-MASTER RULE
+
+This addendum is part of the AJERRY master reference and must be read
+ together with all preceding layout, GUI, parameter, DSP, and MPM rules.
+It supplements the existing specification; it does not replace or delete
+ any earlier master content.
+The original eight-tab GUI, dimensions, positions, labels, controls,
+ colours, typography, tab order, meters, waveform areas, and preset layout
+ remain LOCKED. No GUI control may be added, removed, moved, renamed,
+ resized, restyled, or rearranged.
+All suggestions and analysis results must use the existing GUI locations
+ and existing controls. Analysis must never silently overwrite user settings.
+The audio-processing path and the LISTEN/measurement path have different
+ responsibilities and must remain architecturally separate.
+
+1. GLOBAL DSP ARCHITECTURE — PROCESSING VERSUS LISTEN
+
+There is no single DSP algorithm that is best for every task. Select the
+ algorithm appropriate to each processing or analysis stage and validate
+ it using objective measurements and representative audio.
+
+MAIN AUDIO-PROCESSING PATH:
+The main path processes audio through the existing eight stages in their
+ specified order and according to their existing controls and bypasses.
+Each stage must perform its actual audio-processing job. The selected DSP
+ must be preallocated, bounded, and safe for real-time execution.
+
+LISTEN / ANALYSIS PATH:
+LISTEN is measurement-only. It must not apply gain, filtering, dynamics,
+ pitch correction, time modification, or any other processing to the main
+ audio signal. It must not change the audible signal or interrupt processing.
+Create a non-destructive analysis tap/copy of incoming audio or compact
+ features. The audio callback performs only bounded, minimal work and
+ transfers the required samples/features to preallocated analysis storage.
+Heavy FFT, onset, chroma, percentile, and statistical work belongs on a
+ background worker, not inside processBlock/audio callback.
+The worker publishes immutable or safely handed-off result snapshots.
+The GUI/message thread reads snapshots only; it must not inspect mutable
+ worker or audio-thread data directly.
+The previous completed result remains visible until a replacement capture
+ has completed and its final result is ready to publish.
+
+2. REAL-TIME THREAD AND DATA-HANDOFF REQUIREMENTS
+
+AUDIO THREAD:
+- Never allocate or deallocate heap memory.
+- Never acquire a mutex, wait, sleep, block, perform file/network I/O,
+  log, or call unbounded algorithms.
+- Never wait for the analysis worker or GUI.
+- Use preallocated scratch buffers, ring buffers, and bounded operations.
+- Push compact analysis records or bounded audio blocks into a preallocated
+  single-producer/single-consumer (SPSC) FIFO.
+
+FIFO AND WORKER:
+Use a bounded, preallocated, demonstrably lock-free SPSC queue where the
+ producer/consumer ownership model is valid. Define memory ordering and
+ producer/consumer ownership explicitly. The worker performs expensive
+ analysis outside the audio callback.
+On overflow, increment a bounded diagnostic/drop counter and mark the
+ affected capture/result as incomplete or degraded. Never block, allocate,
+ or silently pretend that dropped samples were analysed.
+Use session identifiers, sample counters, and explicit reset/cancel rules
+ so stale results from an earlier LISTEN session cannot overwrite a newer
+ session. Define safe shutdown and sample-rate-change handling.
+The GUI reads published snapshots on its message/timer thread only.
+Use atomics or a proven lock-free snapshot handoff; do not expose mutable
+ worker state directly to the GUI.
+
+3. GATE LISTEN — ROOM-NOISE ESTIMATOR
+
+Purpose:
+Measure incoming room/noise level and suggest GATE settings. LISTEN must
+ not automatically move or overwrite the THRESHOLD or RANGE parameters.
+The user remains responsible for applying the suggested settings.
+
+Analysis:
+- Analyse the incoming, unprocessed signal for a one-minute capture.
+- Form RMS and peak measurements in approximately 10 ms frames.
+- Estimate the room/noise floor using a low percentile of frame RMS,
+  initially the 10th percentile, rather than the overall average.
+- Exclude invalid, clipped, or incomplete capture data as appropriate and
+  report degraded analysis when the capture is unreliable.
+- Convert the measured noise estimate into SUGGESTED THRESHOLD and
+  SUGGESTED RANGE using a documented, testable margin/decision rule.
+- Example values are illustrative only; never hardcode them as results.
+
+Existing parameter limits remain unchanged:
+THRESHOLD: -60 dB to 0 dB, 1 dB step.
+RANGE: -60 dB to 0 dB, 1 dB step.
+Suggestions are display-only until the user changes the existing knobs.
+Do not auto-set either parameter. Preserve the existing GATE OPEN/CLOSED
+ display and existing GUI layout.
+
+4. SPOT LISTEN — PITCH, KEY, AND BPM ARE SEPARATE ANALYSES
+
+PITCH TRACKING:
+Use MPM (McLeod Pitch Method) as the required primary monophonic vocal
+ fundamental-frequency tracker. Compute NSDF, select periodicity peaks
+ deterministically, and apply parabolic interpolation for sub-sample
+ period refinement. Produce a documented 0.0–1.0 MPM clarity/reliability
+ score. The initial acceptance threshold is 0.80 and must be validated on
+ real vocal material; it is not a universal guarantee.
+Use a fixed-storage three-valid-frame median filter on accepted F0 values.
+Preserve timestamps and measure/document its effective latency.
+A 1024-sample window at 44.1/48 kHz is a baseline, not an absolute limit.
+Use longer windows or suitable analysis configuration where required by
+ the lowest supported vocal fundamental and measured reliability.
+Preallocate all buffers. MPM clarity is not BPM confidence or key confidence.
+
+KEY / CHROMA:
+Map reliable, filtered F0 estimates to pitch-class evidence and accumulate
+ a 12-bin chroma histogram. Weight or reject evidence using measured MPM
+ clarity and voiced energy. Compare the resulting chroma distribution with
+ documented major/minor key profiles/templates. Keep key confidence
+ separate from pitch clarity and BPM confidence.
+If evidence is weak or ambiguous, report unavailable/low confidence rather
+ than forcing a key. The detected candidate remains separate from the
+ user's selected auto-tune KEY. Only the existing LOCK THIS KEY button
+ transfers a valid candidate into the existing KEY parameter. A new LISTEN
+ session must never silently overwrite the selected/locked KEY.
+
+BPM:
+BPM analysis must use onset/beat-periodicity evidence, not pitch estimates.
+Build an onset envelope from short-time energy/RMS change or positive
+ spectral flux. Use autocorrelation or another documented beat-periodicity
+ estimator over the complete capture. Calculate BPM confidence from onset
+ periodicity evidence (for example, peak prominence/sharpness), not MPM
+ clarity and not key confidence.
+
+EXACT 60-SECOND CAPTURE AND LOCK:
+Capture exactly 60 seconds in samples at the active sample rate. For
+ reference, 44.1 kHz = 2,646,000 samples and 48 kHz = 2,880,000 samples.
+Use the actual active sample rate and an exact sample counter; do not use
+ a wall-clock timer to extend or shorten the capture.
+At the capture boundary, stop adding samples to that session. The worker
+ may finish processing queued samples after the boundary. Keep the previous
+ completed BPM/confidence result visible until all samples in the new
+ session have been processed and the new result is ready; then publish the
+ BPM and confidence together atomically as one completed result.
+Do not extend the capture window to hide worker latency. Never publish an
+ incomplete capture as a completed 60-second result. If evidence is
+ insufficient or samples were lost, expose an unavailable/degraded state
+ using existing UI and retain the prior completed result as specified.
+A new LISTEN session starts a new capture and resets only that session's
+ analysis accumulators. Continuous MPM tracking and pitch correction must
+ continue before, during, and after LISTEN, independently of the 60-second
+ BPM/confidence display lock.
+
+5. SPOT PITCH-CORRECTION DSP — SEPARATE FROM MPM
+
+MPM detects/tracks F0; it does not shift pitch. The pitch shifter is a
+ separate processing component in the main audio path.
+For monophonic vocal correction, evaluate TD-PSOLA as the leading candidate
+ because pitch-synchronous time-domain processing can offer low latency
+ and good transient behaviour. Compare it against a phase-vocoder or other
+ suitable method using measured audio quality, latency, CPU use, and
+ artefacts. Do not declare an algorithm the winner without tests.
+Formant preservation is required product behaviour, but must not be claimed
+ complete merely because TD-PSOLA is selected. Implement any required
+ spectral-envelope/formant handling and objectively verify it.
+Test sustained vowels, consonants, voiced/unvoiced transitions, note
+ transitions, vibrato, low/high register, and large correction intervals.
+Include AMOUNT 100% and SPEED 100% worst-case tests. Measure formant
+ displacement, pitch error, clicks, ringing, phasiness, transient smearing,
+ latency, and CPU. Keep a safe dry path for transitions and bypass.
+AMOUNT and SPEED must control actual correction strength/response using
+ their existing ranges and defaults. SPOT BYPASS disables only SPOT pitch
+ correction and must not stop unrelated analysis or other stages.
+
+6. EQ LISTEN — FFT SPECTRUM ANALYSIS
+
+Use a worker-thread spectrum analyser with a Hann window and 50% overlap.
+Evaluate 2048- and/or 4096-point FFT sizes according to frequency resolution,
+ time resolution, CPU, and capture requirements. Average spectrum over a
+ suitable few-second interval of incoming singing, not the processed output.
+Identify possible low-frequency rumble (initially below about 80 Hz),
+ excessive high-frequency hiss (initially above about 16 kHz), and prominent
+ harshness regions (initially around 2–5 kHz). These are analysis cues,
+ not unconditional rules; distinguish musical content from unwanted noise.
+Generate HP/LP suggestions only. Do not alter HP/LP automatically.
+Existing HP and LP limits remain 20 Hz to 20,000 Hz, with 1 Hz steps.
+The existing APPLY SUGGESTION action is the only action that applies the
+ proposed settings. Preserve all existing EQ controls and GUI layout.
+
+7. OTHER LISTEN ANALYSIS — READ-ONLY TELEMETRY
+
+Do not invent new suggestion outputs, knobs, controls, meters, or panels
+ for modules whose master specification does not provide them. Use the
+ existing analysis waveform and existing Learning Meter only where the
+ master already specifies one.
+
+COMP:
+Measure actual gain reduction from the compressor processing stages.
+Peak, RMS, and crest factor may describe input dynamics, but must not be
+ presented as actual gain reduction by themselves. The existing reversed
+ GAIN REDUCTION meter must reflect real measured reduction from the two
+ compressor stages and its existing 0 to -12 dB display scale.
+
+SOFTEN:
+Measure high-frequency energy ratio (including energy at/above an initial
+ 4 kHz region relative to full-band energy) and detect sibilance events,
+ for example with band-limited energy in an initial 5–8 kHz region.
+These measurements are evidence for the existing analysis/Learning Meter,
+ not a standalone quality score. Evaluate whether harshness/esses are
+ reduced without making the voice dull. Excessive dulling must lower the
+ existing Learning Meter quality assessment. Do not change AMOUNT
+ automatically.
+
+DOUBLER:
+Measure the actual doubled output, including stereo correlation and a
+ documented width estimate. Use this evidence for the existing waveform
+ and Learning Meter, which assesses thickness/width quality rather than
+ loudness. Detect hollow, phasey, washed-out, or excessively wide results
+ where practical. Do not change MIX automatically.
+
+DELAY:
+Use onset timing/beat-periodicity evidence to contextualize the existing
+ TIME setting and existing echo waveform. This is display/analysis only.
+Do not change TIME or DELAY automatically and do not add a new meter.
+
+REVERB:
+Estimate decay behaviour/RT60 from the actual reverb output or a valid
+ decay tail when the signal provides sufficient evidence. Relate the
+ analysis to the four existing room choices: Small Room, Studio, Hall,
+ Cathedral. Treat estimates as unavailable when the input/tail is
+ insufficient. Use the existing waveform only; do not add controls or
+ automatically change room or REVERB amount.
+
+8. LEARNING METER AND DISPLAY INTEGRITY
+
+The Learning Meter is a setting/quality feedback display, not a loudness
+ meter. Loudness remains the responsibility of the existing IN/OUT meters.
+Each existing Learning Meter must be driven by relevant measured behaviour:
+EQ balance/harshness, SOFTEN harshness reduction versus dulling, and
+DOUBLER thickness/width versus phasey or hollow sound.
+Do not combine unrelated measurements into an unexplained universal score.
+Document normalization, weighting, smoothing, update rate, validity, and
+fallback behaviour for each existing meter. Keep its specified scale,
+colour regions, labels, pointer style, and GUI placement unchanged.
+Waveforms and meters must reflect real measurements/processing telemetry,
+ not static decorative values. Invalid or unavailable analysis must not
+ be represented as a fabricated successful result.
+
+9. SETTINGS, BYPASS, AND USER-CONTROL PROTECTION
+
+LISTEN suggestions are advisory. GATE THRESHOLD/RANGE and EQ HP/LP remain
+ unchanged until the user acts on the existing controls/APPLY SUGGESTION.
+Detected musical key remains a candidate until the user presses the existing
+ LOCK THIS KEY control. BPM/confidence lock affects only those result
+ displays/state and never freezes live pitch correction.
+Each existing BYPASS disables only its own processing stage. LISTEN analysis
+ remains non-destructive and must not unexpectedly change any parameter.
+Presets must continue to save and restore all existing stage parameters.
+Do not add controls or change the locked GUI to expose internal diagnostics.
+
+10. REQUIRED IMPLEMENTATION AND VALIDATION GATES
+
+Before claiming completion, verify all of the following on real audio:
+- LISTEN tap is non-destructive: null/level comparison confirms the main
+  signal is unchanged by enabling or running analysis.
+- Audio callback performs no heap allocation, mutex lock, blocking wait,
+  logging, file I/O, or unbounded analysis.
+- SPSC queue is bounded and lock-free for its actual producer/consumer use;
+  overflow is counted and causes explicit incomplete/degraded status.
+- Worker ownership, session IDs, capture reset/cancel, sample-rate change,
+  transport discontinuity, and safe shutdown are tested.
+- GATE noise estimate uses the documented low-percentile RMS method and
+  suggestions never overwrite THRESHOLD or RANGE.
+- SPOT capture contains exactly 60 seconds of samples at the active sample
+  rate; BPM/confidence publish together only after full processing.
+- BPM, key confidence, and MPM clarity are separate measurements.
+- Candidate key transfers only on the existing LOCK THIS KEY action.
+- Continuous MPM pitch tracking/correction remains active throughout LISTEN
+  and after BPM/confidence lock.
+- MPM pitch error, octave-error rate, voiced/unvoiced decisions, low-register
+  performance, clarity gate, median-filter latency, vibrato, and consonants
+  are measured on representative vocal test material.
+- TD-PSOLA/formant behaviour is tested against alternatives; no formant
+  preservation claim is made until objective tests pass.
+- EQ FFT suggestions are tested on rumble, hiss, harshness, and musical
+  content; APPLY SUGGESTION is explicit and user-controlled.
+- COMP meter reports actual stage gain reduction.
+- SOFTEN and DOUBLER Learning Meters respond to relevant quality evidence,
+  not loudness or a single unrelated raw measurement.
+- DELAY and REVERB analysis uses existing displays only.
+- All eight processing stages, individual bypasses, parameter ranges,
+  defaults, steps, and preset save/restore are verified.
+- Locked GUI is unchanged and matches the master reference.
+- Complete C++20 VST3 build succeeds and the artifact loads in a compatible
+  host. Do not claim successful build/load or completed DSP without evidence.
+
+END OF AJERRY DSP AND LISTEN MASTER IMPLEMENTATION SPECIFICATION
+======================================================================
+
+
+AJERRY — FINAL DSP, REAL-TIME SAFETY & RELEASE ACCEPTANCE REQUIREMENTS
+=====================================================================
+Status: NORMATIVE MASTER REQUIREMENTS — NOT A CLAIM OF IMPLEMENTATION
+Revision: 2026-12-06
+Placement: Final section at the bottom of this master reference.
+
+This section supplements and does not replace any earlier master layout,
+control specification, DSP logic, or implementation requirement. In any
+conflict, preserve the locked GUI and the established user-facing behaviour;
+resolve implementation details in favour of safe, measured, real-time
+operation. Requirements in this section are mandatory acceptance criteria.
+A requirement is not considered implemented merely because it is documented.
+It must be verified in source, tests, and (where required) a compatible host.
+
+1. LATENCY BUDGET AND HOST REPORTING
+-----------------------------------
+- Establish and document an explicit fixed latency budget suitable for live
+  vocal use. Measure the actual end-to-end algorithmic delay in samples and
+  milliseconds at each supported sample rate.
+- A 1024-sample analysis window spans approximately 23.22 ms at 44.1 kHz and
+  21.33 ms at 48 kHz. This window duration is not automatically additive to
+  end-to-end audio latency; do not report it as such without measurement.
+- Keep the analysis hop small and controlled. The required pitch smoothing
+  median is exactly three frames. Do not add unapproved lookahead or hidden
+  buffering to the correction path.
+- Report actual algorithmic plugin latency to the host using JUCE
+  setLatencySamples() or the equivalent VST3 latency-reporting mechanism.
+  The host-reported sample count must match the measured implementation
+  delay, including any unavoidable buffering or overlap-add scheduling.
+- Measure and record latency at 44.1 kHz and 48 kHz. Verify both plugin
+  reported latency and practical round-trip/perceived live-monitoring delay.
+  Never claim a latency figure that has not been measured.
+
+2. PARAMETER SMOOTHING AND SPOT SPEED
+------------------------------------
+- Smooth all continuous parameters to prevent zipper noise and abrupt
+  parameter discontinuities. Use the existing SmoothedParameter.h where
+  appropriate and preserve the specified parameter ranges and control feel.
+- At minimum, smooth THRESHOLD, RATIO, AMOUNT, SPEED, MIX, TIME, and REVERB.
+  Parameter reads and updates must be thread-safe and real-time safe.
+- SPOT SPEED has a distinct DSP meaning: it controls the correction slew or
+  transition rate toward the target pitch. It is not merely the smoothing
+  coefficient for the SPEED control value.
+- Tune SPOT SPEED so fast settings do not produce unnecessarily robotic
+  transitions and slow settings still reach the intended note in a useful
+  time. Verify with sustained notes, note changes, vibrato, and legato vocals.
+
+3. FORMANT / VOCAL IDENTITY PRESERVATION
+---------------------------------------
+- The pitch-correction algorithm must preserve vocal identity and avoid
+  unacceptable formant movement. A simple delay-line pitch shifter that
+  shifts the vocal spectral envelope and produces a chipmunk effect must not
+  be the sole production correction algorithm.
+- TD-PSOLA does not automatically guarantee formant preservation. Use
+  explicit spectral-envelope/formant handling where required, or demonstrate
+  through objective and listening tests that the chosen implementation
+  preserves the required vocal identity over its supported range.
+- Test sustained A, E, I, O, and U vowels in low and high registers, including
+  AMOUNT at 100%. Compare the vowel identity and spectral envelope before
+  and after correction. Record the method and results.
+- Do not claim formant preservation until these tests pass. If the current
+  implementation does not pass, document the limitation and improve the DSP
+  before release rather than describing the prototype as production-ready.
+
+4. UNVOICED, BREATH, CONSONANT, AND CLARITY HANDLING
+--------------------------------------------------
+- Do not pitch-correct sibilants, breaths, or unvoiced consonants. Preserve
+  their natural articulation and avoid metallic, watery, or chirping artefacts.
+- When voiced clarity is below 0.80, bypass pitch correction for that frame
+  and hold the last valid good F0 rather than following an unreliable pitch
+  candidate. Fade correction back in smoothly when voiced clarity recovers.
+- Define and test the clarity gate, hysteresis, hold behaviour, and fade
+  timing. Recovery and bypass transitions must not click or create abrupt
+  phase/amplitude changes.
+- Test S and T sounds, breaths, plosives, consonant clusters, and transitions
+  between voiced and unvoiced material using real vocal recordings.
+
+5. OCTAVE-ERROR DEFENCE
+----------------------
+- MPM plus a three-frame median filter does not guarantee zero octave errors.
+  Do not describe it as doing so without measured evidence.
+- When a new F0 candidate is approximately one-half or twice the previous
+  valid F0 and clarity is low, reject the suspicious candidate or hold the
+  previous good F0 according to a tested guard. Do not blindly apply an
+  octave guard that suppresses legitimate musical note changes.
+- Test genuine octave leaps, register transitions, vocal fry, low notes,
+  high notes, and vibrato. Record octave-error frequency and false-rejection
+  frequency. Never claim zero octave errors unless the test data supports it.
+
+6. CPU BUDGET AND REAL-TIME THREAD OWNERSHIP
+--------------------------------------------
+- MPM NSDF work is approximately O(N x tau); a 1024-sample window can
+  involve roughly 1024 x 512 candidate operations in a baseline search.
+  Do not execute a full MPM search on every sample or every tiny host block.
+- Schedule real-time pitch detection at a controlled hop, such as 256 or
+  512 samples, and validate tracking quality and latency at the selected
+  hop. The exact choice must be measured, not assumed.
+- Keep heavy LISTEN work, including BPM, onset/chroma accumulation, and
+  noncritical FFT/statistical analysis, on the worker thread. Do not run
+  FFT/chroma/BPM analysis inside processBlock().
+- Distinguish LISTEN worker analysis from the low-latency SPOT pitch path.
+  If SPOT requires fresh F0 for immediate correction, its bounded pitch
+  detector may run on the audio thread at a controlled hop. Do not move
+  essential SPOT pitch detection entirely to a worker unless the architecture
+  demonstrably delivers fresh F0 without unacceptable latency or stale data.
+- The audio callback must perform no heap allocation, mutex locking,
+  blocking waits, logging, file/network I/O, exceptions, or unbounded work.
+  Use a bounded SPSC FIFO for cross-thread transfer. Its payload should be
+  compact analysis features where possible, not unnecessary raw audio.
+- The worker owns noncritical LISTEN aggregation. Queue overflow must be
+  handled explicitly and must not block the audio thread. Apply JUCE
+  ScopedNoDenormals (or an equivalent) in the audio processing callback.
+- Measure CPU usage under realistic host block sizes and both supported
+  sample rates. Verify that the worst-case processing path remains bounded.
+
+7. PRESETS, STATE, AND BYPASS ISOLATION
+---------------------------------------
+- A preset must save and restore all eight processing stages, every
+  parameter, all stage bypass states, KEY/SCALE state, and the preset name.
+- SAVE/LOAD must round-trip the complete state exactly, within the defined
+  parameter representation. Add state versioning and safe defaults for old,
+  missing, malformed, or invalid preset data. Invalid data must not crash
+  the plugin or leave it in a partially corrupted state.
+- Preserve the existing locked preset line exactly:
+  [PRESET 1: ---] [SAVE] [LOAD]
+  The preset name may update dynamically inside this existing line. Do not
+  add a new preset control, panel, or GUI element.
+- Each stage's bypass must bypass only that stage. SPOT BYPASS disables
+  pitch correction only; it must not bypass GATE, EQ, COMP, or other stages.
+- Test every stage bypass individually and in combinations. Verify signal
+  flow and state restoration after bypass changes and preset load.
+
+8. METERS AND LEARNING TELEMETRY
+--------------------------------
+- IN and OUT meters must display live levels measured from the actual input
+  and output signal paths, not simulated or fixed values.
+- The Learning Meter must represent measured DSP quality improvement from
+  relevant analysis results. It must not be a static value, a decorative
+  animation, or a loudness meter. Preserve the specified -12 to 0 range and
+  ensure its mapping and sign convention are consistent with the master
+  reference and the actual quality metric.
+- COMP GR must show actual compressor gain reduction with the specified
+  reversed 0 to -12 dB display convention. It must be driven by the
+  compressor's real gain-reduction measurement.
+- Do not invent meters, indicators, panels, or GUI additions. Use only the
+  existing meters and displays in the locked master layout.
+
+9. SAMPLE RATE, TRANSPORT, AND LISTEN SESSION GENERATIONS
+--------------------------------------------------------
+- Support 44.1 kHz and 48 kHz correctly. Derive all sample-count windows,
+  timing, and frequency calculations from the active sample rate; never
+  hard-code one sample rate into time-based behaviour.
+- A full 60-second capture contains exactly 2,646,000 samples at 44.1 kHz
+  and exactly 2,880,000 samples at 48 kHz. Calculate the target count from
+  the active sample rate and verify exact completion.
+- On sample-rate change, DAW stop/start where session continuity is broken,
+  or transport discontinuity, reset/reinitialize the MPM window, capture
+  count, onset/chroma accumulation, worker/session state, and relevant FIFO
+  state using a safe coordinated protocol.
+- Never reset an SPSC FIFO unsafely while producer and consumer may be
+  active. Use a coordinated stop/reset handshake, epoch protocol, or another
+  proven safe ownership transition.
+- Increment a session ID or generation token for each new LISTEN capture,
+  reset, sample-rate change, or transport discontinuity. Tag worker results
+  with that session ID. Discard stale results so an old worker task can never
+  overwrite a newer LISTEN session's state or GUI values.
+- BPM and BPM confidence become final/locked only after one complete,
+  valid 60-second capture and its required analysis have completed. A new
+  LISTEN starts a fresh capture and resets the previous lock. Do not freeze
+  early, publish partial results as final, or let an old result relock state.
+- LISTEN remains non-destructive and must never alter the main audio chain.
+  Continuous SPOT pitch tracking/correction continues during LISTEN and
+  after BPM/confidence lock. BPM lock must not freeze SPOT correction.
+
+10. DENORMAL, NON-FINITE, AND OUTPUT SAFETY
+------------------------------------------
+- Apply ScopedNoDenormals (or an equivalent mechanism) in processBlock().
+- Detect and safely sanitize incoming NaN or Inf samples before they enter
+  stateful DSP. Guard calculations and generated output against non-finite
+  values, invalid divisions, and unstable state propagation.
+- A bad vocal spike or invalid intermediate value must not cause silence,
+  runaway values, or uncontrolled output. Use deliberate bounded protection
+  and/or a suitable soft-limiting safety stage where appropriate.
+- Do not hard-clamp every output sample to [-1, 1] by default if that would
+  introduce audible distortion. If strict clamping is required by the design,
+  document the reason and test its audible and technical consequences.
+- The audio callback must not log, throw exceptions, allocate, or perform
+  blocking recovery. Error handling in the callback must remain bounded.
+
+11. REQUIRED VERIFICATION BEFORE RELEASE CLAIMS
+------------------------------------------------
+Use representative real vocal stems and, where possible, live input. Include
+breathy vocals, vocal fry, vibrato, low and high notes, legato, note changes,
+consonants/sibilants, breaths, plosives, and sustained vowels.
+
+Measure and retain results for:
+- Pitch error in cents, missed-frame rate, octave-error rate, and false
+  rejection of legitimate note/register changes.
+- Voiced/unvoiced decisions, clarity-gate behaviour, transition smoothness,
+  and three-frame median behaviour.
+- CPU load and worst-case bounded processing under supported sample rates
+  and realistic host block sizes.
+- Actual algorithmic latency in samples and milliseconds, plus matching
+  host-reported latency.
+- Exact 60-second capture counts, BPM/confidence publication and lock,
+  new-LISTEN reset, sample-rate change, transport discontinuity, and stale
+  worker-result rejection.
+- LISTEN non-destructiveness: compare the main audio output with LISTEN
+  disabled and enabled under identical conditions; analysis must not change
+  the main signal path.
+- Existing LOCK THIS KEY behaviour: it writes the candidate only when the
+  candidate is valid and the user invokes the existing action.
+- Every stage bypass alone and in combinations, including proof that SPOT
+  BYPASS affects pitch correction only.
+- Preset SAVE/LOAD exact round-trip and old, missing, malformed, and invalid
+  preset handling.
+- Meter response from real signal-path measurements and actual DSP quality
+  evidence.
+- GUI layout and control identity across all eight pages/tabs against the
+  locked master reference.
+- Successful C++20 VST3 build, successful plugin load in a compatible DAW,
+  and practical vocal playback/recording tests in that host.
+
+Do not claim release-ready, production-quality, formant-preserving,
+sub-cent-accurate, zero-octave-error, or successfully host-verified status
+unless the corresponding implementation and tests provide evidence. A CI
+build alone does not prove the plugin loads or behaves correctly in a DAW.
+
+12. PROHIBITED SHORTCUTS AND LOCKED-GUI PROTECTION
+-------------------------------------------------
+- No FFT, chroma, BPM, or heavy LISTEN statistics inside processBlock().
+- LISTEN must never auto-write KEY, HP, LP, THRESHOLD, RANGE, or other user
+  controls. Suggestions remain suggestions; application requires the
+  existing explicit user action where specified.
+- LISTEN must not process, modify, or otherwise alter the main audio chain.
+  It measures a copied/read-only analysis signal through a bounded,
+  nonblocking side path.
+- No blocking, mutex locks, heap allocation, logging, file/network I/O,
+  or unbounded analysis in the real-time audio callback.
+- Do not add a worker indicator, extra meter, panel, control, or other GUI
+  element to expose implementation details.
+- Preserve the exact master GUI layout, all eight pages/tabs, control order,
+  positions, labels, colours, sizes, ranges, and existing interactions.
+  The GUI is locked; DSP improvements must fit the existing interface.
+- Preserve all existing master-reference requirements. This section is an
+  appended acceptance addendum, not permission to redesign or reinterpret
+  the locked GUI or user-facing workflow.
+
+END OF FINAL DSP, REAL-TIME SAFETY & RELEASE ACCEPTANCE REQUIREMENTS
+=====================================================================
+
+AJERRY — ADDITIONAL ENGINEERING QUALITY & ROBUSTNESS REQUIREMENTS
+================================================================
+Revision: 2026-12-06
+Status: Normative engineering requirements; implementation and test status
+must be tracked separately. These requirements supplement, and do not
+replace, any earlier master layout, DSP, LISTEN, or release requirements.
+
+13. STEREO PHASE COHERENCE
+-------------------------
+- Derive pitch/F0 analysis from a deterministic linked analysis signal, such
+  as a documented mono fold-down, without changing the untouched main input
+  used by LISTEN.
+- Apply the same pitch decision, timing, and correction trajectory to linked
+  stereo channels unless a separately validated stereo mode is explicitly
+  specified.
+- Preserve inter-channel timing and phase relationships. Do not allow
+  independent left/right pitch trackers or grain schedulers to create image
+  wandering, comb filtering, or unstable stereo width.
+- Define safe behaviour for mono, stereo, and any supported multichannel
+  layouts; never read or write channels outside the prepared bus layout.
+- Test correlated stereo material, hard-panned vocal content, dual-mono,
+  polarity-inverted channels, and mono fold-down compatibility.
+
+14. TRANSIENT AND CONSONANT PROTECTION
+-------------------------------------
+- Detect or otherwise robustly preserve sharp vocal attacks, plosives,
+  consonant edges, and other transient events during pitch correction.
+- Avoid PSOLA grain placement, overlap, or windowing that smears attacks,
+  creates pre-echo, dulls articulation, or produces clicks.
+- Coordinate transient protection with the existing voiced/unvoiced and
+  clarity logic. It must not become an excuse to alter the locked GUI or add
+  user-facing controls.
+- Test fast syllables, P/B/T/K attacks, sibilants, breath onsets, and abrupt
+  transitions between voiced and unvoiced material.
+
+15. PITCH-TRANSITION STABILITY
+-----------------------------
+- Prevent unstable target-note switching around scale boundaries and during
+  vibrato, noisy frames, and ambiguous pitch estimates.
+- Use a documented, bounded hysteresis or equivalent decision policy where
+  required; avoid arbitrary note locking that suppresses legitimate melodic
+  movement.
+- Separate pitch-estimate stability from correction slew. Existing SPOT
+  SPEED continues to define correction transition behaviour as specified in
+  the master logic; parameter smoothing is not a substitute for this.
+- Reject or hold invalid estimates safely, then re-enter correction with a
+  click-free, bounded transition when valid voiced pitch returns.
+- Test chromatic approaches, semitone transitions, octave leaps, vibrato,
+  portamento, note boundaries, and rapid melodic passages.
+
+16. PSOLA GRAIN AND EPOCH ROBUSTNESS
+------------------------------------
+- Validate waveform epoch detection and period estimates before scheduling
+  pitch-synchronous grains.
+- Define bounded fallback behaviour for missing, ambiguous, or inconsistent
+  epochs; never allow stale or invalid epochs to create runaway read/write
+  positions or unbounded processing.
+- Use validated overlap/windowing and gain normalisation to reduce clicks,
+  amplitude modulation, phase cancellation, and discontinuities at grain
+  boundaries.
+- Keep all grain buffers and scheduling storage preallocated in prepare();
+  processing must remain bounded and allocation-free on the audio thread.
+- Do not claim high-quality PSOLA or formant preservation solely because the
+  algorithm is named PSOLA. Verify it with objective and listening tests,
+  including sustained vowels and changing pitch contours.
+
+17. BYPASS, LATENCY, AND AUTOMATION CONTINUITY
+---------------------------------------------
+- Stage bypass must affect only its own stage, consistent with the existing
+  bypass rules. SPOT BYPASS disables pitch correction only.
+- Make bypass transitions click-free without introducing undocumented
+  latency changes or resetting unrelated stages.
+- Keep dry and processed paths time-aligned. Host-reported latency must
+  remain consistent with the actual processing delay and the existing
+  latency-reporting requirements.
+- Test bypass toggles during sustained notes, transients, playback, and
+  automation; test rapid parameter automation and preset/state restoration.
+- Avoid abrupt state changes, stale buffers, or discontinuities when the host
+  changes parameters or transport state.
+
+18. PARAMETER AND STATE CONSISTENCY
+----------------------------------
+- Establish a documented thread-safe parameter handoff from host/GUI state
+  to audio processing. Use the framework's real-time-safe parameter
+  mechanisms or bounded atomic/snapshot patterns as appropriate.
+- Do not read mutable multi-field state in a way that can expose a partially
+  updated combination of parameters to the audio thread.
+- Preset load, host state restore, automation, and GUI interaction must
+  converge on one coherent parameter state without locks or allocation in
+  processBlock().
+- Validate parameter ranges and reject malformed state safely. Keep defaults
+  and version migration consistent with the existing preset requirements.
+
+19. DSP RECOVERY AND SESSION HYGIENE
+------------------------------------
+- Recover safely from silence, sudden level changes, invalid pitch estimates,
+  dropped analysis frames, playback stop/start, sample-rate changes, and
+  transport discontinuities.
+- Clear or invalidate stale pitch, epoch, grain, and analysis state whenever
+  the existing session-generation/reset rules require it.
+- Do not reuse a stale F0 or worker result across a new LISTEN session or an
+  incompatible transport/sample-rate generation.
+- Recovery must be bounded, click-safe, and free of audio-thread blocking,
+  allocation, logging, and unbounded loops.
+- Test repeated start/stop, seek, loop, pause/resume, silence-to-voice,
+  voice-to-silence, and rapid session restart sequences.
+
+20. OBJECTIVE QUALITY AND REGRESSION TESTING
+-------------------------------------------
+- Maintain repeatable synthetic test signals and a documented real-vocal
+  regression corpus covering breathy voices, vocal fry, vibrato, low/high
+  registers, sustained vowels, legato, rapid syllables, consonants, sibilants,
+  transients, and stereo material.
+- Measure and record pitch error in cents, octave-error rate, missed/invalid
+  frame rate, voiced/unvoiced classification behaviour, CPU cost, measured
+  latency, stereo phase/image stability, and transient preservation.
+- Include regression tests for PSOLA grain boundaries, epoch loss, note
+  transitions, bypass continuity, parameter automation, preset round-trip,
+  LISTEN isolation, exact 60-second capture/lock, and stale worker/session
+  result rejection.
+- Use documented acceptance thresholds and retain test results with the
+  build/release evidence. Do not substitute subjective claims for measured
+  results, or claim a metric has passed when it has not been measured.
+- Run the complete C++20 VST3 build and test suite, load the built plugin in
+  a compatible DAW, and perform practical vocal playback/recording checks.
+  A successful compile or CI job alone does not prove host-load or audio
+  quality acceptance.
+
+21. LOCKED INTERFACE AND SCOPE GUARD
+-----------------------------------
+- All improvements in this section are internal engineering/DSP requirements.
+  They do not authorise any GUI redesign or additional controls, indicators,
+  meters, panels, or pages.
+- Preserve the existing master GUI exactly across all eight pages/tabs,
+  including layout, positions, labels, colours, dimensions, ranges, and
+  interactions.
+- Preserve LISTEN as a non-destructive, read-only analysis side path. It
+  must never alter the main audio chain or automatically write user settings.
+- Preserve the existing explicit user actions for applying suggestions and
+  locking KEY. Do not introduce automatic key/scale or parameter changes.
+- Keep all real-time audio callback work bounded, allocation-free,
+  nonblocking, and free of mutexes, logging, file/network I/O, and exceptions.
+- These requirements are acceptance criteria, not declarations that the
+  current implementation already satisfies them. Verify source, tests, build,
+  and host behaviour before marking any item complete.
+
+END OF ADDITIONAL ENGINEERING QUALITY & ROBUSTNESS REQUIREMENTS
+==============================================================
