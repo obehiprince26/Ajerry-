@@ -469,6 +469,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // MPM and the 60-second BPM/key analyses share the background worker.
     // Only bounded mono FIFO pushes and the exact capture sample count occur here.
+    bool mpmQueueHealthy = true;
     if (inputChannels > 0)
     {
         for (int sample = 0; sample < samples; ++sample)
@@ -478,16 +479,44 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 mono += buffer.getReadPointer(channel)[sample];
             const std::uint32_t captureTag = spotCaptureActive && sample < spotSamplesThisBlock
                 ? spotCaptureSession : 0u;
-            mpmWorker.push(mono / static_cast<float>(inputChannels), captureTag);
+            if (!mpmWorker.push(mono / static_cast<float>(inputChannels), captureTag))
+            {
+                // One failed publication invalidates this analysis epoch. Stop
+                // feeding this block immediately instead of repeatedly pushing
+                // into a full FIFO or counting samples that were not queued.
+                mpmQueueHealthy = false;
+                break;
+            }
         }
     }
-    if (spotCaptureActive)
+
+    if (spotCaptureActive && !mpmQueueHealthy)
+    {
+        spotCaptureInProgress = false;
+        spotCaptureSubmitted = false;
+        spotListenEnabled.store(false, std::memory_order_release);
+        spotCandidateKey.store(-1, std::memory_order_relaxed);
+        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+        spotCandidateKeyValid.store(false, std::memory_order_release);
+        spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
+    }
+    else if (spotCaptureActive)
     {
         spotSamplesCaptured += static_cast<std::uint64_t>(spotSamplesThisBlock);
         if (spotSamplesCaptured >= captureLimit && !spotCaptureSubmitted)
         {
-            spotCaptureSubmitted = true;
-            mpmWorker.finishCapture(spotCaptureSession, true);
+            spotCaptureSubmitted = mpmWorker.finishCapture(spotCaptureSession, true);
+            if (!spotCaptureSubmitted)
+            {
+                spotCaptureInProgress = false;
+                spotListenEnabled.store(false, std::memory_order_release);
+                spotCandidateKey.store(-1, std::memory_order_relaxed);
+                spotCandidateScale.store(0, std::memory_order_relaxed);
+                spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+                spotCandidateKeyValid.store(false, std::memory_order_release);
+                spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
+            }
         }
     }
 
