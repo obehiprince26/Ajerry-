@@ -392,3 +392,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Verify the new Linux job. Fix any concrete missing dependency, CMake, compile, or test diagnostic it reports.
 2. Continue direct GATE/MPM queue lifecycle tests and measured worker-lag validation.
 3. Complete objective SPOT formant/transient/stereo tests and the stage/preset/GUI audit.
+
+## Work session checkpoint — 2026-12-06 (automation smoothing and stereo consistency)
+
+### Parameter transition smoothing
+- Added 10 ms sample-rate-aware smoothers for GATE THRESHOLD/RANGE, COMP THRESHOLD/RATIO, and SOFTEN AMOUNT. Existing parameter ranges, defaults, GUI controls, and user values are unchanged.
+- COMP's soft-knee and peak-catcher calculations now both use the smoothed ratio and threshold.
+- SOFTEN now advances its amount smoother once per sample and shares that exact value across left/right channels. This avoids channel-to-channel timing skew and an unintended doubled smoothing rate in stereo.
+- Commits: smoother members `d1705a1a79555608f24b229d136a4d771b8a800e`; prepare/init and processing smoothing `b31825cfb220f9274aaa7f0884733280e2dc8403`; stereo-linked SOFTEN and complete COMP ratio use `878720f50af9d60b2978d8418fbbf49188574f6a`.
+- **Validation NOT VERIFIED:** source re-fetch confirms the smoothing paths, but no compiler/test run has completed. Verify in CI before marking this batch complete.
+
+### CI infrastructure result
+- The new Linux validation job and existing Windows job in run `47688849371` both failed before runner allocation (`runner_id: 0`, no steps). This confirms that the present Actions blocker is not specific to the Windows job; neither platform supplied compiler output.
+
+### Next implementation batch
+1. Add deterministic event-protocol tests for GATE/MPM begin, frame, finish, cancellation, overflow, and stale-generation paths.
+2. Review parameter smoothing and bypass transitions under automation, including stage isolation.
+3. Complete objective PSOLA pitch/formant/transient/stereo measurements and stage telemetry/preset/GUI audit.
+4. Obtain a functioning Actions runner or another reproducible C++20/JUCE build environment; run tests and both platform builds before release claims.
