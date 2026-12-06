@@ -131,10 +131,12 @@ public:
                       float speedPercent,
                       int rootKey,
                       int scaleMode,
-                      bool bypass) noexcept
+                      bool bypass,
+                      int stereoAnalysisPolarity = 1) noexcept
     {
         const int channels = std::min(buffer.getNumChannels(), kMaxChannels);
         activeChannels_ = std::max(1, channels);
+        stereoAnalysisPolarity_ = stereoAnalysisPolarity < 0 ? -1 : 1;
         const int samples = buffer.getNumSamples();
         if (channels <= 0 || samples <= 0 || inputRingSize_ <= 0 || outputRingSize_ <= 0)
             return;
@@ -199,8 +201,10 @@ public:
                 const float input = ch < channels ? buffer.getSample(ch, i) : 0.0f;
                 const float safeInput = std::isfinite(input) ? input : 0.0f;
                 inputRing_[static_cast<size_t>(ch)][static_cast<size_t>(inputWritePosition_)] = safeInput;
-                if (ch < channels)
+                if (ch == 0)
                     mono += safeInput;
+                else if (ch == 1)
+                    mono += static_cast<float>(stereoAnalysisPolarity_) * safeInput;
             }
             mono /= static_cast<float>(channels);
             const bool locallyVoiced = voiced && hasLocalPeriodicity();
@@ -280,10 +284,11 @@ private:
         if (absoluteSample < 0)
             return 0.0f;
         const size_t index = ringIndex(absoluteSample, inputRingSize_);
-        float sum = 0.0f;
-        for (int ch = 0; ch < activeChannels_; ++ch)
-            sum += inputRing_[static_cast<size_t>(ch)][index];
-        return sum / static_cast<float>(activeChannels_);
+        const float left = inputRing_[0][index];
+        if (activeChannels_ < 2)
+            return left;
+        const float right = inputRing_[1][index];
+        return 0.5f * (left + static_cast<float>(stereoAnalysisPolarity_) * right);
     }
     bool hasLocalPeriodicity() const noexcept
     {
@@ -470,6 +475,7 @@ private:
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
     int activeChannels_ = 2;
+    int stereoAnalysisPolarity_ = 1;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amountSmoother_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> activeSmoother_;
