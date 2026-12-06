@@ -116,3 +116,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 
 ### Next action
 - Obtain a runnable CI attempt and fix any concrete compiler/test failures first. Then continue the ordered sample-rate, transport-discontinuity, generation/session-reset audit. Keep GUI and master reference locked.
+
+
+## Work session checkpoint — 2026-12-06 18:10 UTC
+
+### Transport and session-reset implementation pass
+- Added audio-thread-only JUCE playhead inspection in `processBlock()` using `AudioPlayHead::getPosition()`. Detects reported play/stop transitions, loop-mode changes, and non-contiguous sample positions while playing.
+- On a detected discontinuity, the processor invalidates the MPM/SPOT session, clears in-progress 60-second counters and candidate state, cancels active GATE capture, and disables stale in-flight LISTEN sessions. Previously completed BPM and GATE suggestions remain visible unless a new capture replaces them.
+- Added generation/epoch invalidation to `GateListenWorker`. Old queued events are discarded by generation; the audio callback never resets SPSC indices concurrently with the worker.
+- Re-prepare now stops and safely resets the GATE worker before restarting it. MPM reset also clears the completed-session identifier so a reused first session ID cannot publish stale BPM from a previous prepare cycle.
+- These changes do not alter the GUI or master reference. JUCE playhead timing is host-dependent: when a host provides no transport position/state, discontinuity detection is necessarily limited to the available host information.
+- Commits: transport tracking `6a07346c`; transport reset handling `5a54c8a2`; GATE epoch invalidation `f6ad8810`; GATE re-prepare reset `400f7b43`; stale MPM completion invalidation `1e3c7105`.
+- **Validation status: NOT VERIFIED.** The VST3 workflow on the latest source commit failed before a runner started (runner ID 0, no steps, no compiler log). A rerun of the earlier attempt also failed before a runner started. This is not evidence of a source compile failure. No DSP test or VST3 build is marked green.
+
+### Next implementation queue
+1. Get a real Actions runner and validate the GATE worker/statistics and transport-reset changes; fix any concrete compile or test failures.
+2. Add deterministic transport/session tests where the playhead state can be injected, including stop/start, seek, loop wrap, and missing host timing fields.
+3. Continue SPOT MPM confidence, three-frame median, octave-transition and continuous-correction verification.
+4. Continue PSOLA latency/formant/transient/stereo validation, then audit all eight stage controls, bypass, automation, presets and telemetry.
