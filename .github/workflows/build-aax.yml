@@ -89,7 +89,7 @@ jobs:
 
       - name: Configure AAX
         shell: pwsh
-        run: cmake -G "Visual Studio 17 2022" -A x64 -B build -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
+        run: cmake -G "Visual Studio 17 2022" -A x64 -B build -DAJERRY_BUILD_AAX=ON -DJUCE_AAX_SDK_PATH="$env:JUCE_AAX_SDK_PATH"
 
       - name: Build AAX target
         shell: pwsh
