@@ -657,3 +657,18 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add objective transient preservation checks and formant-envelope comparison using deterministic harmonic-rich input.
 3. Add processor-level APVTS round-trip and eight-stage bypass/automation tests.
 4. Run CI on a functioning runner, then capture actual CPU, queue lag, pitch age, and end-to-end latency at all target block sizes.
+
+
+## Work session checkpoint — 2026-12-06 (PSOLA 45 Hz and latency audit)
+
+- Added `testSpotPsolaLowF0Boundary<44100>()` and `<48000>()`. Each feeds a four-second 45 Hz voiced signal through the real PSOLA engine at 128-sample blocks, measures steady-state zero-crossing frequency against the selected chromatic target, and checks finite output.
+- The test is registered in the DSP foundation executable. It has not yet been compiled or executed.
+- Reconciled the latency requirement with the implementation: the engine reports fixed 50 ms latency, while the older master target asked for <=10 ms (15 ms maximum). The current 45 Hz PSOLA look-ahead/grain scheduler does not meet that target. Updated the master reference to mark this as an explicit release blocker; do not falsify host latency or break dry/bypass alignment to conceal it.
+- Commits: MPM queue telemetry `bf59e501`; telemetry assertions `76bedfcf`; 45 Hz PSOLA test `9fbc4a65`; master latency conflict amendment `528f2fe0`.
+- **Validation NOT VERIFIED:** no build or DSP test has run. The 45 Hz regression is a test addition, not a passing result.
+
+### Next ordered work
+1. Add harmonic-rich PSOLA formant-envelope and transient regression tests; quantify where the current waveform-epoch/OLA method preserves or distorts spectral envelope.
+2. Audit APVTS parameter serialization with a real processor round-trip test and confirm all eight bypass parameters are automatable and correctly applied.
+3. Retry CI; if runners remain unavailable, arrange an external/reproducible build environment before any release claim.
+4. Resolve the 50 ms versus <=10/15 ms latency conflict through a measured algorithm redesign or a formally approved range/quality trade-off.
