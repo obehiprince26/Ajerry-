@@ -2228,3 +2228,19 @@ queue age and processing time under 64/128/256/512-sample host blocks.
 A stale, future-timestamped, or wrong-generation result is invalid for pitch
 correction; release smoothly to the latency-aligned dry path. Revalidate this
 bound if the MPM window or hop changes.
+
+
+MPM QUEUE-LAG TELEMETRY AMENDMENT — 2026-12-06
+
+The MPM worker exposes the last consumed source-sample position and a
+maximum observed producer-to-consumer sample-position gap. Update this
+measurement using bounded atomic operations only; never log, allocate, or
+wait on the audio thread. Reset the measurement when the analysis generation
+is reset. This is diagnostic telemetry, not a substitute for the existing
+per-result timestamp/generation freshness guard. Record maximum lag at 44.1
+and 48 kHz with 64/128/256/512-sample host blocks under continuous voiced
+input and during LISTEN capture. Correlate the lag in samples with wall-clock
+processing time and the actual published pitch age. If the worker cannot
+sustain real-time throughput, reject stale pitch results and report the
+overload; do not block the audio callback or silently enlarge the freshness
+limit.
