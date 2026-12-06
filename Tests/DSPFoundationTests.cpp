@@ -731,6 +731,21 @@ void testGateListenWorkerEventProtocol()
     }
     CHECK(completed);
     worker.stop();
+
+    // The worker FIFO has 8191 usable entries. Keep its consumer stopped so
+    // begin + 8190 frames fill it deterministically, then force one overflow.
+    GateListenWorker overflowWorker;
+    CHECK(overflowWorker.beginCapture(34));
+    for (int i = 0; i < 8190; ++i)
+        CHECK(overflowWorker.pushFrame(34, 0.005f, 0.01f));
+    CHECK(!overflowWorker.pushFrame(34, 0.005f, 0.01f));
+    CHECK(overflowWorker.failedSession() == 34);
+    overflowWorker.resetSession();
+    CHECK(overflowWorker.failedSession() == 0);
+    overflowWorker.start();
+    juce::Thread::sleep(20);
+    CHECK(overflowWorker.completedSession() == 0);
+    overflowWorker.stop();
 }
 
 
