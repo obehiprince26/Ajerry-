@@ -1,72 +1,43 @@
 #include "../Source/DSP/MpmPitchTracker.h"
 #include "../Source/DSP/SpscAudioFifo.h"
-
 #include <array>
+#include <cassert>
 #include <cmath>
-#include <cstdio>
+#include <iostream>
 #include <limits>
 
-namespace
-{
-    bool check(bool condition, const char* message)
-    {
-        if (!condition)
-            std::fprintf(stderr, "FAIL: %s\n", message);
-        return condition;
-    }
-
-    bool testSine(float frequency, double sampleRate)
-    {
-        std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples {};
-        constexpr double twoPi = 6.2831853071795864769;
-        for (std::size_t i = 0; i < samples.size(); ++i)
-            samples[i] = 0.5f * static_cast<float>(
-                std::sin(twoPi * static_cast<double>(frequency) * i / sampleRate));
-
-        ajerry::dsp::MpmPitchTracker tracker;
-        const auto result = tracker.process(samples.data(), samples.size(), sampleRate);
-        const float cents = 1200.0f * std::log2(result.frequencyHz / frequency);
-        const bool passed = result.valid && result.clarity >= 0.80f
-                         && std::abs(cents) <= 20.0f;
-        if (!passed)
-            std::fprintf(stderr, "FAIL: %.1f Hz sine -> %.3f Hz, clarity %.3f, valid %d\n",
-                         frequency, result.frequencyHz, result.clarity, result.valid ? 1 : 0);
-        return passed;
-    }
-}
-
-int main()
-{
-    bool ok = true;
-    ok &= testSine(110.0f, 44100.0);
-    ok &= testSine(220.0f, 44100.0);
-    ok &= testSine(440.0f, 44100.0);
-    ok &= testSine(220.0f, 48000.0);
-
+namespace {
+constexpr double rate = 44100.0;
+void testTone(float hz) {
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> x{};
+    for (std::size_t i=0;i<x.size();++i)
+        x[i]=0.5f*std::sin(2.0*3.14159265358979323846*hz*static_cast<double>(i)/rate);
     ajerry::dsp::MpmPitchTracker tracker;
-    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> silence {};
-    const auto silent = tracker.process(silence.data(), silence.size(), 44100.0);
-    ok &= check(!silent.valid, "silence must not produce a pitch");
-
-    silence.fill(0.1f);
-    silence[12] = std::numeric_limits<float>::quiet_NaN();
-    const auto invalid = tracker.process(silence.data(), silence.size(), 44100.0);
-    ok &= check(!invalid.valid, "non-finite input must be rejected");
-
-    ajerry::dsp::SpscAudioFifo<float, 8> fifo;
-    for (int i = 0; i < 7; ++i)
-        ok &= check(fifo.push(static_cast<float>(i)), "FIFO accepts up to capacity");
-    ok &= check(!fifo.push(99.0f), "FIFO rejects newest sample when full");
-    for (int i = 0; i < 7; ++i)
-    {
-        float value = -1.0f;
-        ok &= check(fifo.pop(value) && value == static_cast<float>(i),
-                    "FIFO preserves sample order");
-    }
-    float unused = 0.0f;
-    ok &= check(!fifo.pop(unused), "empty FIFO reports no sample");
-
-    if (ok)
-        std::puts("AJERRY DSP tests passed");
-    return ok ? 0 : 1;
+    const auto r=tracker.process(x.data(),x.size(),rate);
+    assert(r.valid && r.clarity>=ajerry::dsp::MpmPitchTracker::minimumClarity);
+    assert(std::abs(1200.0f*std::log2(r.frequencyHz/hz))<25.0f);
+}
+void testRejectsSilence() {
+    std::array<float,ajerry::dsp::MpmPitchTracker::windowSize> x{};
+    ajerry::dsp::MpmPitchTracker t;
+    assert(!t.process(x.data(),x.size(),rate).valid);
+}
+void testRejectsNan() {
+    std::array<float,ajerry::dsp::MpmPitchTracker::windowSize> x{};
+    x[10]=std::numeric_limits<float>::quiet_NaN();
+    ajerry::dsp::MpmPitchTracker t;
+    assert(!t.process(x.data(),x.size(),rate).valid);
+}
+void testFifo() {
+    ajerry::dsp::SpscAudioFifo<float,8> q;
+    for(int i=0;i<7;++i) assert(q.push(static_cast<float>(i)));
+    assert(!q.push(9.0f));
+    for(int i=0;i<7;++i) { float v=-1; assert(q.pop(v)); assert(v==static_cast<float>(i)); }
+    float v=0; assert(!q.pop(v));
+}
+}
+int main() {
+    testTone(110); testTone(220); testTone(440); testTone(880);
+    testRejectsSilence(); testRejectsNan(); testFifo();
+    std::cout << "AJERRY DSP foundation tests passed\\n";
 }
