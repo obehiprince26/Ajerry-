@@ -1,14 +1,21 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <utility>
+
 #include "MpmPitchTracker.h"
 #include "SpscAudioFifo.h"
 
 namespace ajerry::dsp
 {
+
 class MpmAnalysisWorker final : private juce::Thread
 {
 public:
@@ -20,33 +27,39 @@ public:
     void start() { if (!isThreadRunning()) startThread(); }
     void stop() { if (isThreadRunning()) stopThread(1000); }
 
-    // Advance the session generation instead of clearing the FIFO concurrently.
-    // Samples already queued retain the previous generation and are discarded
-    // by the consumer; samples pushed after this call belong to the new session.
+    // Used for a true stream discontinuity/sample-rate reinitialisation only.
+    // LISTEN starts a new key-analysis session without stopping live MPM.
     void resetSession() noexcept
     {
         sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
         frequencyHz_.store(0.0f, std::memory_order_release);
         clarity_.store(0.0f, std::memory_order_release);
         hasPitch_.store(false, std::memory_order_release);
+        clearKeyCandidate();
     }
 
-    bool push(float sample) noexcept
+    void beginKeyCapture(std::uint32_t session) noexcept
     {
-        const QueuedSample queued { sample, sessionGeneration_.load(std::memory_order_acquire) };
+        activeCaptureSession_.store(session, std::memory_order_release);
+        clearKeyCandidate();
+    }
+
+    bool push(float sample, std::uint32_t captureSession = 0) noexcept
+    {
+        const QueuedSample queued {
+            sample,
+            sessionGeneration_.load(std::memory_order_acquire),
+            captureSession
+        };
         const bool accepted = fifo_.push(queued);
         if (!accepted)
         {
             droppedSamples_.fetch_add(1, std::memory_order_relaxed);
-
-            // A dropped sample breaks the contiguous audio stream. Advance the
-            // generation so the consumer discards queued pre-gap samples and
-            // starts a fresh MPM frame after the next accepted sample. Never
-            // concatenate audio from opposite sides of a FIFO overflow.
             sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
             frequencyHz_.store(0.0f, std::memory_order_release);
             clarity_.store(0.0f, std::memory_order_release);
             hasPitch_.store(false, std::memory_order_release);
+            clearKeyCandidate();
         }
         return accepted;
     }
@@ -57,18 +70,155 @@ public:
     std::uint64_t droppedSamples() const noexcept { return droppedSamples_.load(std::memory_order_relaxed); }
     void setSampleRate(double rate) noexcept { sampleRate_.store(rate, std::memory_order_relaxed); }
 
+    int candidateKey() const noexcept { return candidateKey_.load(std::memory_order_relaxed); }
+    int candidateScale() const noexcept { return candidateScale_.load(std::memory_order_relaxed); }
+    float keyConfidence() const noexcept { return keyConfidence_.load(std::memory_order_relaxed); }
+    bool hasKeyCandidate() const noexcept { return hasKeyCandidate_.load(std::memory_order_acquire); }
+
+    void clearKeyCandidate() noexcept
+    {
+        candidateKey_.store(-1, std::memory_order_relaxed);
+        candidateScale_.store(0, std::memory_order_relaxed);
+        keyConfidence_.store(0.0f, std::memory_order_relaxed);
+        hasKeyCandidate_.store(false, std::memory_order_release);
+    }
+
 private:
     struct QueuedSample
     {
         float value = 0.0f;
         std::uint32_t generation = 0;
+        std::uint32_t captureSession = 0;
     };
+
+    struct KeyCandidate
+    {
+        int key = -1;
+        int scale = 0; // 0 = Major, 1 = Natural Minor
+        float confidence = 0.0f;
+        bool valid = false;
+    };
+
+    static KeyCandidate estimateKey(const std::array<double, 12>& chroma,
+                                    int evidenceFrames) noexcept
+    {
+        static constexpr double majorProfile[12] {
+            6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88
+        };
+        static constexpr double minorProfile[12] {
+            6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17
+        };
+
+        double total = 0.0;
+        double chromaMean = 0.0;
+        for (const auto value : chroma)
+        {
+            total += value;
+            chromaMean += value;
+        }
+        if (evidenceFrames < 24 || total < 12.0)
+            return {};
+        chromaMean /= 12.0;
+
+        double bestScore = -2.0;
+        double secondScore = -2.0;
+        int bestKey = -1;
+        int bestScale = 0;
+
+        for (int scale = 0; scale < 2; ++scale)
+        {
+            const auto* profile = scale == 0 ? majorProfile : minorProfile;
+            double profileMean = 0.0;
+            for (int i = 0; i < 12; ++i)
+                profileMean += profile[i];
+            profileMean /= 12.0;
+
+            for (int key = 0; key < 12; ++key)
+            {
+                double covariance = 0.0;
+                double chromaEnergy = 0.0;
+                double profileEnergy = 0.0;
+                for (int pc = 0; pc < 12; ++pc)
+                {
+                    const double x = chroma[static_cast<size_t>(pc)] - chromaMean;
+                    const double y = profile[(pc - key + 12) % 12] - profileMean;
+                    covariance += x * y;
+                    chromaEnergy += x * x;
+                    profileEnergy += y * y;
+                }
+
+                const double score = covariance
+                    / (std::sqrt(chromaEnergy * profileEnergy) + 1.0e-12);
+                if (score > bestScore)
+                {
+                    secondScore = bestScore;
+                    bestScore = score;
+                    bestKey = key;
+                    bestScale = scale;
+                }
+                else if (score > secondScore)
+                {
+                    secondScore = score;
+                }
+            }
+        }
+
+        const double separation = bestScore - secondScore;
+        if (bestKey < 0 || bestScore < 0.12 || separation < 0.012)
+            return {};
+
+        const double evidenceFactor = std::min(1.0,
+            static_cast<double>(evidenceFrames) / 120.0);
+        const float confidence = static_cast<float>(std::clamp(
+            (0.55 * bestScore + 2.5 * separation) * evidenceFactor, 0.0, 1.0));
+        return { bestKey, bestScale, confidence, confidence >= 0.10f };
+    }
+
+    void accumulateKeyEvidence(const MpmPitchTracker::Result& result,
+                               std::uint32_t frameSession,
+                               std::uint32_t& activeKeySession,
+                               std::array<double, 12>& histogram,
+                               int& evidenceFrames) noexcept
+    {
+        const auto requestedSession = activeCaptureSession_.load(std::memory_order_acquire);
+        if (frameSession == 0 || frameSession != requestedSession)
+            return;
+
+        if (frameSession != activeKeySession)
+        {
+            histogram.fill(0.0);
+            evidenceFrames = 0;
+            activeKeySession = frameSession;
+            clearKeyCandidate();
+        }
+
+        if (!result.valid || result.clarity < MpmPitchTracker::minimumClarity
+            || !(result.frequencyHz >= 45.0f && result.frequencyHz <= 1000.0f))
+            return;
+
+        const float midi = 69.0f + 12.0f * std::log2(result.frequencyHz / 440.0f);
+        const int note = static_cast<int>(std::lround(midi));
+        const int pitchClass = ((note % 12) + 12) % 12;
+        const double weight = static_cast<double>(result.clarity) * result.clarity;
+        histogram[static_cast<size_t>(pitchClass)] += weight;
+        ++evidenceFrames;
+
+        const auto candidate = estimateKey(histogram, evidenceFrames);
+        candidateKey_.store(candidate.key, std::memory_order_relaxed);
+        candidateScale_.store(candidate.scale, std::memory_order_relaxed);
+        keyConfidence_.store(candidate.confidence, std::memory_order_relaxed);
+        hasKeyCandidate_.store(candidate.valid, std::memory_order_release);
+    }
 
     void run() override
     {
         std::array<float, MpmPitchTracker::windowSize> frame {};
+        std::array<std::uint32_t, MpmPitchTracker::windowSize> frameCaptureSession {};
         std::size_t filled = 0;
         MpmPitchTracker tracker;
+        std::array<double, 12> chromaHistogram {};
+        int chromaEvidenceFrames = 0;
+        std::uint32_t activeKeySession = 0;
         auto activeGeneration = sessionGeneration_.load(std::memory_order_acquire);
 
         while (!threadShouldExit())
@@ -82,35 +232,58 @@ private:
 
             const auto currentGeneration = sessionGeneration_.load(std::memory_order_acquire);
             if (sample.generation != currentGeneration)
-                continue; // stale audio from a previous LISTEN session
+                continue;
 
             if (sample.generation != activeGeneration)
             {
                 tracker.reset();
                 filled = 0;
                 activeGeneration = sample.generation;
+                chromaHistogram.fill(0.0);
+                chromaEvidenceFrames = 0;
+                activeKeySession = 0;
                 frequencyHz_.store(0.0f, std::memory_order_relaxed);
                 clarity_.store(0.0f, std::memory_order_relaxed);
                 hasPitch_.store(false, std::memory_order_release);
+                clearKeyCandidate();
             }
 
-            frame[filled++] = sample.value;
+            frame[filled] = sample.value;
+            frameCaptureSession[filled] = sample.captureSession;
+            ++filled;
+
             if (filled == frame.size())
             {
                 const auto result = tracker.process(frame.data(), frame.size(),
                                                     sampleRate_.load(std::memory_order_relaxed));
-                // Do not publish a result if a new session began during analysis.
                 if (activeGeneration == sessionGeneration_.load(std::memory_order_acquire))
                 {
                     frequencyHz_.store(result.frequencyHz, std::memory_order_relaxed);
                     clarity_.store(result.clarity, std::memory_order_relaxed);
                     hasPitch_.store(result.valid, std::memory_order_release);
                 }
-                // Keep a 1024-sample analysis window but advance by 256 samples.
-                // This gives a fresh estimate every ~5.8 ms at 44.1 kHz without
-                // increasing the audio-thread workload or allocating memory.
+
+                // A chroma frame is accepted only when its complete 1024-sample
+                // window belongs to one active 60-second LISTEN session. This
+                // prevents pre-capture/post-capture audio leaking into the key.
+                const std::uint32_t frameSession = frameCaptureSession[0];
+                bool oneCaptureSession = frameSession != 0;
+                for (size_t i = 1; i < frameCaptureSession.size(); ++i)
+                    if (frameCaptureSession[i] != frameSession)
+                    {
+                        oneCaptureSession = false;
+                        break;
+                    }
+
+                if (oneCaptureSession)
+                    accumulateKeyEvidence(result, frameSession, activeKeySession,
+                                          chromaHistogram, chromaEvidenceFrames);
+
+                // Keep a 1024-sample analysis window and advance by 256 samples.
                 std::move(frame.begin() + static_cast<std::ptrdiff_t>(hopSize),
                           frame.end(), frame.begin());
+                std::move(frameCaptureSession.begin() + static_cast<std::ptrdiff_t>(hopSize),
+                          frameCaptureSession.end(), frameCaptureSession.begin());
                 filled = frame.size() - hopSize;
             }
         }
@@ -119,9 +292,15 @@ private:
     SpscAudioFifo<QueuedSample, 65536> fifo_;
     std::atomic<double> sampleRate_ { 44100.0 };
     std::atomic<std::uint32_t> sessionGeneration_ { 0 };
+    std::atomic<std::uint32_t> activeCaptureSession_ { 0 };
     std::atomic<float> frequencyHz_ { 0.0f };
     std::atomic<float> clarity_ { 0.0f };
     std::atomic<bool> hasPitch_ { false };
+    std::atomic<int> candidateKey_ { -1 };
+    std::atomic<int> candidateScale_ { 0 };
+    std::atomic<float> keyConfidence_ { 0.0f };
+    std::atomic<bool> hasKeyCandidate_ { false };
     std::atomic<std::uint64_t> droppedSamples_ { 0 };
 };
+
 } // namespace ajerry::dsp
