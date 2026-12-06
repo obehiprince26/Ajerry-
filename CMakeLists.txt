@@ -52,7 +52,7 @@ if(BUILD_TESTING)
     add_executable(AJERRY_DSP_Tests Tests/DSPFoundationTests.cpp)
     target_compile_features(AJERRY_DSP_Tests PRIVATE cxx_std_20)
     add_test(NAME AJERRY_DSP_Foundation COMMAND AJERRY_DSP_Tests)
-    target_link_libraries(AJERRY_DSP_Tests PRIVATE juce::juce_audio_basics juce::juce_audio_processors)
+    target_link_libraries(AJERRY_DSP_Tests PRIVATE AJERRY juce::juce_audio_basics juce::juce_audio_processors)
 endif()
 
 target_link_libraries(AJERRY
