@@ -359,3 +359,23 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Add objective PSOLA tests for formant-envelope deviation, transient recovery, stereo phase/coherence, and voiced/unvoiced fallback.
 4. Audit stage bypass/automation, state/preset migration and round-trip, stage telemetry, and the locked GUI.
 5. Obtain a successful CI runner and execute DSP tests plus the Windows VST3 build before claiming any task compile-verified.
+
+## Work session checkpoint — 2026-12-06 (MPM freshness and transport reset batch)
+
+### Worker pitch freshness guard
+- Added the source sample position to every queued MPM audio sample and publish the position associated with each completed MPM frame.
+- The processor now tracks the live audio sample timeline and only allows SPOT correction to use an MPM result no older than two 1024-sample windows (2048 samples). A stale worker result is treated as invalid/unvoiced so SPOT releases toward its latency-aligned dry path instead of applying an old note decision to newer audio.
+- Reset the published pitch timestamp whenever the MPM session/worker generation resets.
+- Added a JUCE-independent freshness helper and boundary tests for current, maximum-age, over-age, and future-position results.
+- Commits: worker timestamp `cacd5922af5c7b68f4e314673f6c0ec5a9462933`; reset timestamp `2c3bee644097b77f5449141485911e052262a276`; processor sample clock `ef4eb6787b70709147e931f2b4248a2b9166b9c9`; freshness helper `c04906ac0adcb11565e16644b4249712be0e8da3`; processor integration `ca4889947881a8a82992dbdb50bb9490aeb475e3`; regression tests `24030cda82611a803ae9f30ea6218036e160ad70`.
+- This is a bounded stale-result guard, not proof of end-to-end pitch latency. Measure actual worker lag and correction latency on a real host before release.
+
+### CI status
+- Latest run for test commit `24030cda82611a803ae9f30ea6218036e160ad70`: workflow `47688761923` failed before runner allocation (`runner_id: 0`, no steps, no compiler output). The new tests and source changes remain uncompiled/unexecuted.
+
+### Next implementation batch
+1. Add direct tests for GATE and MPM worker event protocol, including queue overflow, ordered end markers, cancellation, stale generations, and restart.
+2. Measure worker queue lag under real-time load; verify the 2048-sample freshness threshold is suitable or tune it from measured data.
+3. Complete low-register MPM validation at 44.1/48 kHz, then objective PSOLA formant/transient/stereo tests.
+4. Audit all eight stage bypass/automation and parameter-state/preset round-trips; verify GUI controls against the locked layout without changing it.
+5. Obtain successful CI runner logs and complete the Windows VST3 build and host validation.
