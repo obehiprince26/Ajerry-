@@ -779,3 +779,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 5. Complete VST3, locked-GUI, and (only with the licensed SDK) AAX build/host validation.
 
 **No new DSP source change is marked complete in this checkpoint.** The lifecycle review is a source inspection only; it does not substitute for compiled tests or host validation.
+
+
+### MPM test documentation cleanup
+- Corrected the stale DSP test comments that still described the superseded 1024-sample MPM window. The comments now match the implemented 1536-sample window, 512-sample hop, and explicit 45 Hz low-F0 coverage.
+- Commit: `e3f6c8089e3452491fec2e20cabbc2f940afe50a`.
+- This is documentation-only; it does not validate the DSP tests or alter runtime behavior.
