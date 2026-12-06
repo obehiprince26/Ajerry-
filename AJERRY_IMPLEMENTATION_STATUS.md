@@ -282,3 +282,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Add deterministic coverage for the GATE begin/frame/finish/cancel/overflow lifecycle and stale-session handling, not just the statistics helper.
 2. Continue MPM capture/session and live-pitch recovery verification.
 3. Continue PSOLA quality/latency/stereo and eight-stage/preset/automation/telemetry audits.
+
+
+## Work session checkpoint — 2026-12-06 (SPOT block-size-independent period tracking)
+
+### SPOT source-period smoothing
+- Found that the detected source period was smoothed once per processBlock() call with a fixed 20% step. That made pitch-period response depend on host block size and DAW callback cadence.
+- Changed the source-period target to a 10 ms time-constant smoother applied per sample. The existing cents correction smoother remains sample-based; no GUI or parameter semantics changed.
+- Expanded the SPOT pitch-correction regression test to run with 64-, 256-, and 512-sample host blocks.
+- Source commit: 57fcb4fc5b78b89c21ff05ed78d6567939365975.
+- Test commit: ef74dc59aa3e5f5d8d8a79866fd446d2763b2463.
+- **Validation NOT VERIFIED:** the new block-size tests have not yet executed in CI; no build/test pass is claimed.
+
+### Next implementation task
+1. Add direct tests for the GATE capture lifecycle/session protocol, including cancel/restart and queue-overflow invalidation.
+2. Continue objective SPOT tests for transients, formant-envelope deviation, octave transitions, and stereo image/phase.
+3. Audit state/preset round-trip, all eight bypass paths, parameter smoothing, and the locked GUI wiring.
