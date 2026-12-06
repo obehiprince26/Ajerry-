@@ -59,6 +59,38 @@ void testHarmonicTone(float hz)
     CHECK(std::abs(1200.0f * std::log2(result.frequencyHz / hz)) < 40.0f);
 }
 
+void testThreeFrameMedianAndLegitimateOctaveTransitions()
+{
+    constexpr double sampleRate = 44100.0;
+    using Tracker = ajerry::dsp::MpmPitchTracker;
+    const auto makeTone = [](float hz)
+    {
+        std::array<float, Tracker::windowSize> samples {};
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            samples[i] = 0.5f * std::sin(2.0 * 3.14159265358979323846
+                * static_cast<double>(hz) * static_cast<double>(i) / sampleRate);
+        return samples;
+    };
+
+    const auto a220 = makeTone(220.0f);
+    const auto a330 = makeTone(330.0f);
+    const auto a440 = makeTone(440.0f);
+    Tracker tracker;
+
+    CHECK(tracker.process(a220.data(), a220.size(), sampleRate).valid);
+    CHECK(tracker.process(a440.data(), a440.size(), sampleRate).valid);
+    const auto median = tracker.process(a330.data(), a330.size(), sampleRate);
+    CHECK(median.valid);
+    CHECK(std::abs(median.frequencyHz - 330.0f) < 6.0f);
+
+    // A genuine one-octave vocal transition must be accepted by the tracker;
+    // the median may delay the transition by one frame but must not pin it.
+    CHECK(tracker.process(a440.data(), a440.size(), sampleRate).valid);
+    const auto octaveTransition = tracker.process(a440.data(), a440.size(), sampleRate);
+    CHECK(octaveTransition.valid);
+    CHECK(std::abs(octaveTransition.frequencyHz - 440.0f) < 6.0f);
+}
+
 void testRejectsSilenceDcAndNonFinite()
 {
     std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
@@ -363,6 +395,7 @@ int main()
     testHarmonicTone<rate48>(329.63f);
     testRejectsSilenceDcAndNonFinite();
     testInvalidFrameResetsMedian();
+    testThreeFrameMedianAndLegitimateOctaveTransitions();
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotPsolaPitchCorrection();
