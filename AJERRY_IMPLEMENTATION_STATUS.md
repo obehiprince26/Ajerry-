@@ -692,3 +692,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Registered the test in the DSP foundation executable.
 - Commit: `459a3f50`.
 - **Validation NOT VERIFIED:** the test is committed but has not compiled or run.
+
+
+### Queue-lag reset regression and CI retry
+- Extended the MPM overflow/reset regression to assert that both the last-consumed sample position and maximum queue-lag high-water mark clear to zero after a stream reset.
+- Commit: `e2acd5a6abe2d40bcc00b106b3f30f49bb15a005`.
+- The PSOLA transient test commit triggered VST3 run `47693939276` and locked-GUI run `47693939353`. Both first attempts failed before runner allocation (zero steps, runner ID 0); both have been retried and are queued on attempt 2.
+- No build, test, or locked-GUI result is green at this checkpoint.
