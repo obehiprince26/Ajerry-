@@ -20,6 +20,7 @@ class MpmAnalysisWorker final : private juce::Thread
 {
 public:
     static constexpr std::size_t hopSize = MpmPitchTracker::windowSize / 4;
+    static constexpr std::size_t bpmHistorySize = 6000; // 60 s at 100 x 10 ms frames.
 
     MpmAnalysisWorker() : juce::Thread("AJERRY MPM analysis") {}
     ~MpmAnalysisWorker() override { stopThread(1000); }
@@ -27,8 +28,8 @@ public:
     void start() { if (!isThreadRunning()) startThread(); }
     void stop() { if (isThreadRunning()) stopThread(1000); }
 
-    // Used for a true stream discontinuity/sample-rate reinitialisation only.
-    // LISTEN starts a new key-analysis session without stopping live MPM.
+    // True stream discontinuity/sample-rate reinitialisation only. LISTEN does
+    // not reset the continuous MPM tracker.
     void resetSession() noexcept
     {
         sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
@@ -36,13 +37,35 @@ public:
         frequencyHz_.store(0.0f, std::memory_order_release);
         clarity_.store(0.0f, std::memory_order_release);
         hasPitch_.store(false, std::memory_order_release);
+        failedCaptureSession_.store(0, std::memory_order_release);
         clearKeyCandidate();
     }
 
     void beginKeyCapture(std::uint32_t session) noexcept
     {
         activeCaptureSession_.store(session, std::memory_order_release);
+        failedCaptureSession_.store(0, std::memory_order_release);
         clearKeyCandidate();
+    }
+
+    bool finishCapture(std::uint32_t session, bool complete) noexcept
+    {
+        QueuedSample marker;
+        marker.generation = sessionGeneration_.load(std::memory_order_acquire);
+        marker.captureSession = session;
+        marker.captureEnd = true;
+        marker.captureComplete = complete;
+
+        const bool accepted = fifo_.push(marker);
+        if (!accepted)
+            failedCaptureSession_.store(session, std::memory_order_release);
+
+        // Cancellation invalidates queued partial evidence immediately. A
+        // complete capture keeps its session active until the worker consumes
+        // the ordered end marker after all captured samples.
+        if (!complete || !accepted)
+            activeCaptureSession_.store(0, std::memory_order_release);
+        return accepted;
     }
 
     bool push(float sample, std::uint32_t captureSession = 0) noexcept
@@ -50,12 +73,17 @@ public:
         const QueuedSample queued {
             sample,
             sessionGeneration_.load(std::memory_order_acquire),
-            captureSession
+            captureSession,
+            false,
+            false
         };
         const bool accepted = fifo_.push(queued);
         if (!accepted)
         {
             droppedSamples_.fetch_add(1, std::memory_order_relaxed);
+            if (captureSession != 0)
+                failedCaptureSession_.store(captureSession, std::memory_order_release);
+
             sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
             frequencyHz_.store(0.0f, std::memory_order_release);
             clarity_.store(0.0f, std::memory_order_release);
@@ -76,6 +104,20 @@ public:
     float keyConfidence() const noexcept { return keyConfidence_.load(std::memory_order_relaxed); }
     bool hasKeyCandidate() const noexcept { return hasKeyCandidate_.load(std::memory_order_acquire); }
 
+    std::uint32_t completedCaptureSession() const noexcept
+    {
+        return completedCaptureSession_.load(std::memory_order_acquire);
+    }
+    std::uint32_t failedCaptureSession() const noexcept
+    {
+        return failedCaptureSession_.load(std::memory_order_acquire);
+    }
+    float completedBpm() const noexcept { return completedBpm_.load(std::memory_order_relaxed); }
+    float completedBeatConfidence() const noexcept
+    {
+        return completedBeatConfidence_.load(std::memory_order_relaxed);
+    }
+
     void clearKeyCandidate() noexcept
     {
         candidateKey_.store(-1, std::memory_order_relaxed);
@@ -90,6 +132,8 @@ private:
         float value = 0.0f;
         std::uint32_t generation = 0;
         std::uint32_t captureSession = 0;
+        bool captureEnd = false;
+        bool captureComplete = false;
     };
 
     struct KeyCandidate
@@ -98,6 +142,12 @@ private:
         int scale = 0; // 0 = Major, 1 = Natural Minor
         float confidence = 0.0f;
         bool valid = false;
+    };
+
+    struct BpmResult
+    {
+        float bpm = 0.0f;
+        float confidence = 0.0f;
     };
 
     static KeyCandidate estimateKey(const std::array<double, 12>& chroma,
@@ -120,7 +170,6 @@ private:
             if (value > 1.0e-6)
                 ++occupiedPitchClasses;
         }
-        // One sustained note is insufficient to establish a reliable musical key.
         if (evidenceFrames < 40 || total < 20.0 || occupiedPitchClasses < 3)
             return {};
         chromaMean /= 12.0;
@@ -179,6 +228,79 @@ private:
         return { bestKey, bestScale, confidence, confidence >= 0.15f };
     }
 
+    static BpmResult estimateBpm(const std::array<float, bpmHistorySize>& history,
+                                 int writePosition, int framesCollected) noexcept
+    {
+        if (framesCollected < 400)
+            return {};
+
+        double mean = 0.0;
+        for (int i = 0; i < framesCollected; ++i)
+        {
+            const int index = (writePosition - 1 - i
+                + static_cast<int>(bpmHistorySize)) % static_cast<int>(bpmHistorySize);
+            mean += history[static_cast<size_t>(index)];
+        }
+        mean /= static_cast<double>(framesCollected);
+
+        double bestScore = 0.0;
+        double secondBestScore = 0.0;
+        int bestLag = 0;
+        for (int lag = 30; lag <= 100; ++lag) // 60..200 BPM at 100 frames/second.
+        {
+            double cross = 0.0;
+            double energyA = 0.0;
+            double energyB = 0.0;
+            const int count = framesCollected - lag;
+            for (int i = 0; i < count; ++i)
+            {
+                const int indexA = (writePosition - 1 - i
+                    + static_cast<int>(bpmHistorySize)) % static_cast<int>(bpmHistorySize);
+                const int indexB = (writePosition - 1 - i - lag
+                    + static_cast<int>(bpmHistorySize) * 2) % static_cast<int>(bpmHistorySize);
+                const double a = history[static_cast<size_t>(indexA)] - mean;
+                const double b = history[static_cast<size_t>(indexB)] - mean;
+                cross += a * b;
+                energyA += a * a;
+                energyB += b * b;
+            }
+
+            const double denominator = std::sqrt(energyA * energyB) + 1.0e-12;
+            const double score = cross / denominator;
+            if (score > bestScore)
+            {
+                secondBestScore = bestScore;
+                bestScore = score;
+                bestLag = lag;
+            }
+            else if (std::abs(lag - bestLag) > 2 && score > secondBestScore)
+            {
+                secondBestScore = score;
+            }
+        }
+
+        const double prominence = std::clamp(
+            (bestScore - secondBestScore) / (std::abs(bestScore) + 1.0e-9), 0.0, 1.0);
+        const float confidence = static_cast<float>(std::clamp(
+            bestScore * (0.65 + 0.35 * prominence), 0.0, 1.0));
+        if (bestLag > 0 && confidence >= 0.12f)
+            return { 6000.0f / static_cast<float>(bestLag), confidence };
+        return { 0.0f, confidence };
+    }
+
+    static void appendBpmFrame(float frameEnergy,
+                               std::array<float, bpmHistorySize>& history,
+                               int& writePosition,
+                               int& framesCollected,
+                               float& previousEnergy) noexcept
+    {
+        const float onset = std::max(0.0f, frameEnergy - previousEnergy);
+        previousEnergy = frameEnergy * 0.92f;
+        history[static_cast<size_t>(writePosition)] = onset;
+        writePosition = (writePosition + 1) % static_cast<int>(bpmHistorySize);
+        framesCollected = std::min(static_cast<int>(bpmHistorySize), framesCollected + 1);
+    }
+
     void accumulateKeyEvidence(const MpmPitchTracker::Result& result,
                                std::uint32_t frameSession,
                                std::uint32_t& activeKeySession,
@@ -226,6 +348,16 @@ private:
         std::array<double, 12> chromaHistogram {};
         int chromaEvidenceFrames = 0;
         std::uint32_t activeKeySession = 0;
+
+        std::array<float, bpmHistorySize> onsetHistory {};
+        int onsetWritePosition = 0;
+        int onsetFramesCollected = 0;
+        int beatFrameSampleCount = 0;
+        int beatFrameLength = 441;
+        double beatFrameSquareSum = 0.0;
+        float previousBeatFrameEnergy = 0.0f;
+        std::uint32_t activeBpmSession = 0;
+
         auto activeGeneration = sessionGeneration_.load(std::memory_order_acquire);
 
         while (!threadShouldExit())
@@ -249,10 +381,84 @@ private:
                 chromaHistogram.fill(0.0);
                 chromaEvidenceFrames = 0;
                 activeKeySession = 0;
+                onsetHistory.fill(0.0f);
+                onsetWritePosition = 0;
+                onsetFramesCollected = 0;
+                beatFrameSampleCount = 0;
+                beatFrameSquareSum = 0.0;
+                previousBeatFrameEnergy = 0.0f;
+                activeBpmSession = 0;
                 frequencyHz_.store(0.0f, std::memory_order_relaxed);
                 clarity_.store(0.0f, std::memory_order_relaxed);
                 hasPitch_.store(false, std::memory_order_release);
                 clearKeyCandidate();
+            }
+
+            if (sample.captureEnd)
+            {
+                if (sample.captureSession == activeBpmSession)
+                {
+                    if (sample.captureComplete
+                        && activeCaptureSession_.load(std::memory_order_acquire) == sample.captureSession
+                        && failedCaptureSession_.load(std::memory_order_acquire) != sample.captureSession)
+                    {
+                        if (beatFrameSampleCount > 0)
+                        {
+                            const float frameEnergy = static_cast<float>(
+                                std::sqrt(beatFrameSquareSum / static_cast<double>(beatFrameSampleCount)));
+                            appendBpmFrame(frameEnergy, onsetHistory, onsetWritePosition,
+                                           onsetFramesCollected, previousBeatFrameEnergy);
+                        }
+
+                        const auto result = estimateBpm(onsetHistory, onsetWritePosition,
+                                                        onsetFramesCollected);
+                        completedBpm_.store(result.bpm, std::memory_order_relaxed);
+                        completedBeatConfidence_.store(result.confidence, std::memory_order_relaxed);
+                        completedCaptureSession_.store(sample.captureSession, std::memory_order_release);
+                    }
+
+                    if (activeCaptureSession_.load(std::memory_order_acquire) == sample.captureSession)
+                        activeCaptureSession_.store(0, std::memory_order_release);
+
+                    onsetHistory.fill(0.0f);
+                    onsetWritePosition = 0;
+                    onsetFramesCollected = 0;
+                    beatFrameSampleCount = 0;
+                    beatFrameSquareSum = 0.0;
+                    previousBeatFrameEnergy = 0.0f;
+                    activeBpmSession = 0;
+                }
+                continue;
+            }
+
+            if (sample.captureSession != 0
+                && sample.captureSession == activeCaptureSession_.load(std::memory_order_acquire))
+            {
+                if (sample.captureSession != activeBpmSession)
+                {
+                    onsetHistory.fill(0.0f);
+                    onsetWritePosition = 0;
+                    onsetFramesCollected = 0;
+                    beatFrameSampleCount = 0;
+                    beatFrameSquareSum = 0.0;
+                    previousBeatFrameEnergy = 0.0f;
+                    beatFrameLength = std::max(1, static_cast<int>(std::lround(
+                        sampleRate_.load(std::memory_order_relaxed) * 0.01)));
+                    activeBpmSession = sample.captureSession;
+                }
+
+                const double value = std::isfinite(sample.value) ? sample.value : 0.0f;
+                beatFrameSquareSum += value * value;
+                ++beatFrameSampleCount;
+                if (beatFrameSampleCount >= beatFrameLength)
+                {
+                    const float frameEnergy = static_cast<float>(
+                        std::sqrt(beatFrameSquareSum / static_cast<double>(beatFrameSampleCount)));
+                    appendBpmFrame(frameEnergy, onsetHistory, onsetWritePosition,
+                                   onsetFramesCollected, previousBeatFrameEnergy);
+                    beatFrameSampleCount = 0;
+                    beatFrameSquareSum = 0.0;
+                }
             }
 
             frame[filled] = sample.value;
@@ -270,9 +476,6 @@ private:
                     hasPitch_.store(result.valid, std::memory_order_release);
                 }
 
-                // A chroma frame is accepted only when its complete 1024-sample
-                // window belongs to one active 60-second LISTEN session. This
-                // prevents pre-capture/post-capture audio leaking into the key.
                 const std::uint32_t frameSession = frameCaptureSession[0];
                 bool oneCaptureSession = frameSession != 0;
                 for (size_t i = 1; i < frameCaptureSession.size(); ++i)
@@ -287,7 +490,6 @@ private:
                     accumulateKeyEvidence(result, frameSession, activeKeySession,
                                           chromaHistogram, chromaEvidenceFrames);
 
-                // Keep a 1024-sample analysis window and advance by 256 samples.
                 std::move(frame.begin() + static_cast<std::ptrdiff_t>(hopSize),
                           frame.end(), frame.begin());
                 std::move(frameCaptureSession.begin() + static_cast<std::ptrdiff_t>(hopSize),
@@ -301,6 +503,10 @@ private:
     std::atomic<double> sampleRate_ { 44100.0 };
     std::atomic<std::uint32_t> sessionGeneration_ { 0 };
     std::atomic<std::uint32_t> activeCaptureSession_ { 0 };
+    std::atomic<std::uint32_t> completedCaptureSession_ { 0 };
+    std::atomic<std::uint32_t> failedCaptureSession_ { 0 };
+    std::atomic<float> completedBpm_ { 0.0f };
+    std::atomic<float> completedBeatConfidence_ { 0.0f };
     std::atomic<float> frequencyHz_ { 0.0f };
     std::atomic<float> clarity_ { 0.0f };
     std::atomic<bool> hasPitch_ { false };
