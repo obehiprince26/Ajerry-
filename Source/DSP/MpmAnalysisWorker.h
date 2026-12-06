@@ -112,12 +112,16 @@ private:
 
         double total = 0.0;
         double chromaMean = 0.0;
+        int occupiedPitchClasses = 0;
         for (const auto value : chroma)
         {
             total += value;
             chromaMean += value;
+            if (value > 1.0e-6)
+                ++occupiedPitchClasses;
         }
-        if (evidenceFrames < 24 || total < 12.0)
+        // One sustained note is insufficient to establish a reliable musical key.
+        if (evidenceFrames < 40 || total < 20.0 || occupiedPitchClasses < 3)
             return {};
         chromaMean /= 12.0;
 
@@ -165,14 +169,14 @@ private:
         }
 
         const double separation = bestScore - secondScore;
-        if (bestKey < 0 || bestScore < 0.12 || separation < 0.012)
+        if (bestKey < 0 || bestScore < 0.18 || separation < 0.020)
             return {};
 
         const double evidenceFactor = std::min(1.0,
             static_cast<double>(evidenceFrames) / 120.0);
         const float confidence = static_cast<float>(std::clamp(
             (0.55 * bestScore + 2.5 * separation) * evidenceFactor, 0.0, 1.0));
-        return { bestKey, bestScale, confidence, confidence >= 0.10f };
+        return { bestKey, bestScale, confidence, confidence >= 0.15f };
     }
 
     void accumulateKeyEvidence(const MpmPitchTracker::Result& result,
