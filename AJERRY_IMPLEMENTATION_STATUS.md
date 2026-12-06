@@ -333,3 +333,29 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Applied the same safe restore policy to VST3 host state: legacy unversioned/version 0 and current version 1 are accepted; negative or future versions are rejected; restoration starts from the current parameter layout with factory defaults; known finite numeric values are clamped to normalized [0, 1]; unknown IDs and malformed values are ignored; empty/unusable state is not applied.
 - Commit: 135f4ae8281b80060be54f8fc025e595c5c4e450.
 - This is source-level state hardening. Round-trip, legacy migration and malformed-state tests are still required, and no successful build has been observed.
+
+
+## Work session checkpoint — 2026-12-06 (transport DSP recovery and output safety batch)
+
+### Transport-boundary DSP reset
+- Extended the existing transport-discontinuity branch to flush the SPOT PSOLA input/output rings and overlap-add weights, delay and doubler circular buffers, reverb state, gate/compressor/soften envelopes, filter histories, effect write positions, and peak/GR telemetry.
+- This prevents audio grains, echoes, reverb tails, and detector state from before a seek/loop/stop-start boundary from contaminating the new transport position.
+- User parameters and GUI state are not changed. No new controls or panels.
+- Commit: fa993f70bc1ff6fdfd2a3425f73b70d3ad411858.
+
+### Final output numerical guard
+- Added a final finite-value check at the processor output boundary. Non-finite samples are replaced with silence before output peak metering, so a numerical fault in a later stage cannot send NaN/Inf to the host or poison the output meter.
+- This is a fault guard, not a hard clipper or loudness limiter.
+- Included in commit fa993f70bc1ff6fdfd2a3425f73b70d3ad411858.
+
+### Regression test
+- Added a SPOT engine reset test that primes the delay/OLA path with voiced audio, resets the engine, and verifies that no pre-reset samples leak into the new stream.
+- Test commit: 6fd68bfae356f807259e132bbb020975f1058615.
+- **Validation NOT VERIFIED:** the regression test has not run in CI yet. Do not mark the DSP reset validated until the test target executes.
+
+### Next implementation batch
+1. Extract and test the GATE/MPM capture lifecycle protocol independently of JUCE worker threads, including begin, exact frame/sample counts, cancel, overflow, finish-marker failure, and stale generations.
+2. Add low-register MPM boundary and pitch-transition tests at both supported sample rates; resolve any limitation against the master spec before changing latency/window.
+3. Add objective PSOLA tests for formant-envelope deviation, transient recovery, stereo phase/coherence, and voiced/unvoiced fallback.
+4. Audit stage bypass/automation, state/preset migration and round-trip, stage telemetry, and the locked GUI.
+5. Obtain a successful CI runner and execute DSP tests plus the Windows VST3 build before claiming any task compile-verified.
