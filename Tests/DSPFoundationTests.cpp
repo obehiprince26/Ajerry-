@@ -445,11 +445,12 @@ void testSpotStereoAntiPhasePitchCorrection()
 void testMpmPitchFrameFreshness()
 {
     using ajerry::dsp::isPitchFrameFresh;
-    constexpr std::uint64_t maxAge = 2048;
+    constexpr std::uint64_t maxAge =
+        ajerry::dsp::MpmPitchTracker::windowSize + ajerry::dsp::MpmAnalysisWorker::hopSize;
     CHECK(isPitchFrameFresh(10000, 10000, maxAge));
     CHECK(isPitchFrameFresh(10001, 10000, maxAge));
-    CHECK(isPitchFrameFresh(12048, 10000, maxAge));
-    CHECK(!isPitchFrameFresh(12049, 10000, maxAge));
+    CHECK(isPitchFrameFresh(10000 + maxAge, 10000, maxAge));
+    CHECK(!isPitchFrameFresh(10001 + maxAge, 10000, maxAge));
     CHECK(!isPitchFrameFresh(9999, 10000, maxAge));
 
     using ajerry::dsp::isAnalysisGenerationCurrent;
