@@ -78,7 +78,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
         eqLowPassFilters[channel].reset();
         softenHighPassFilters[channel].reset();
         softenHighPassFilters[channel].setCoefficients(
-            juce::IIRCoefficients::makeHighPass(activeSampleRate, 5600.0, 0.707));
+            juce::IIRCoefficients::makeHighPass(activeSampleRate,
+                juce::jmin(5600.0, activeSampleRate * 0.40), 0.707));
         for (int band = 0; band < 4; ++band)
             eqPeakFilters[band][channel].reset();
     }
@@ -749,7 +750,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             doublerWritePosition = (doublerWritePosition + 1) % doublerLength;
         }
     }
-    if (!doublerBypassed && doublerChannels >= 2 && samples > 0)
+    if (!doublerBypassed && doublerChannels >= 2 && samples > 0
+        && doublerLeftEnergy > 1.0e-10 && doublerRightEnergy > 1.0e-10)
     {
         const double normaliser = std::sqrt(doublerLeftEnergy * doublerRightEnergy) + 1.0e-12;
         const float correlation = static_cast<float>(doublerCrossEnergy / normaliser);
