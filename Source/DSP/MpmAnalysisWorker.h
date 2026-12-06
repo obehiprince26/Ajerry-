@@ -246,6 +246,7 @@ private:
         double bestScore = 0.0;
         double secondBestScore = 0.0;
         int bestLag = 0;
+        std::array<double, 101> lagScores {};
         for (int lag = 30; lag <= 100; ++lag) // 60..200 BPM at 100 frames/second.
         {
             double cross = 0.0;
@@ -267,6 +268,7 @@ private:
 
             const double denominator = std::sqrt(energyA * energyB) + 1.0e-12;
             const double score = cross / denominator;
+            lagScores[static_cast<size_t>(lag)] = score;
             if (score > bestScore)
             {
                 secondBestScore = bestScore;
@@ -279,12 +281,26 @@ private:
             }
         }
 
+        // Refine the integer-frame autocorrelation peak with a bounded
+        // three-point parabola. This improves tempo resolution while keeping
+        // the same 60-second capture and 60..200 BPM search range.
+        double refinedLag = static_cast<double>(bestLag);
+        if (bestLag > 30 && bestLag < 100)
+        {
+            const double left = lagScores[static_cast<size_t>(bestLag - 1)];
+            const double centre = lagScores[static_cast<size_t>(bestLag)];
+            const double right = lagScores[static_cast<size_t>(bestLag + 1)];
+            const double curvature = left - 2.0 * centre + right;
+            if (std::abs(curvature) > 1.0e-12)
+                refinedLag += std::clamp(0.5 * (left - right) / curvature, -0.5, 0.5);
+        }
+
         const double prominence = std::clamp(
             (bestScore - secondBestScore) / (std::abs(bestScore) + 1.0e-9), 0.0, 1.0);
         const float confidence = static_cast<float>(std::clamp(
             bestScore * (0.65 + 0.35 * prominence), 0.0, 1.0));
         if (bestLag > 0 && confidence >= 0.12f)
-            return { 6000.0f / static_cast<float>(bestLag), confidence };
+            return { static_cast<float>(6000.0 / refinedLag), confidence };
         return { 0.0f, confidence };
     }
 
