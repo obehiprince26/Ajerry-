@@ -3,6 +3,7 @@ name: AJERRY VST3 - locked GUI verification
 on:
   push:
     branches:
+      - main
       - build/vst3-source-foundation
       - gui/master-reference-alignment
       - dsp/spot-pro-streaming-psola
