@@ -121,6 +121,12 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateCaptureSession = 0;
     gateCaptureInProgress = false;
     gateCaptureSubmitted = false;
+    transportStateKnown = false;
+    previousTransportPlaying = false;
+    previousTransportLooping = false;
+    previousTransportPositionValid = false;
+    previousTransportSamplePosition = 0;
+    previousTransportBlockSize = 0;
     eqLearningPosition.store(0.25f, std::memory_order_relaxed);
     softenLearningPosition.store(0.25f, std::memory_order_relaxed);
     doublerLearningPosition.store(0.25f, std::memory_order_relaxed);
@@ -188,6 +194,75 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int inputChannels = getTotalNumInputChannels();
     const int outputChannels = getTotalNumOutputChannels();
     const int samples = buffer.getNumSamples();
+
+    // Read host transport only from processBlock, as required by JUCE. A
+    // stop/start transition, loop-mode change, or non-contiguous sample
+    // position invalidates all in-flight analysis sessions without resetting
+    // either SPSC queue from the producer side.
+    bool transportDiscontinuity = false;
+    if (auto* playHead = getPlayHead())
+    {
+        const auto position = playHead->getPosition();
+        if (position.hasValue())
+        {
+            const bool playing = position->getIsPlaying();
+            const bool looping = position->getIsLooping();
+            const auto samplePosition = position->getTimeInSamples();
+
+            if (transportStateKnown)
+            {
+                if (playing != previousTransportPlaying
+                    || looping != previousTransportLooping)
+                    transportDiscontinuity = true;
+
+                if (playing && previousTransportPlaying
+                    && samplePosition.hasValue() && previousTransportPositionValid)
+                {
+                    const auto expected = previousTransportSamplePosition
+                        + static_cast<std::int64_t>(previousTransportBlockSize);
+                    const auto current = *samplePosition;
+                    if (current > expected + 1 || current < expected - 1)
+                        transportDiscontinuity = true;
+                }
+            }
+
+            previousTransportPlaying = playing;
+            previousTransportLooping = looping;
+            previousTransportPositionValid = samplePosition.hasValue();
+            if (samplePosition.hasValue())
+                previousTransportSamplePosition = *samplePosition;
+            previousTransportBlockSize = samples;
+            transportStateKnown = true;
+        }
+    }
+
+    if (transportDiscontinuity)
+    {
+        mpmWorker.resetSession();
+        spotListenEnabled.store(false, std::memory_order_release);
+        spotAnalysisResetRequested.store(false, std::memory_order_release);
+        spotSamplesCaptured = 0;
+        spotCaptureInProgress = false;
+        spotCaptureSubmitted = false;
+        spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
+        spotCandidateKey.store(-1, std::memory_order_relaxed);
+        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+        spotCandidateKeyValid.store(false, std::memory_order_release);
+
+        const bool gateWasCapturing = gateCaptureInProgress || gateCaptureSubmitted;
+        gateWorker.resetSession();
+        gateListenEnabled.store(false, std::memory_order_release);
+        gateListenResetRequested.store(false, std::memory_order_release);
+        gateCaptureInProgress = false;
+        gateCaptureSubmitted = false;
+        gateListenSamplesCaptured.store(0, std::memory_order_release);
+        gateListenFrameSumSquares = 0.0;
+        gateListenFramePeak = 0.0f;
+        gateListenFrameSamples = 0;
+        if (gateWasCapturing)
+            gateAnalysisComplete.store(false, std::memory_order_release);
+    }
 
     // Contain invalid host/input samples at the processor boundary. A single
     // NaN must not poison a whole filter state, compressor envelope or reverb.
