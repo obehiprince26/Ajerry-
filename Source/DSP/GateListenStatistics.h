@@ -25,6 +25,7 @@ public:
         std::size_t frameCount = 0;
         float noiseFloorDb = -120.0f;
         float suggestedThresholdDb = 0.0f;
+        float suggestedRangeDb = -30.0f;
         bool valid = false;
     };
 
@@ -51,13 +52,18 @@ public:
         return true;
     }
 
-    bool addRmsFrame(std::uint32_t session, float rms) noexcept
+    bool addRmsFrame(std::uint32_t session, float rms, float peak = -1.0f) noexcept
     {
+        if (peak < 0.0f)
+            peak = rms;
         if (session == 0 || session != activeSession_ || frameCount_ >= requiredFrames
-            || !std::isfinite(rms) || rms < 0.0f)
+            || !std::isfinite(rms) || rms < 0.0f
+            || !std::isfinite(peak) || peak < rms)
             return false;
 
-        frames_[frameCount_++] = rms;
+        frames_[frameCount_] = rms;
+        peaks_[frameCount_] = peak;
+        ++frameCount_;
         return true;
     }
 
@@ -74,18 +80,30 @@ public:
             return result;
         }
 
-        auto sorted = frames_;
-        std::sort(sorted.begin(), sorted.end());
+        auto sortedRms = frames_;
+        auto sortedPeaks = peaks_;
+        std::sort(sortedRms.begin(), sortedRms.end());
+        std::sort(sortedPeaks.begin(), sortedPeaks.end());
 
-        // Nearest-rank 10th percentile: rank = ceil(0.10 * N), converted
-        // to a zero-based index. This rejects isolated louder events without
-        // allowing a whole-capture mean to hide the quiet baseline.
-        constexpr std::size_t percentileRank = (requiredFrames + 9) / 10;
-        const float percentileRms = sorted[percentileRank - 1];
+        // Nearest-rank 10th percentile of frame RMS estimates the quiet
+        // room-noise baseline; a 90th-percentile frame peak captures typical
+        // transient/crest behaviour without allowing one click to dominate.
+        constexpr std::size_t noiseRank = (requiredFrames + 9) / 10;
+        constexpr std::size_t peakRank = (requiredFrames * 9 + 9) / 10;
+        const float percentileRms = sortedRms[noiseRank - 1];
+        const float percentilePeak = sortedPeaks[peakRank - 1];
         result.noiseFloorDb = 20.0f * std::log10(std::max(percentileRms, 1.0e-6f));
+        const float peakDb = 20.0f * std::log10(std::max(percentilePeak, 1.0e-6f));
         result.suggestedThresholdDb = std::clamp(result.noiseFloorDb + 6.0f, -60.0f, 0.0f);
+
+        // Documented RANGE rule: begin with 12 dB attenuation and add 0.75
+        // times the measured 90th-percentile peak-to-noise crest, bounded by
+        // the existing parameter range. This remains advisory only.
+        const float crestDb = std::max(0.0f, peakDb - result.noiseFloorDb);
+        result.suggestedRangeDb = std::clamp(-12.0f - 0.75f * crestDb, -60.0f, -12.0f);
         result.valid = std::isfinite(result.noiseFloorDb)
-            && std::isfinite(result.suggestedThresholdDb);
+            && std::isfinite(result.suggestedThresholdDb)
+            && std::isfinite(result.suggestedRangeDb);
 
         activeSession_ = 0;
         return result;
@@ -104,6 +122,7 @@ public:
 
 private:
     std::array<float, requiredFrames> frames_ {};
+    std::array<float, requiredFrames> peaks_ {};
     std::size_t frameCount_ = 0;
     std::uint32_t activeSession_ = 0;
 };
