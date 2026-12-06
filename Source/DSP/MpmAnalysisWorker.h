@@ -32,6 +32,7 @@ public:
     void resetSession() noexcept
     {
         sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+        activeCaptureSession_.store(0, std::memory_order_release);
         frequencyHz_.store(0.0f, std::memory_order_release);
         clarity_.store(0.0f, std::memory_order_release);
         hasPitch_.store(false, std::memory_order_release);
