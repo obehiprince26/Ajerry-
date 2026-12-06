@@ -96,15 +96,27 @@ public:
             return result;
         }
 
+        // Find the strongest positive local peak, then choose the earliest
+        // peak within 90% of it. Choosing only the absolute maximum can prefer
+        // a later period multiple and create a one-octave-low result.
+        float globalPeak = -1.0f;
+        for (std::size_t lag = firstPositive + 1; lag + 1 < windowSize; ++lag)
+        {
+            if (nsdf_[lag] >= nsdf_[lag - 1] && nsdf_[lag] > nsdf_[lag + 1])
+                globalPeak = std::max(globalPeak, nsdf_[lag]);
+        }
+
+        const float peakCutoff = globalPeak * 0.90f;
         float bestValue = -1.0f;
         std::size_t bestLag = 0;
         for (std::size_t lag = firstPositive + 1; lag + 1 < windowSize; ++lag)
         {
             if (nsdf_[lag] >= nsdf_[lag - 1] && nsdf_[lag] > nsdf_[lag + 1]
-                && nsdf_[lag] > bestValue)
+                && nsdf_[lag] >= peakCutoff)
             {
                 bestValue = nsdf_[lag];
                 bestLag = lag;
+                break;
             }
         }
 
