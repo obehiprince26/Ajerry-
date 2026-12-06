@@ -246,12 +246,28 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             audioProcessor.parameters, spotIds[i], knob);
     }
     spotLockButton.setLookAndFeel(&flatButtonLookAndFeel);
-    spotLockButton.setClickingTogglesState(true);
+    spotLockButton.setClickingTogglesState(false);
     spotLockButton.setColour(juce::TextButton::buttonColourId, blue);
     spotLockButton.setColour(juce::TextButton::buttonOnColourId, blue);
     spotLockButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     spotLockButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    spotLockButton.setTooltip("Lock the selected musical key for SPOT");
+    spotLockButton.setTooltip("Transfer the valid detected key into the SPOT KEY selection");
+    spotLockButton.onClick = [this]
+    {
+        if (!audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire))
+            return;
+        const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
+        if (candidateKey < 0 || candidateKey > 11)
+            return;
+        if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+                audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
+        {
+            keyParameter->setValueNotifyingHost(keyParameter->convertTo0to1(static_cast<float>(candidateKey)));
+            if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
+                lockParameter->setValueNotifyingHost(1.0f);
+            spotLockButton.setToggleState(true, juce::dontSendNotification);
+        }
+    };
     addAndMakeVisible(spotLockButton);
     spotLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, AjerryParameters::spotLock, spotLockButton);
@@ -968,8 +984,15 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     const bool detected = bpm > 0.0f && confidence >= 0.12f;
     const bool locked = audioProcessor.spotAnalysisLocked.load(std::memory_order_acquire);
     g.setFont(uiFont(12)); g.setColour(juce::Colours::white);
-    // Key detection is not yet implemented; never display a fabricated key.
-    g.drawText("KEY: --", 150, 220, 270, 22, juce::Justification::centredLeft);
+    // Display only a key candidate derived from valid MPM pitch-class evidence.
+    static const juce::String keyNames[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const bool keyValid = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
+    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
+    const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);
+    const juce::String keyText = keyValid && candidateKey >= 0 && candidateKey < 12
+        ? "KEY: " + keyNames[candidateKey] + (candidateScale == 1 ? " Minor" : " Major")
+        : "KEY: --";
+    g.drawText(keyText, 150, 220, 270, 22, juce::Justification::centredLeft);
     g.drawText((listening || locked) && detected ? "BPM: " + juce::String(bpm, 1) : "BPM: --",
                150, 246, 125, 22, juce::Justification::centredLeft);
     g.drawText((listening || locked) && (detected || confidence > 0.0f || locked)
