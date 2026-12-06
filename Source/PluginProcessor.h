@@ -54,6 +54,14 @@ public:
     const std::atomic<float>* gateThresholdParameter = nullptr;
     const std::atomic<float>* gateRangeParameter = nullptr;
     const std::atomic<float>* gateBypassParameter = nullptr;
+    std::atomic<bool> gateListenEnabled { false };
+    std::atomic<bool> gateListenResetRequested { false };
+    std::atomic<bool> gateAnalysisComplete { false };
+    std::atomic<bool> gateCurrentlyOpen { true };
+    std::atomic<float> gateSuggestedThresholdDb { 0.0f };
+    std::atomic<float> gateSuggestedRangeDb { -30.0f };
+    std::atomic<float> gateNoiseFloorDb { -120.0f };
+    std::atomic<std::uint64_t> gateListenSamplesCaptured { 0 };
     const std::atomic<float>* eqBypassParameter = nullptr;
     const std::atomic<float>* compThresholdParameter = nullptr;
     const std::atomic<float>* compRatioParameter = nullptr;
@@ -97,6 +105,8 @@ public:
 private:
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
+    double gateListenSumSquares = 0.0;
+    float gateListenPeak = 0.0f;
     float compressorEnvelopeDb = -120.0f;
     float compressorPeakEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
