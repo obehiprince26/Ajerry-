@@ -1,0 +1,225 @@
+#include "../Source/DSP/MpmPitchTracker.h"
+#include "../Source/DSP/SpscAudioFifo.h"
+#include "../Source/DSP/SpotProEngine.h"
+
+#include <array>
+#include <cstdlib>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <vector>
+
+namespace
+{
+#define CHECK(condition) do { if (!(condition)) { std::cerr << "CHECK failed: " #condition << " at line " << __LINE__ << "\n"; std::abort(); } } while (false)
+
+constexpr double rate441 = 44100.0;
+constexpr double rate48 = 48000.0;
+
+template <double SampleRate>
+void testTone(float hz)
+{
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = 0.5f * std::sin(2.0 * 3.14159265358979323846
+                                    * hz * static_cast<double>(i) / SampleRate);
+
+    ajerry::dsp::MpmPitchTracker tracker;
+    ajerry::dsp::MpmPitchTracker::Result result;
+    for (int frame = 0; frame < 3; ++frame)
+        result = tracker.process(samples.data(), samples.size(), SampleRate);
+
+    CHECK(result.valid);
+    CHECK(result.clarity >= ajerry::dsp::MpmPitchTracker::minimumClarity);
+    const float centsError = std::abs(1200.0f * std::log2(result.frequencyHz / hz));
+    CHECK(centsError < 35.0f);
+}
+
+template <double SampleRate>
+void testHarmonicTone(float hz)
+{
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
+    for (std::size_t i = 0; i < samples.size(); ++i)
+    {
+        const double phase = 2.0 * 3.14159265358979323846
+                           * static_cast<double>(i) / SampleRate;
+        samples[i] = static_cast<float>(0.45 * std::sin(phase * hz)
+                     + 0.22 * std::sin(phase * hz * 2.0)
+                     + 0.10 * std::sin(phase * hz * 3.0));
+    }
+
+    ajerry::dsp::MpmPitchTracker tracker;
+    ajerry::dsp::MpmPitchTracker::Result result;
+    for (int frame = 0; frame < 3; ++frame)
+        result = tracker.process(samples.data(), samples.size(), SampleRate);
+
+    CHECK(result.valid);
+    CHECK(std::abs(1200.0f * std::log2(result.frequencyHz / hz)) < 40.0f);
+}
+
+void testRejectsSilenceDcAndNonFinite()
+{
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
+    ajerry::dsp::MpmPitchTracker tracker;
+
+    CHECK(!tracker.process(samples.data(), samples.size(), rate441).valid);
+    samples.fill(0.4f);
+    CHECK(!tracker.process(samples.data(), samples.size(), rate441).valid);
+    samples.fill(0.0f);
+    samples[10] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!tracker.process(samples.data(), samples.size(), rate441).valid);
+}
+
+void testInvalidFrameResetsMedian()
+{
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> tone{};
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.5f * std::sin(2.0 * 3.14159265358979323846
+                                  * 220.0 * static_cast<double>(i) / rate441);
+
+    ajerry::dsp::MpmPitchTracker tracker;
+    CHECK(tracker.process(tone.data(), tone.size(), rate441).valid);
+
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> silence{};
+    CHECK(!tracker.process(silence.data(), silence.size(), rate441).valid);
+
+    const auto restarted = tracker.process(tone.data(), tone.size(), rate441);
+    CHECK(restarted.valid);
+    CHECK(std::abs(restarted.frequencyHz - 220.0f) < 5.0f);
+}
+
+void testRejectsWrongWindowSize()
+{
+    std::array<float, 512> samples{};
+    ajerry::dsp::MpmPitchTracker tracker;
+    CHECK(!tracker.process(samples.data(), samples.size(), rate441).valid);
+}
+
+void testSpotScaleQuantization()
+{
+    using ajerry::dsp::SpotProEngine;
+    CHECK(std::abs(SpotProEngine::computeTargetCents(440.0f, 0, 0)) < 0.1f);
+    CHECK(std::abs(SpotProEngine::computeTargetCents(440.0f, 0, 2)) < 0.1f);
+    CHECK(SpotProEngine::computeTargetCents(233.0819f, 0, 0) < -90.0f);
+    CHECK(std::abs(SpotProEngine::computeTargetCents(233.0819f, 0, 2)) < 2.0f);
+}
+
+void testSpotPsolaPitchCorrection()
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr float inputHz = 233.0819f; // A#4; nearest C-major note is A4 or B4.
+    constexpr int blockSize = 256;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> output(static_cast<size_t>(totalSamples), 0.0f);
+    int written = 0;
+    double phase = 0.0;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        engine.processBlock(block, inputHz, 0.99f, true, 100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < count; ++i)
+            output[static_cast<size_t>(written++)] = block.getSample(0, i);
+    }
+
+    // Measure zero-crossing frequency after the fixed-latency startup region.
+    const int begin = static_cast<int>(sampleRate * 2.0);
+    const int end = totalSamples - static_cast<int>(sampleRate * 0.25);
+    int crossings = 0;
+    for (int i = begin + 1; i < end; ++i)
+        if (output[static_cast<size_t>(i - 1)] <= 0.0f && output[static_cast<size_t>(i)] > 0.0f)
+            ++crossings;
+    const float measuredHz = static_cast<float>(crossings) * static_cast<float>(sampleRate)
+                           / static_cast<float>(end - begin);
+    CHECK(std::abs(measuredHz - 220.0f) < 5.0f);
+    for (int i = begin; i < end; ++i)
+        CHECK(std::isfinite(output[static_cast<size_t>(i)]));
+}
+
+void testSpotDryAndBypassRemainFinite()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    for (int i = 0; i < blockSize; ++i)
+    {
+        const float value = 0.25f * std::sin(2.0f * juce::MathConstants<float>::pi
+                                            * 220.0f * static_cast<float>(i) / 48000.0f);
+        block.setSample(0, i, value);
+        block.setSample(1, i, value * 0.5f);
+    }
+    engine.processBlock(block, 220.0f, 0.99f, true, 0.0f, 0.0f, 0, 0, false);
+    engine.processBlock(block, 220.0f, 0.99f, true, 100.0f, 100.0f, 0, 0, true);
+    for (int ch = 0; ch < block.getNumChannels(); ++ch)
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            CHECK(std::isfinite(block.getSample(ch, i)));
+}
+
+void testFifoFullEmptyAndOrder()
+{
+    ajerry::dsp::SpscAudioFifo<float, 8> fifo;
+    for (int i = 0; i < 7; ++i)
+        CHECK(fifo.push(static_cast<float>(i)));
+    CHECK(!fifo.push(99.0f));
+
+    for (int i = 0; i < 7; ++i)
+    {
+        float value = -1.0f;
+        CHECK(fifo.pop(value));
+        CHECK(value == static_cast<float>(i));
+    }
+
+    float value = 0.0f;
+    CHECK(!fifo.pop(value));
+}
+
+} // namespace
+
+int main()
+{
+    // 1024 samples at 44.1/48 kHz are an initial configuration.
+    // These tests cover common vocal fundamentals, not the full low-register limit.
+    testTone<rate441>(45.0f); // Near the 1024-sample low-frequency boundary.
+    testTone<rate441>(55.0f);
+    testTone<rate441>(65.41f);
+    testTone<rate441>(110.0f);
+    testTone<rate441>(220.0f);
+    testTone<rate441>(440.0f);
+    testTone<rate441>(880.0f);
+    testTone<rate441>(1000.0f);
+    testTone<rate48>(50.0f); // Near the 1024-sample low-frequency boundary.
+    testTone<rate48>(55.0f);
+    testTone<rate48>(65.41f);
+    testTone<rate48>(110.0f);
+    testTone<rate48>(220.0f);
+    testTone<rate48>(440.0f);
+    testTone<rate48>(1000.0f);
+    testHarmonicTone<rate441>(82.41f);
+    testHarmonicTone<rate441>(146.83f);
+    testHarmonicTone<rate441>(220.0f);
+    testHarmonicTone<rate48>(196.0f);
+    testHarmonicTone<rate48>(329.63f);
+    testRejectsSilenceDcAndNonFinite();
+    testInvalidFrameResetsMedian();
+    testRejectsWrongWindowSize();
+    testSpotScaleQuantization();
+    testSpotPsolaPitchCorrection();
+    testSpotDryAndBypassRemainFinite();
+    testFifoFullEmptyAndOrder();
+
+    std::cout << "AJERRY DSP foundation tests passed\n";
+    return 0;
+}
