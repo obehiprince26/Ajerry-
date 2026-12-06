@@ -15,4 +15,14 @@ constexpr bool isPitchFrameFresh(std::uint64_t currentSamplePosition,
         && currentSamplePosition - resultSamplePosition <= maximumAgeSamples;
 }
 
+// Require a worker result to belong to the same stream epoch on both sides
+// of the audio-thread snapshot read.
+constexpr bool isAnalysisGenerationCurrent(std::uint32_t generationBefore,
+                                          std::uint32_t publishedGeneration,
+                                          std::uint32_t generationAfter) noexcept
+{
+    return generationBefore == generationAfter
+        && publishedGeneration == generationBefore;
+}
+
 } // namespace ajerry::dsp
