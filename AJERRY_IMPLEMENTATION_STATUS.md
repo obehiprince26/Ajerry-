@@ -233,3 +233,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Add deterministic tests for the MPM capture sample window and overflow/cancel/session protocol.
 2. Review worker generation changes after overflow and ensure the processor resumes live pitch analysis cleanly on the next block.
 3. Continue the SPOT PSOLA objective latency/formant/transient/stereo audit.
+
+
+### Regression-test source review
+- Made the test tone-generator lambda's sample-rate capture explicit in commit e3e0044b451a4c13bbe5fe5e6cc00bfb9f01a0f5 to avoid compiler ambiguity.
+- Re-fetched the updated test and implementation-status files from main after the commits.
+- The latest workflow for the status checkpoint (47687133124) also failed before runner allocation (runner_id 0, no steps). This remains a hosted-runner blocker; source compilation is still unverified.
