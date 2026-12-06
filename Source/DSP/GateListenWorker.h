@@ -32,40 +32,67 @@ public:
         fifo_.resetWhenStopped();
     }
 
+    // Epoch invalidation is safe while the worker is running: queued events
+    // from older epochs are ignored rather than resetting the SPSC indices.
+    void resetSession() noexcept
+    {
+        sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+        activeSession_.store(0, std::memory_order_release);
+        failedSession_.store(0, std::memory_order_release);
+        completedSession_.store(0, std::memory_order_release);
+    }
+
     void beginCapture(std::uint32_t session) noexcept
     {
         if (session == 0)
             return;
         failedSession_.store(0, std::memory_order_release);
+        activeSession_.store(session, std::memory_order_release);
         Event event;
         event.type = EventType::begin;
         event.session = session;
+        event.generation = sessionGeneration_.load(std::memory_order_acquire);
         if (!fifo_.push(event))
+        {
             failedSession_.store(session, std::memory_order_release);
+            activeSession_.store(0, std::memory_order_release);
+        }
     }
 
     bool pushFrame(std::uint32_t session, float rms, float peak) noexcept
     {
+        if (session == 0 || session != activeSession_.load(std::memory_order_acquire))
+            return false;
         Event event;
         event.type = EventType::frame;
         event.session = session;
+        event.generation = sessionGeneration_.load(std::memory_order_acquire);
         event.rms = rms;
         event.peak = peak;
         if (fifo_.push(event))
             return true;
         failedSession_.store(session, std::memory_order_release);
+        activeSession_.store(0, std::memory_order_release);
         return false;
     }
 
     bool finishCapture(std::uint32_t session, bool complete) noexcept
     {
+        if (session == 0 || session != activeSession_.load(std::memory_order_acquire))
+            return false;
         Event event;
         event.type = EventType::finish;
         event.session = session;
+        event.generation = sessionGeneration_.load(std::memory_order_acquire);
         event.complete = complete;
         if (fifo_.push(event))
+        {
+            if (!complete)
+                activeSession_.store(0, std::memory_order_release);
             return true;
+        }
         failedSession_.store(session, std::memory_order_release);
+        activeSession_.store(0, std::memory_order_release);
         return false;
     }
 
@@ -91,6 +118,7 @@ private:
         float rms = 0.0f;
         float peak = 0.0f;
         bool complete = false;
+        std::uint32_t generation = 0;
     };
 
     void run() override
@@ -104,6 +132,9 @@ private:
                 wait(1);
                 continue;
             }
+
+            if (event.generation != sessionGeneration_.load(std::memory_order_acquire))
+                continue;
 
             if (event.type == EventType::begin)
             {
@@ -130,12 +161,17 @@ private:
                 noiseFloorDb_.store(result.noiseFloorDb, std::memory_order_relaxed);
                 suggestedThresholdDb_.store(result.suggestedThresholdDb, std::memory_order_relaxed);
                 suggestedRangeDb_.store(result.suggestedRangeDb, std::memory_order_relaxed);
-                completedSession_.store(event.session, std::memory_order_release);
+                if (event.generation == sessionGeneration_.load(std::memory_order_acquire))
+                    completedSession_.store(event.session, std::memory_order_release);
             }
+            if (activeSession_.load(std::memory_order_acquire) == event.session)
+                activeSession_.store(0, std::memory_order_release);
         }
     }
 
     SpscAudioFifo<Event, 8192> fifo_;
+    std::atomic<std::uint32_t> sessionGeneration_ { 0 };
+    std::atomic<std::uint32_t> activeSession_ { 0 };
     std::atomic<std::uint32_t> completedSession_ { 0 };
     std::atomic<std::uint32_t> failedSession_ { 0 };
     std::atomic<float> noiseFloorDb_ { -120.0f };
