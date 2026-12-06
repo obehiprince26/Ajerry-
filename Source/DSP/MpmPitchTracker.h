@@ -68,18 +68,26 @@ public:
         }
 
         // Normalized Square Difference Function (NSDF).
+        // Prefix energy makes each lag denominator O(1), avoiding a second
+        // inner-loop accumulation for every lag. The correlation numerator
+        // remains the exact fixed-window MPM calculation.
+        energyPrefix_[0] = 0.0;
+        for (std::size_t i = 0; i < windowSize; ++i)
+        {
+            const double value = window_[i];
+            energyPrefix_[i + 1] = energyPrefix_[i] + value * value;
+        }
+
         for (std::size_t lag = 0; lag < windowSize; ++lag)
         {
             double numerator = 0.0;
-            double denominator = 0.0;
             const std::size_t length = windowSize - lag;
             for (std::size_t i = 0; i < length; ++i)
-            {
-                const double a = window_[i];
-                const double b = window_[i + lag];
-                numerator += 2.0 * a * b;
-                denominator += a * a + b * b;
-            }
+                numerator += 2.0 * static_cast<double>(window_[i]) * window_[i + lag];
+
+            const double denominator = energyPrefix_[length]
+                                     + energyPrefix_[windowSize]
+                                     - energyPrefix_[lag];
             nsdf_[lag] = denominator > 1.0e-20
                 ? static_cast<float>(numerator / denominator) : 0.0f;
         }
@@ -183,6 +191,7 @@ private:
     }
 
     std::array<float, windowSize> window_ {};
+    std::array<double, windowSize + 1> energyPrefix_ {};
     std::array<float, windowSize> nsdf_ {};
     std::array<float, 3> medianHistory_ {};
     std::size_t medianCount_ = 0;
