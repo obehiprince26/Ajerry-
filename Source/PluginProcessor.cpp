@@ -153,24 +153,24 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // request performs the reset above on the audio thread before capturing again.
     const bool spotCaptureActive = spotListening
         && !spotAnalysisLocked.load(std::memory_order_relaxed);
-    // Send mono input to the bounded MPM worker FIFO. No pitch tracking,
-    // allocation, locks, or waiting occur on the audio thread.
-    if (spotCaptureActive)
-    {
-        for (int sample = 0; sample < samples; ++sample)
-        {
-            float mono = 0.0f;
-            for (int channel = 0; channel < inputChannels; ++channel)
-                mono += buffer.getReadPointer(channel)[sample];
-            if (inputChannels > 0)
-                mpmWorker.push(mono / static_cast<float>(inputChannels));
-        }
-    }
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
     const auto captureLimit = static_cast<std::uint64_t>(std::max(1.0, activeSampleRate * 60.0));
     const int spotSamplesThisBlock = spotCaptureActive
         ? static_cast<int>(std::min<std::uint64_t>(static_cast<std::uint64_t>(samples),
             captureLimit - std::min(spotSamplesCaptured, captureLimit))) : 0;
+
+    // Feed exactly the samples belonging to this 60-second LISTEN session.
+    // A host block may straddle the boundary; never enqueue its trailing samples.
+    if (spotCaptureActive && inputChannels > 0)
+    {
+        for (int sample = 0; sample < spotSamplesThisBlock; ++sample)
+        {
+            float mono = 0.0f;
+            for (int channel = 0; channel < inputChannels; ++channel)
+                mono += buffer.getReadPointer(channel)[sample];
+            mpmWorker.push(mono / static_cast<float>(inputChannels));
+        }
+    }
     if (spotCaptureActive)
     for (int sample = 0; sample < spotSamplesThisBlock; ++sample)
     {
