@@ -101,6 +101,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     doublerLearningPosition.store(0.25f, std::memory_order_relaxed);
     gateListenSumSquares = 0.0;
     gateListenPeak = 0.0f;
+    gateListenLevelHistogram.fill(0);
     compressorEnvelopeDb = -120.0f;
     compressorPeakEnvelopeDb = -120.0f;
     compressorGain = 1.0f;
@@ -218,6 +219,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         gateListenSumSquares = 0.0;
         gateListenPeak = 0.0f;
+        gateListenLevelHistogram.fill(0);
         gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
         gateAnalysisComplete.store(false, std::memory_order_release);
     }
@@ -247,6 +249,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
             gateListenSumSquares += channelPower / static_cast<double>(inputChannels);
             gateListenPeak = juce::jmax(gateListenPeak, linkedPeak);
+            const float sampleLevelDb = juce::Decibels::gainToDecibels(linkedPeak, -120.0f);
+            const auto histogramBin = static_cast<std::size_t>(juce::jlimit(
+                0.0f, 59.0f, (sampleLevelDb + 120.0f) * 0.5f));
+            ++gateListenLevelHistogram[histogramBin];
         }
         const auto totalCaptured = captured + static_cast<std::uint64_t>(count);
         gateListenSamplesCaptured.store(totalCaptured, std::memory_order_release);
@@ -259,12 +265,23 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float thresholdSuggestion = juce::jlimit(-60.0f, 0.0f, noiseDb + 6.0f);
             gateNoiseFloorDb.store(noiseDb, std::memory_order_relaxed);
             gateSuggestedThresholdDb.store(thresholdSuggestion, std::memory_order_relaxed);
-            // Estimate how far intermittent room events rise above the average
-            // noise floor. A larger measured crest factor warrants a deeper
-            // suggested closed-state attenuation. This is advisory only: never
-            // write either suggestion back into the user's threshold/range knobs.
-            const float peakDb = juce::Decibels::gainToDecibels(gateListenPeak, -120.0f);
-            const float noiseCrestDb = juce::jmax(0.0f, peakDb - noiseDb);
+            // Use the 95th-percentile linked level rather than the absolute peak:
+            // a single click, cough or handling transient must not dominate the
+            // recommended closed-state attenuation. The histogram is fixed-size
+            // and only updated during this one-minute capture.
+            const std::uint64_t percentileTarget = static_cast<std::uint64_t>(
+                std::ceil(static_cast<double>(captureLimit) * 0.95));
+            std::uint64_t percentileCount = 0;
+            std::size_t percentileBin = 0;
+            for (; percentileBin < gateListenLevelHistogram.size(); ++percentileBin)
+            {
+                percentileCount += gateListenLevelHistogram[percentileBin];
+                if (percentileCount >= percentileTarget)
+                    break;
+            }
+            const float percentileDb = -120.0f
+                + (static_cast<float>(juce::jmin<std::size_t>(percentileBin, 59)) + 0.5f) * 2.0f;
+            const float noiseCrestDb = juce::jmax(0.0f, percentileDb - noiseDb);
             const float rangeSuggestion = juce::jlimit(-60.0f, -12.0f,
                 -18.0f - juce::jmax(0.0f, noiseCrestDb - 12.0f) * 0.75f);
             gateSuggestedRangeDb.store(rangeSuggestion, std::memory_order_relaxed);
