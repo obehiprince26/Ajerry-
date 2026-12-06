@@ -452,7 +452,12 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             gateHoldSamplesRemaining = gateHoldSamples;
         else if (gateHoldSamplesRemaining > 0)
             --gateHoldSamplesRemaining;
-        const bool gateOpen = gateBypassed || gateEnvelope >= thresholdLinear
+        // At the master factory default RANGE is 0 dB, which means the
+        // closed state applies no attenuation. Report OPEN in that neutral
+        // configuration instead of showing CLOSED while passing unity gain.
+        const bool gateHasAttenuation = rangeDb < -0.01f;
+        const bool gateOpen = gateBypassed || !gateHasAttenuation
+                           || gateEnvelope >= thresholdLinear
                            || gateHoldSamplesRemaining > 0;
         const float targetGain = (!gateBypassed && !gateOpen) ? closedGain : 1.0f;
         gateGain = gainSmoothingCoefficient * gateGain
