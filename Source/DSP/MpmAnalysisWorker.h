@@ -127,6 +127,16 @@ public:
     {
         return pitchSamplePosition_.load(std::memory_order_acquire);
     }
+    std::uint32_t sessionGeneration() const noexcept
+    {
+        return sessionGeneration_.load(std::memory_order_acquire);
+    }
+    // Published last, after the pitch values and sample timestamp. The audio
+    // thread can reject a worker result that raced with an epoch reset.
+    std::uint32_t pitchGeneration() const noexcept
+    {
+        return pitchGeneration_.load(std::memory_order_acquire);
+    }
     std::uint64_t droppedSamples() const noexcept { return droppedSamples_.load(std::memory_order_relaxed); }
     void setSampleRate(double rate) noexcept { sampleRate_.store(rate, std::memory_order_relaxed); }
 
@@ -523,7 +533,8 @@ private:
                     frequencyHz_.store(result.frequencyHz, std::memory_order_relaxed);
                     clarity_.store(result.clarity, std::memory_order_relaxed);
                     hasPitch_.store(result.valid, std::memory_order_release);
-                    pitchSamplePosition_.store(sample.samplePosition, std::memory_order_release);
+                    pitchSamplePosition_.store(sample.samplePosition, std::memory_order_relaxed);
+                    pitchGeneration_.store(activeGeneration, std::memory_order_release);
                 }
 
                 const std::uint32_t frameSession = frameCaptureSession[0];
@@ -561,6 +572,7 @@ private:
     std::atomic<float> clarity_ { 0.0f };
     std::atomic<bool> hasPitch_ { false };
     std::atomic<std::uint64_t> pitchSamplePosition_ { 0 };
+    std::atomic<std::uint32_t> pitchGeneration_ { 0 };
     std::atomic<int> candidateKey_ { -1 };
     std::atomic<int> candidateScale_ { 0 };
     std::atomic<float> keyConfidence_ { 0.0f };
