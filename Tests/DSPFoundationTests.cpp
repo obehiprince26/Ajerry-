@@ -2,6 +2,7 @@
 #include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
+#include "../Source/DSP/TransportDiscontinuityTracker.h"
 
 #include <array>
 #include <cstdlib>
@@ -251,6 +252,36 @@ void testSpotStereoLinkAndInvalidTelemetry()
 }
 
 
+void testTransportDiscontinuityTracker()
+{
+    using ajerry::dsp::TransportDiscontinuityTracker;
+    TransportDiscontinuityTracker tracker;
+
+    // Initial observation establishes a baseline; contiguous blocks are safe.
+    CHECK(!tracker.observe(true, false, true, 0, 256));
+    CHECK(!tracker.observe(true, false, true, 256, 256));
+    CHECK(!tracker.observe(true, false, true, 512, 256));
+
+    // A seek, loop-mode change, and stop/start each invalidate the capture.
+    CHECK(tracker.observe(true, false, true, 4096, 256));
+    CHECK(!tracker.observe(true, false, true, 4352, 256));
+    CHECK(tracker.observe(true, true, true, 4608, 256));
+    CHECK(tracker.observe(false, true, true, 4864, 256));
+    CHECK(tracker.observe(true, true, true, 5120, 256));
+
+    // Loss of an established timeline invalidates once, not on every block.
+    CHECK(tracker.observe(true, true, false, 0, 256));
+    CHECK(!tracker.observeUnavailable());
+    CHECK(!tracker.observe(true, true, true, 9000, 256));
+
+    // Hosts that never expose sample positions still get stop/start detection.
+    tracker.reset();
+    CHECK(!tracker.observe(true, false, false, 0, 128));
+    CHECK(!tracker.observe(true, false, false, 0, 128));
+    CHECK(tracker.observe(false, false, false, 0, 128));
+    CHECK(tracker.observe(true, false, false, 0, 128));
+}
+
 void testGateListenStatistics()
 {
     using ajerry::dsp::GateListenStatistics;
@@ -339,6 +370,7 @@ int main()
     testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
+    testTransportDiscontinuityTracker();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
     return 0;
