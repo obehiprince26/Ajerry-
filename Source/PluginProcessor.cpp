@@ -61,6 +61,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     mpmWorker.resetSession();
     mpmWorker.start();
     gateWorker.stop();
+    gateWorker.resetSession();
     gateWorker.start();
     spotProEngine.prepare(activeSampleRate, samplesPerBlock);
     setLatencySamples(spotProEngine.getLatencySamples());
