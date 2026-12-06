@@ -685,3 +685,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - VST3 workflow `47693816183` and locked-GUI workflow `47693816182` both initially failed before runner allocation (`runner_id: 0`, zero steps, no build logs).
 - Retried failed jobs; both are queued on attempt 2 at this checkpoint. This is not a successful build/test result.
 - The new 45 Hz PSOLA regression, MPM queue-lag instrumentation, and generation-safe telemetry changes remain uncompiled and unexecuted.
+
+
+### PSOLA transient-preservation regression
+- Added `testSpotTransientPassesThroughWithValidPitchTelemetry()`: an isolated impulse is processed while pitch telemetry is deliberately valid and correction amount is 100%. The test requires the transient to emerge unchanged on the fixed-latency dry path, proving that pitch telemetry alone does not cause a non-periodic transient to be treated as voiced.
+- Registered the test in the DSP foundation executable.
+- Commit: `459a3f50`.
+- **Validation NOT VERIFIED:** the test is committed but has not compiled or run.
