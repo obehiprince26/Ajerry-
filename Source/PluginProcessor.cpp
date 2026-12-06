@@ -108,6 +108,21 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
         for (int band = 0; band < 4; ++band)
             eqPeakFilters[band][channel].reset();
     }
+    gateThresholdSmoothed.reset(activeSampleRate, 0.010);
+    gateRangeSmoothed.reset(activeSampleRate, 0.010);
+    compThresholdSmoothed.reset(activeSampleRate, 0.010);
+    compRatioSmoothed.reset(activeSampleRate, 0.010);
+    softenAmountSmoothed.reset(activeSampleRate, 0.010);
+    gateThresholdSmoothed.setCurrentAndTargetValue(gateThresholdParameter != nullptr
+        ? gateThresholdParameter->load(std::memory_order_relaxed) : 0.0f);
+    gateRangeSmoothed.setCurrentAndTargetValue(gateRangeParameter != nullptr
+        ? gateRangeParameter->load(std::memory_order_relaxed) : -30.0f);
+    compThresholdSmoothed.setCurrentAndTargetValue(compThresholdParameter != nullptr
+        ? compThresholdParameter->load(std::memory_order_relaxed) : -18.0f);
+    compRatioSmoothed.setCurrentAndTargetValue(compRatioParameter != nullptr
+        ? compRatioParameter->load(std::memory_order_relaxed) : 4.0f);
+    softenAmountSmoothed.setCurrentAndTargetValue(softenAmountParameter != nullptr
+        ? softenAmountParameter->load(std::memory_order_relaxed) * 0.01f : 0.5f);
     gateEnvelope = 0.0f;
     gateGain = 1.0f;
     gateHoldSamplesRemaining = 0;
@@ -617,8 +632,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? thresholdParameter->load(std::memory_order_relaxed) : 0.0f;
     const float rangeDb = rangeParameter != nullptr
         ? rangeParameter->load(std::memory_order_relaxed) : 0.0f;
-    const float thresholdLinear = juce::Decibels::decibelsToGain(thresholdDb);
-    const float closedGain = juce::Decibels::decibelsToGain(rangeDb);
+    gateThresholdSmoothed.setTargetValue(thresholdDb);
+    gateRangeSmoothed.setTargetValue(rangeDb);
     const double sampleRate = juce::jmax(1.0, getSampleRate());
     const float attackCoefficient = static_cast<float>(std::exp(-1.0 / (0.010 * sampleRate)));
     const float releaseCoefficient = static_cast<float>(std::exp(-1.0 / (0.100 * sampleRate)));
@@ -627,6 +642,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     for (int sample = 0; sample < samples; ++sample)
     {
+        const float thresholdLinear = juce::Decibels::decibelsToGain(gateThresholdSmoothed.getNextValue());
+        const float currentRangeDb = gateRangeSmoothed.getNextValue();
+        const float closedGain = juce::Decibels::decibelsToGain(currentRangeDb);
         float linkedPeak = 0.0f;
         for (int channel = 0; channel < inputChannels; ++channel)
             linkedPeak = juce::jmax(linkedPeak, std::abs(buffer.getReadPointer(channel)[sample]));
@@ -643,7 +661,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         // At the master factory default RANGE is 0 dB, which means the
         // closed state applies no attenuation. Report OPEN in that neutral
         // configuration instead of showing CLOSED while passing unity gain.
-        const bool gateHasAttenuation = rangeDb < -0.01f;
+        const bool gateHasAttenuation = currentRangeDb < -0.01f;
         const bool gateOpen = gateBypassed || !gateHasAttenuation
                            || gateEnvelope >= thresholdLinear
                            || gateHoldSamplesRemaining > 0;
@@ -806,6 +824,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? compRatioParameter->load(std::memory_order_relaxed) : 4.0f);
     const float makeupGain = juce::Decibels::decibelsToGain(compGainParameter != nullptr
         ? compGainParameter->load(std::memory_order_relaxed) : 4.0f);
+    compThresholdSmoothed.setTargetValue(compThresholdDb);
+    compRatioSmoothed.setTargetValue(compRatio);
     const float compAttackCoefficient = static_cast<float>(
         std::exp(-1.0 / (0.010 * juce::jmax(1.0, activeSampleRate))));
     const float compReleaseCoefficient = static_cast<float>(
@@ -833,6 +853,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         for (int sample = 0; sample < samples; ++sample)
         {
+            const float currentCompThresholdDb = compThresholdSmoothed.getNextValue();
+            const float currentCompRatio = compRatioSmoothed.getNextValue();
             float detectorPeak = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
                 detectorPeak = juce::jmax(detectorPeak,
@@ -854,10 +876,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             // gentler FET-style peak catcher to control transients between
             // the slower detector's updates without changing the GUI controls.
             // Six-dB soft knee gives the optical-style leveler a smooth onset.
-            const float levelerOverDb = compressorEnvelopeDb - compThresholdDb;
+            const float levelerOverDb = compressorEnvelopeDb - currentCompThresholdDb;
             float levelerReductionDb = 0.0f;
             if (levelerOverDb >= 3.0f)
-                levelerReductionDb = levelerOverDb * (1.0f / compRatio - 1.0f);
+                levelerReductionDb = levelerOverDb * (1.0f / currentCompRatio - 1.0f);
             else if (levelerOverDb > -3.0f)
             {
                 const float knee = levelerOverDb + 3.0f;
@@ -868,8 +890,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                            + (1.0f - compGainSmoothing) * levelerTargetGain;
 
             // The faster FET-style catcher uses a tighter three-dB knee.
-            const float peakOverDb = compressorPeakEnvelopeDb - compThresholdDb;
-            const float peakRatio = juce::jmax(2.0f, compRatio * 0.5f);
+            const float peakOverDb = compressorPeakEnvelopeDb - currentCompThresholdDb;
+            const float peakRatio = juce::jmax(2.0f, currentCompRatio * 0.5f);
             float peakReductionDb = 0.0f;
             if (peakOverDb >= 1.5f)
                 peakReductionDb = peakOverDb * (1.0f / peakRatio - 1.0f);
@@ -902,8 +924,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const auto* softenBypassParameter = this->softenBypassParameter;
     const bool softenBypassed = softenBypassParameter != nullptr
         && softenBypassParameter->load(std::memory_order_relaxed) > 0.5f;
-    const float softenAmount = juce::jlimit(0.0f, 1.0f,
+    const float softenAmountTarget = juce::jlimit(0.0f, 1.0f,
         (softenAmountParameter != nullptr ? softenAmountParameter->load(std::memory_order_relaxed) : 50.0f) * 0.01f);
+    softenAmountSmoothed.setTargetValue(softenAmountTarget);
     const int softenMode = softenModeParameter != nullptr
         ? static_cast<int>(softenModeParameter->load(std::memory_order_relaxed)) : 1;
     const float sensitivity = softenMode == 0 ? 0.85f : softenMode == 2 ? 0.75f : 1.0f;
@@ -920,6 +943,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             auto* channelData = buffer.getWritePointer(channel);
             for (int sample = 0; sample < samples; ++sample)
             {
+                const float softenAmount = softenAmountSmoothed.getNextValue();
                 const float dry = channelData[sample];
                 const float high = softenHighPassFilters[channel].processSingleSampleRaw(dry);
                 const float magnitude = std::abs(high);
