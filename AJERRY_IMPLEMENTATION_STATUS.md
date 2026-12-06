@@ -753,3 +753,6 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Formant regression commit `a0b5923a3f2b09afb566e47b1550ac3ca94fcb6e` triggered VST3 run `47694440800` and locked-GUI run `47694440778`.
 - Both initial attempts failed before runner allocation (runner ID 0, zero steps); both failed jobs were re-queued on attempt 2.
 - No compiler or test diagnostics are available, so formant thresholds and processor-linked state tests remain unverified.
+
+
+- Follow-up result: attempt 2 of VST3 run `47694440800` and locked-GUI run `47694440778` also failed before runner allocation. Every job again reports runner ID 0 and zero steps. There are still no compiler, linker, test, or GUI-verification logs.
