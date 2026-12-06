@@ -263,3 +263,7 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - On any MPM FIFO overflow, the worker now identifies the explicit capture tag or, for untagged live samples, the still-active capture session; it publishes that session as failed before advancing the generation and clears the active capture ID.
 - Commit: afab7c33e6787e5c5354c68bcbeb57521adfd0b8.
 - This closes the failure notification path by source inspection; runtime validation remains blocked until Actions allocates a runner.
+### SPOT fixed-latency regression tests
+- Added impulse-through-unvoiced/dry-path tests at 44.1 kHz and 48 kHz. They assert the engine's configured 50 ms latency in samples and verify that both stereo channels emerge at exactly that sample offset without level or polarity change.
+- Test commit: 66c79ec0dc99195e75f3cbd7d1573f7589e3aaea.
+- These tests are committed but have not executed because GitHub Actions continues to fail before runner allocation.
