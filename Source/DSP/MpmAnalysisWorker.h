@@ -144,6 +144,14 @@ public:
     int candidateScale() const noexcept { return candidateScale_.load(std::memory_order_relaxed); }
     float keyConfidence() const noexcept { return keyConfidence_.load(std::memory_order_relaxed); }
     bool hasKeyCandidate() const noexcept { return hasKeyCandidate_.load(std::memory_order_acquire); }
+    std::uint32_t candidateCaptureSession() const noexcept
+    {
+        return candidateCaptureSession_.load(std::memory_order_acquire);
+    }
+    std::uint32_t candidateGeneration() const noexcept
+    {
+        return candidateGeneration_.load(std::memory_order_acquire);
+    }
 
     std::uint32_t completedCaptureSession() const noexcept
     {
@@ -165,6 +173,8 @@ public:
         candidateScale_.store(0, std::memory_order_relaxed);
         keyConfidence_.store(0.0f, std::memory_order_relaxed);
         hasKeyCandidate_.store(false, std::memory_order_release);
+        candidateCaptureSession_.store(0, std::memory_order_relaxed);
+        candidateGeneration_.store(0, std::memory_order_release);
     }
 
 private:
@@ -361,6 +371,7 @@ private:
 
     void accumulateKeyEvidence(const MpmPitchTracker::Result& result,
                                std::uint32_t frameSession,
+                               std::uint32_t frameGeneration,
                                std::uint32_t& activeKeySession,
                                std::array<double, 12>& histogram,
                                int& evidenceFrames) noexcept
@@ -389,11 +400,14 @@ private:
         ++evidenceFrames;
 
         const auto candidate = estimateKey(histogram, evidenceFrames);
-        if (activeCaptureSession_.load(std::memory_order_acquire) != frameSession)
+        if (activeCaptureSession_.load(std::memory_order_acquire) != frameSession
+            || sessionGeneration_.load(std::memory_order_acquire) != frameGeneration)
             return;
         candidateKey_.store(candidate.key, std::memory_order_relaxed);
         candidateScale_.store(candidate.scale, std::memory_order_relaxed);
         keyConfidence_.store(candidate.confidence, std::memory_order_relaxed);
+        candidateCaptureSession_.store(frameSession, std::memory_order_relaxed);
+        candidateGeneration_.store(frameGeneration, std::memory_order_release);
         hasKeyCandidate_.store(candidate.valid, std::memory_order_release);
     }
 
@@ -548,8 +562,8 @@ private:
 
                 if (oneCaptureSession
                     && activeGeneration == sessionGeneration_.load(std::memory_order_acquire))
-                    accumulateKeyEvidence(result, frameSession, activeKeySession,
-                                          chromaHistogram, chromaEvidenceFrames);
+                    accumulateKeyEvidence(result, frameSession, activeGeneration,
+                                          activeKeySession, chromaHistogram, chromaEvidenceFrames);
 
                 std::move(frame.begin() + static_cast<std::ptrdiff_t>(hopSize),
                           frame.end(), frame.begin());
@@ -577,6 +591,8 @@ private:
     std::atomic<int> candidateScale_ { 0 };
     std::atomic<float> keyConfidence_ { 0.0f };
     std::atomic<bool> hasKeyCandidate_ { false };
+    std::atomic<std::uint32_t> candidateCaptureSession_ { 0 };
+    std::atomic<std::uint32_t> candidateGeneration_ { 0 };
     std::atomic<std::uint64_t> droppedSamples_ { 0 };
 };
 
