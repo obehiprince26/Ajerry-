@@ -610,3 +610,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Re-checked transport discontinuity handling: stop/start, loop-mode changes, seeks, and loss of a previously valid host sample timeline reset the MPM worker generation and the SPOT capture counters/session state. Existing deterministic tracker tests cover contiguous blocks, seeks, loop changes, stop/start, unavailable timing, and hosts without sample positions.
 - Re-checked exact capture limits: GATE uses `captureSamples(sampleRate)` and 10 ms frames (6,000 frames over 60 seconds); SPOT uses `sampleRate * 60`, clips the final host block to the remaining sample count, and submits one ordered end marker after all captured samples. Existing GATE tests assert 2,646,000 samples at 44.1 kHz and 2,880,000 at 48 kHz.
 - These are source-level inspections plus committed helper tests, not runtime proof. Full integration tests across real host stop/start, device sample-rate changes, and worker scheduling remain pending until a build runner works.
+
+
+### MPM ordered completion marker coverage
+- Extended the MPM worker regression to start a fresh worker, enqueue 2048 samples tagged to one capture session, enqueue its complete end marker, and wait with a bounded timeout for that exact session to be published as completed.
+- This complements the cancellation and deterministic overflow/generation-reset cases: complete end-marker ordering is now explicitly covered at the worker API level.
+- Commit: `a51a0b7d0b6c42b08806a5e8a63c8e8c17943165`.
+- **Validation NOT VERIFIED:** this threaded test is committed but has not compiled or run.
