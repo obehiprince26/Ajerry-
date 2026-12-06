@@ -33,6 +33,28 @@ void testTone(float hz)
     CHECK(centsError < 35.0f);
 }
 
+template <double SampleRate>
+void testHarmonicTone(float hz)
+{
+    std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
+    for (std::size_t i = 0; i < samples.size(); ++i)
+    {
+        const double phase = 2.0 * 3.14159265358979323846
+                           * static_cast<double>(i) / SampleRate;
+        samples[i] = static_cast<float>(0.45 * std::sin(phase * hz)
+                     + 0.22 * std::sin(phase * hz * 2.0)
+                     + 0.10 * std::sin(phase * hz * 3.0));
+    }
+
+    ajerry::dsp::MpmPitchTracker tracker;
+    ajerry::dsp::MpmPitchTracker::Result result;
+    for (int frame = 0; frame < 3; ++frame)
+        result = tracker.process(samples.data(), samples.size(), SampleRate);
+
+    CHECK(result.valid);
+    CHECK(std::abs(1200.0f * std::log2(result.frequencyHz / hz)) < 40.0f);
+}
+
 void testRejectsSilenceDcAndNonFinite()
 {
     std::array<float, ajerry::dsp::MpmPitchTracker::windowSize> samples{};
@@ -110,6 +132,11 @@ int main()
     testTone<rate48>(220.0f);
     testTone<rate48>(440.0f);
     testTone<rate48>(1000.0f);
+    testHarmonicTone<rate441>(82.41f);
+    testHarmonicTone<rate441>(146.83f);
+    testHarmonicTone<rate441>(220.0f);
+    testHarmonicTone<rate48>(196.0f);
+    testHarmonicTone<rate48>(329.63f);
     testRejectsSilenceDcAndNonFinite();
     testInvalidFrameResetsMedian();
     testRejectsWrongWindowSize();
