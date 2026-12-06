@@ -196,45 +196,29 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int outputChannels = getTotalNumOutputChannels();
     const int samples = buffer.getNumSamples();
 
-    // Read host transport only from processBlock, as required by JUCE. A
-    // stop/start transition, loop-mode change, or non-contiguous sample
-    // position invalidates all in-flight analysis sessions without resetting
-    // either SPSC queue from the producer side.
+    // Read host transport only from processBlock. The tracker handles
+    // stop/start, loop changes, seeks, and loss of previously valid timing.
     bool transportDiscontinuity = false;
     if (auto* playHead = getPlayHead())
     {
         const auto position = playHead->getPosition();
         if (position.hasValue())
         {
-            const bool playing = position->getIsPlaying();
-            const bool looping = position->getIsLooping();
             const auto samplePosition = position->getTimeInSamples();
-
-            if (transportStateKnown)
-            {
-                if (playing != previousTransportPlaying
-                    || looping != previousTransportLooping)
-                    transportDiscontinuity = true;
-
-                if (playing && previousTransportPlaying
-                    && samplePosition.hasValue() && previousTransportPositionValid)
-                {
-                    const auto expected = previousTransportSamplePosition
-                        + static_cast<std::int64_t>(previousTransportBlockSize);
-                    const auto current = *samplePosition;
-                    if (current > expected + 1 || current < expected - 1)
-                        transportDiscontinuity = true;
-                }
-            }
-
-            previousTransportPlaying = playing;
-            previousTransportLooping = looping;
-            previousTransportPositionValid = samplePosition.hasValue();
-            if (samplePosition.hasValue())
-                previousTransportSamplePosition = *samplePosition;
-            previousTransportBlockSize = samples;
-            transportStateKnown = true;
+            transportDiscontinuity = transportTracker.observe(
+                position->getIsPlaying(), position->getIsLooping(),
+                samplePosition.hasValue(),
+                samplePosition.hasValue() ? *samplePosition : 0,
+                samples);
         }
+        else
+        {
+            transportDiscontinuity = transportTracker.observeUnavailable();
+        }
+    }
+    else
+    {
+        transportDiscontinuity = transportTracker.observeUnavailable();
     }
 
     if (transportDiscontinuity)
