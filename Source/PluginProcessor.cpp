@@ -4,6 +4,48 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+struct SpotKeyCandidate { int key = -1; int scale = 0; float confidence = 0.0f; bool valid = false; };
+
+SpotKeyCandidate estimateSpotKey(const std::array<double, 12>& chroma, int evidenceFrames) noexcept
+{
+    static constexpr double majorProfile[12] { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
+    static constexpr double minorProfile[12] { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
+    double total = 0.0, chromaMean = 0.0;
+    for (const auto value : chroma) { total += value; chromaMean += value; }
+    if (evidenceFrames < 24 || total < 12.0) return {};
+    chromaMean /= 12.0;
+    double bestScore = -2.0, secondScore = -2.0;
+    int bestKey = -1, bestScale = 0;
+    for (int scale = 0; scale < 2; ++scale)
+    {
+        const auto* profile = scale == 0 ? majorProfile : minorProfile;
+        double profileMean = 0.0;
+        for (int i = 0; i < 12; ++i) profileMean += profile[i];
+        profileMean /= 12.0;
+        for (int key = 0; key < 12; ++key)
+        {
+            double covariance = 0.0, chromaEnergy = 0.0, profileEnergy = 0.0;
+            for (int pc = 0; pc < 12; ++pc)
+            {
+                const double x = chroma[static_cast<size_t>(pc)] - chromaMean;
+                const double y = profile[(pc - key + 12) % 12] - profileMean;
+                covariance += x * y; chromaEnergy += x * x; profileEnergy += y * y;
+            }
+            const double score = covariance / (std::sqrt(chromaEnergy * profileEnergy) + 1.0e-12);
+            if (score > bestScore) { secondScore = bestScore; bestScore = score; bestKey = key; bestScale = scale; }
+            else if (score > secondScore) secondScore = score;
+        }
+    }
+    const double separation = bestScore - secondScore;
+    if (bestKey < 0 || bestScore < 0.12 || separation < 0.012) return {};
+    const double evidenceFactor = std::min(1.0, static_cast<double>(evidenceFrames) / 120.0);
+    const float confidence = static_cast<float>(std::clamp((0.55 * bestScore + 2.5 * separation) * evidenceFactor, 0.0, 1.0));
+    return { bestKey, bestScale, confidence, confidence >= 0.10f };
+}
+} // namespace
+
 AJERRYAudioProcessor::AJERRYAudioProcessor()
     : AudioProcessor(BusesProperties()
 #if ! JucePlugin_IsMidiEffect
@@ -103,6 +145,13 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     spotSamplesCaptured = 0;
     beatConfidence.store(0.0f, std::memory_order_relaxed);
     beatOnsetHistory.fill(0.0f);
+    spotChromaHistogram.fill(0.0);
+    spotChromaEvidenceFrames = 0;
+    spotKeyAnalysisCountdown = 0;
+    spotCandidateKey.store(-1, std::memory_order_relaxed);
+    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+    spotCandidateKeyValid.store(false, std::memory_order_relaxed);
     beatOnsetWritePosition = 0;
     beatOnsetFramesCollected = 0;
     beatOnsetAnalysisCountdown = 0;
@@ -192,6 +241,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     if (spotAnalysisResetRequested.exchange(false, std::memory_order_acq_rel))
     {
         beatOnsetHistory.fill(0.0f);
+        spotChromaHistogram.fill(0.0);
+        spotChromaEvidenceFrames = 0;
+        spotKeyAnalysisCountdown = 0;
+        spotCandidateKey.store(-1, std::memory_order_relaxed);
+        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+        spotCandidateKeyValid.store(false, std::memory_order_release);
         beatOnsetWritePosition = 0;
         beatOnsetFramesCollected = 0;
         beatOnsetAnalysisCountdown = 0;
@@ -348,8 +404,35 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     }
 
-    spotPitchHz.store(mpmWorker.frequencyHz(), std::memory_order_relaxed);
-    spotPitchClarity.store(mpmWorker.clarity(), std::memory_order_relaxed);
+    const float livePitchHz = mpmWorker.frequencyHz();
+    const float livePitchClarity = mpmWorker.clarity();
+    const bool livePitchValid = mpmWorker.hasPitch()
+        && livePitchClarity >= ajerry::dsp::SpotProEngine::minimumClarity
+        && std::isfinite(livePitchHz) && livePitchHz >= ajerry::dsp::SpotProEngine::minimumFrequencyHz
+        && livePitchHz <= ajerry::dsp::SpotProEngine::maximumFrequencyHz;
+    spotPitchHz.store(livePitchHz, std::memory_order_relaxed);
+    spotPitchClarity.store(livePitchClarity, std::memory_order_relaxed);
+    // Fixed 12-bin pitch-class evidence from actual MPM F0 during this LISTEN capture.
+    // It never changes the user's KEY selection; only LOCK THIS KEY can transfer it.
+    if (spotCaptureActive && spotSamplesThisBlock > 0 && livePitchValid)
+    {
+        const float midi = 69.0f + 12.0f * std::log2(livePitchHz / 440.0f);
+        const int note = static_cast<int>(std::lround(midi));
+        const int pitchClass = ((note % 12) + 12) % 12;
+        const double weight = static_cast<double>(livePitchClarity) * livePitchClarity;
+        spotChromaHistogram[static_cast<size_t>(pitchClass)] += weight;
+        ++spotChromaEvidenceFrames;
+    }
+    if (spotCaptureActive && (++spotKeyAnalysisCountdown >= 50
+        || spotSamplesCaptured + static_cast<std::uint64_t>(spotSamplesThisBlock) >= captureLimit))
+    {
+        spotKeyAnalysisCountdown = 0;
+        const auto candidate = estimateSpotKey(spotChromaHistogram, spotChromaEvidenceFrames);
+        spotCandidateKey.store(candidate.key, std::memory_order_relaxed);
+        spotCandidateScale.store(candidate.scale, std::memory_order_relaxed);
+        spotKeyConfidence.store(candidate.confidence, std::memory_order_relaxed);
+        spotCandidateKeyValid.store(candidate.valid, std::memory_order_release);
+    }
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
     // Attack/release are automatic as specified by the master reference.
