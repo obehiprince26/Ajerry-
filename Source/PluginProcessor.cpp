@@ -678,14 +678,23 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // SPOT PRO is the second stage. MPM supplies F0/clarity telemetry only;
     // the separate preallocated TD-PSOLA engine performs the actual correction.
     // Its 50 ms latency is retained in dry, bypass and wet states.
+    // Read the worker's pitch as one generation-consistent snapshot. A worker
+    // may finish an old MPM frame just as an overflow/transport reset advances
+    // the epoch; such a result must never drive the live pitch shifter.
+    const auto pitchGenerationBefore = mpmWorker.sessionGeneration();
+    const auto publishedPitchGeneration = mpmWorker.pitchGeneration();
     const float spotHz = mpmWorker.frequencyHz();
     const float spotClarity = mpmWorker.clarity();
+    const bool workerHasPitch = mpmWorker.hasPitch();
     const auto pitchSamplePosition = mpmWorker.pitchSamplePosition();
+    const auto pitchGenerationAfter = mpmWorker.sessionGeneration();
+    const bool pitchGenerationCurrent = pitchGenerationBefore == pitchGenerationAfter
+        && publishedPitchGeneration == pitchGenerationBefore;
     constexpr std::uint64_t maximumPitchAgeSamples =
         2u * ajerry::dsp::MpmPitchTracker::windowSize;
     const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
         mpmAudioSamplePosition, pitchSamplePosition, maximumPitchAgeSamples);
-    const bool spotPitchValid = mpmWorker.hasPitch() && pitchResultFresh
+    const bool spotPitchValid = pitchGenerationCurrent && workerHasPitch && pitchResultFresh
         && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity;
     spotPitchHz.store(spotHz, std::memory_order_relaxed);
     spotPitchClarity.store(spotClarity, std::memory_order_relaxed);
