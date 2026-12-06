@@ -72,6 +72,19 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     doublerBuffer.clear();
     doublerWritePosition = 0;
     reverbProcessor.reset();
+    eqHighPassSmoothed = eqHighPassParameter != nullptr
+        ? eqHighPassParameter->load(std::memory_order_relaxed) : 80.0f;
+    eqLowPassSmoothed = eqLowPassParameter != nullptr
+        ? eqLowPassParameter->load(std::memory_order_relaxed) : 16000.0f;
+    for (int band = 0; band < 4; ++band)
+    {
+        eqGainSmoothed[static_cast<size_t>(band)] = eqBandParameters[band][0] != nullptr
+            ? eqBandParameters[band][0]->load(std::memory_order_relaxed) : 0.0f;
+        eqFrequencySmoothed[static_cast<size_t>(band)] = eqBandParameters[band][1] != nullptr
+            ? eqBandParameters[band][1]->load(std::memory_order_relaxed) : 1000.0f;
+        eqQSmoothed[static_cast<size_t>(band)] = eqBandParameters[band][2] != nullptr
+            ? eqBandParameters[band][2]->load(std::memory_order_relaxed) : 0.8f;
+    }
     for (int channel = 0; channel < 2; ++channel)
     {
         eqHighPassFilters[channel].reset();
@@ -476,36 +489,58 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const bool eqBypassed = eqBypassParameter != nullptr
         && eqBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float nyquistSafeMaximum = static_cast<float>(activeSampleRate * 0.45);
-    const float hpFrequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+    const float hpTarget = juce::jlimit(20.0f, nyquistSafeMaximum,
         hpParameter != nullptr ? hpParameter->load(std::memory_order_relaxed) : 80.0f);
-    const float lpFrequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+    const float lpTarget = juce::jlimit(20.0f, nyquistSafeMaximum,
         lpParameter != nullptr ? lpParameter->load(std::memory_order_relaxed) : 16000.0f);
+    // Smooth in log-frequency space so automation does not cause abrupt
+    // coefficient jumps or audible zippering. Coefficients are still rebuilt
+    // once per block; the audio sample loop remains allocation/lock free.
+    const float eqSmoothing = static_cast<float>(1.0 - std::exp(
+        -static_cast<double>(samples) / (0.020 * juce::jmax(1.0, activeSampleRate))));
+    const auto smoothLog = [eqSmoothing](float current, float target) noexcept
+    {
+        const float safeCurrent = juce::jmax(1.0e-3f, current);
+        const float safeTarget = juce::jmax(1.0e-3f, target);
+        return std::exp(std::log(safeCurrent)
+            + (std::log(safeTarget) - std::log(safeCurrent)) * eqSmoothing);
+    };
+    eqHighPassSmoothed = smoothLog(eqHighPassSmoothed, hpTarget);
+    eqLowPassSmoothed = smoothLog(eqLowPassSmoothed, lpTarget);
 
     // Keep the filter states tracking live input while bypassed. This avoids
     // stale IIR history causing a transient when EQ is re-enabled; bypass still
     // passes the untouched samples to the next stage.
+    for (int band = 0; band < 4; ++band)
+    {
+        const auto index = static_cast<size_t>(band);
+        const float gainTarget = eqBandParameters[band][0] != nullptr
+            ? eqBandParameters[band][0]->load(std::memory_order_relaxed) : 0.0f;
+        const float frequencyTarget = juce::jlimit(20.0f, nyquistSafeMaximum,
+            eqBandParameters[band][1] != nullptr
+                ? eqBandParameters[band][1]->load(std::memory_order_relaxed) : 1000.0f);
+        const float qTarget = juce::jlimit(0.1f, 10.0f,
+            eqBandParameters[band][2] != nullptr
+                ? eqBandParameters[band][2]->load(std::memory_order_relaxed) : 0.8f);
+        eqGainSmoothed[index] += (gainTarget - eqGainSmoothed[index]) * eqSmoothing;
+        eqFrequencySmoothed[index] = smoothLog(eqFrequencySmoothed[index], frequencyTarget);
+        eqQSmoothed[index] = smoothLog(eqQSmoothed[index], qTarget);
+    }
+
     for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
     {
         eqHighPassFilters[channel].setCoefficients(
-            juce::IIRCoefficients::makeHighPass(activeSampleRate, hpFrequency));
+            juce::IIRCoefficients::makeHighPass(activeSampleRate, eqHighPassSmoothed));
         eqLowPassFilters[channel].setCoefficients(
-            juce::IIRCoefficients::makeLowPass(activeSampleRate, lpFrequency));
+            juce::IIRCoefficients::makeLowPass(activeSampleRate, eqLowPassSmoothed));
         auto* channelData = buffer.getWritePointer(channel);
         for (int band = 0; band < 4; ++band)
         {
-            const auto* gainParameter = eqBandParameters[band][0];
-            const auto* frequencyParameter = eqBandParameters[band][1];
-            const auto* qParameter = eqBandParameters[band][2];
-            const float gainDb = gainParameter != nullptr
-                ? gainParameter->load(std::memory_order_relaxed) : 0.0f;
-            const float frequency = juce::jlimit(20.0f, nyquistSafeMaximum,
-                frequencyParameter != nullptr
-                    ? frequencyParameter->load(std::memory_order_relaxed) : 1000.0f);
-            const float q = juce::jlimit(0.1f, 10.0f,
-                qParameter != nullptr ? qParameter->load(std::memory_order_relaxed) : 0.8f);
-            const float gain = juce::Decibels::decibelsToGain(gainDb);
+            const auto index = static_cast<size_t>(band);
+            const float gain = juce::Decibels::decibelsToGain(eqGainSmoothed[index]);
             eqPeakFilters[band][channel].setCoefficients(
-                juce::IIRCoefficients::makePeakFilter(activeSampleRate, frequency, q, gain));
+                juce::IIRCoefficients::makePeakFilter(activeSampleRate,
+                    eqFrequencySmoothed[index], eqQSmoothed[index], gain));
         }
         for (int sample = 0; sample < samples; ++sample)
         {
