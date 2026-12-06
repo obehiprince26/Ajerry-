@@ -63,7 +63,7 @@ void testThreeFrameMedianAndLegitimateOctaveTransitions()
 {
     constexpr double sampleRate = 44100.0;
     using Tracker = ajerry::dsp::MpmPitchTracker;
-    const auto makeTone = [](float hz)
+    const auto makeTone = [sampleRate](float hz)
     {
         std::array<float, Tracker::windowSize> samples {};
         for (std::size_t i = 0; i < samples.size(); ++i)
