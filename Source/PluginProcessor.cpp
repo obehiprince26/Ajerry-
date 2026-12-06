@@ -139,6 +139,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         beatFrameSampleCount = 0;
         beatFrameSquareSum = 0.0;
         previousBeatFrameEnergy = 0.0f;
+        pendingDetectedBpm = 0.0f;
+        pendingBeatConfidence = 0.0f;
+        detectedBpm.store(0.0f, std::memory_order_relaxed);
+        beatConfidence.store(0.0f, std::memory_order_relaxed);
         spotSamplesCaptured = 0;
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
         mpmWorker.resetSession();
@@ -250,19 +254,19 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                         bestScore * (0.65 + 0.35 * prominence)));
                     if (bestLag > 0 && confidence >= 0.12f)
                     {
-                        detectedBpm.store(6000.0f / static_cast<float>(bestLag), std::memory_order_relaxed);
-                        beatConfidence.store(confidence, std::memory_order_relaxed);
+                        pendingDetectedBpm = 6000.0f / static_cast<float>(bestLag);
+                        pendingBeatConfidence = confidence;
                     }
                     else
                     {
-                        detectedBpm.store(0.0f, std::memory_order_relaxed);
-                        beatConfidence.store(confidence, std::memory_order_relaxed);
+                        pendingDetectedBpm = 0.0f;
+                        pendingBeatConfidence = confidence;
                     }
                 }
                 else
                 {
-                    detectedBpm.store(0.0f, std::memory_order_relaxed);
-                    beatConfidence.store(0.0f, std::memory_order_relaxed);
+                    pendingDetectedBpm = 0.0f;
+                    pendingBeatConfidence = 0.0f;
                 }
             }
         }
@@ -274,6 +278,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         {
             // Complete one 60-second capture, freeze its final BPM/confidence,
             // and release LISTEN so the next press starts a fresh session.
+            // Publish only after the complete 60-second listening window.
+            detectedBpm.store(pendingDetectedBpm, std::memory_order_release);
+            beatConfidence.store(pendingBeatConfidence, std::memory_order_release);
             spotAnalysisLocked.store(true, std::memory_order_release);
             spotListenEnabled.store(false, std::memory_order_release);
         }
