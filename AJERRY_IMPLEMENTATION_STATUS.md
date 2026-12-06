@@ -481,3 +481,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Re-check the new MPM epoch guard with an actual C++20/JUCE build and add direct worker lifecycle/overflow tests.
 2. Resolve the documented 1024-sample versus 45 Hz at 48 kHz tracking boundary according to the normative master guidance (which explicitly permits longer windows when the lowest supported vocal fundamental requires them).
 3. Continue objective PSOLA formant/transient/stereo tests and full stage bypass/automation/preset/telemetry/GUI acceptance.
+
+
+## Work session checkpoint — 2026-12-06 (45 Hz MPM support)
+
+### Low-frequency window corrected in code and master specification
+- The 1024-sample window could not contain a 45 Hz period at 48 kHz (approximately 1066.7 samples). The master engineering guidance already allowed longer windows when required by the lowest supported vocal fundamental.
+- Increased the fixed-storage MPM window to 1536 samples and set the worker hop to 512 samples (one-third window). The three-valid-frame median is unchanged. Added an explicit 45 Hz test at 48 kHz; the existing 45 Hz test remains at 44.1 kHz.
+- Updated the master reference with the selected 1536/512 configuration and explicit validation requirements. No GUI or parameter changes; the SPOT engine's 50 ms reported latency has not been changed.
+- Commits: tracker `392622e4`; worker hop `fc9681c4`; 48 kHz 45 Hz test `84cdc59f`; master amendment `b86fac44`.
+- **Validation NOT VERIFIED:** the new 45 Hz regression is added but has not run. The longer window must be measured for worker CPU, effective pitch age, low-F0 PSOLA grain scheduling, and real-vocal formant/transient quality before release.
+
+### Next implementation batch
+1. Run the full C++20/JUCE suite on a functioning Actions runner; inspect compile and runtime results.
+2. Measure MPM worker processing time and pitch-result age at 44.1/48 kHz with common host block sizes; confirm 50 ms PSOLA scheduling remains safe.
+3. Add direct GATE/MPM worker event-protocol tests for begin/frame/finish/cancel/overflow/stale generations.
+4. Finish objective formant/transient/stereo, eight-stage bypass/automation/preset/telemetry, and locked-GUI acceptance.
