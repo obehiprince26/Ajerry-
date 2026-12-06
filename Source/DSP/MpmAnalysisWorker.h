@@ -82,14 +82,16 @@ public:
         return accepted;
     }
 
-    bool push(float sample, std::uint32_t captureSession = 0) noexcept
+    bool push(float sample, std::uint32_t captureSession = 0,
+              std::uint64_t samplePosition = 0) noexcept
     {
         const QueuedSample queued {
             sample,
             sessionGeneration_.load(std::memory_order_acquire),
             captureSession,
             false,
-            false
+            false,
+            samplePosition
         };
         const bool accepted = fifo_.push(queued);
         if (!accepted)
@@ -120,6 +122,10 @@ public:
     float frequencyHz() const noexcept { return frequencyHz_.load(std::memory_order_relaxed); }
     float clarity() const noexcept { return clarity_.load(std::memory_order_relaxed); }
     bool hasPitch() const noexcept { return hasPitch_.load(std::memory_order_acquire); }
+    std::uint64_t pitchSamplePosition() const noexcept
+    {
+        return pitchSamplePosition_.load(std::memory_order_acquire);
+    }
     std::uint64_t droppedSamples() const noexcept { return droppedSamples_.load(std::memory_order_relaxed); }
     void setSampleRate(double rate) noexcept { sampleRate_.store(rate, std::memory_order_relaxed); }
 
@@ -158,6 +164,7 @@ private:
         std::uint32_t captureSession = 0;
         bool captureEnd = false;
         bool captureComplete = false;
+        std::uint64_t samplePosition = 0;
     };
 
     struct KeyCandidate
@@ -431,6 +438,7 @@ private:
                 frequencyHz_.store(0.0f, std::memory_order_relaxed);
                 clarity_.store(0.0f, std::memory_order_relaxed);
                 hasPitch_.store(false, std::memory_order_release);
+                pitchSamplePosition_.store(0, std::memory_order_release);
                 clearKeyCandidate();
             }
 
@@ -514,6 +522,7 @@ private:
                     frequencyHz_.store(result.frequencyHz, std::memory_order_relaxed);
                     clarity_.store(result.clarity, std::memory_order_relaxed);
                     hasPitch_.store(result.valid, std::memory_order_release);
+                    pitchSamplePosition_.store(sample.samplePosition, std::memory_order_release);
                 }
 
                 const std::uint32_t frameSession = frameCaptureSession[0];
@@ -550,6 +559,7 @@ private:
     std::atomic<float> frequencyHz_ { 0.0f };
     std::atomic<float> clarity_ { 0.0f };
     std::atomic<bool> hasPitch_ { false };
+    std::atomic<std::uint64_t> pitchSamplePosition_ { 0 };
     std::atomic<int> candidateKey_ { -1 };
     std::atomic<int> candidateScale_ { 0 };
     std::atomic<float> keyConfidence_ { 0.0f };
