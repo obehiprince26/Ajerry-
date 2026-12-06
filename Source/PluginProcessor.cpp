@@ -15,6 +15,17 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
       ),
       parameters(*this, nullptr, "AJERRY_PARAMETERS", AjerryParameters::createLayout())
 {
+    eqHighPassParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
+    eqLowPassParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
+
+    constexpr const char* bandNames[4] { "low", "lowmid", "mid", "high" };
+    constexpr const char* suffixes[3] { ".gain", ".freq", ".q" };
+    for (int band = 0; band < 4; ++band)
+        for (int parameter = 0; parameter < 3; ++parameter)
+        {
+            const juce::String id = juce::String("eq.") + bandNames[band] + suffixes[parameter];
+            eqBandParameters[band][parameter] = parameters.getRawParameterValue(id);
+        }
 }
 
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -329,8 +340,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // EQ filter stage: HP and LP controls now shape the live signal.
     // Coefficients are calculated once per block; the audio loop performs no allocation.
-    const auto* hpParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
-    const auto* lpParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
+    const auto* hpParameter = eqHighPassParameter;
+    const auto* lpParameter = eqLowPassParameter;
     const auto* eqBypassParameter = parameters.getRawParameterValue(AjerryParameters::eqBypass);
     const bool eqBypassed = eqBypassParameter != nullptr
         && eqBypassParameter->load(std::memory_order_relaxed) > 0.5f;
@@ -351,12 +362,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             auto* channelData = buffer.getWritePointer(channel);
             for (int band = 0; band < 4; ++band)
             {
-                const char* bandName = band == 0 ? "low" : band == 1 ? "lowmid"
-                                      : band == 2 ? "mid" : "high";
-                const juce::String prefix = juce::String("eq.") + bandName + ".";
-                const auto* gainParameter = parameters.getRawParameterValue(prefix + "gain");
-                const auto* frequencyParameter = parameters.getRawParameterValue(prefix + "freq");
-                const auto* qParameter = parameters.getRawParameterValue(prefix + "q");
+                const auto* gainParameter = eqBandParameters[band][0];
+                const auto* frequencyParameter = eqBandParameters[band][1];
+                const auto* qParameter = eqBandParameters[band][2];
                 const float gainDb = gainParameter != nullptr
                     ? gainParameter->load(std::memory_order_relaxed) : 0.0f;
                 const float frequency = juce::jlimit(20.0f, nyquistSafeMaximum,
