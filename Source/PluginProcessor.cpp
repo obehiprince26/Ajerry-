@@ -460,39 +460,40 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const float lpFrequency = juce::jlimit(20.0f, nyquistSafeMaximum,
         lpParameter != nullptr ? lpParameter->load(std::memory_order_relaxed) : 16000.0f);
 
-    if (!eqBypassed)
+    // Keep the filter states tracking live input while bypassed. This avoids
+    // stale IIR history causing a transient when EQ is re-enabled; bypass still
+    // passes the untouched samples to the next stage.
+    for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
     {
-        for (int channel = 0; channel < juce::jmin(inputChannels, 2); ++channel)
+        eqHighPassFilters[channel].setCoefficients(
+            juce::IIRCoefficients::makeHighPass(activeSampleRate, hpFrequency));
+        eqLowPassFilters[channel].setCoefficients(
+            juce::IIRCoefficients::makeLowPass(activeSampleRate, lpFrequency));
+        auto* channelData = buffer.getWritePointer(channel);
+        for (int band = 0; band < 4; ++band)
         {
-            eqHighPassFilters[channel].setCoefficients(
-                juce::IIRCoefficients::makeHighPass(activeSampleRate, hpFrequency));
-            eqLowPassFilters[channel].setCoefficients(
-                juce::IIRCoefficients::makeLowPass(activeSampleRate, lpFrequency));
-            auto* channelData = buffer.getWritePointer(channel);
+            const auto* gainParameter = eqBandParameters[band][0];
+            const auto* frequencyParameter = eqBandParameters[band][1];
+            const auto* qParameter = eqBandParameters[band][2];
+            const float gainDb = gainParameter != nullptr
+                ? gainParameter->load(std::memory_order_relaxed) : 0.0f;
+            const float frequency = juce::jlimit(20.0f, nyquistSafeMaximum,
+                frequencyParameter != nullptr
+                    ? frequencyParameter->load(std::memory_order_relaxed) : 1000.0f);
+            const float q = juce::jlimit(0.1f, 10.0f,
+                qParameter != nullptr ? qParameter->load(std::memory_order_relaxed) : 0.8f);
+            const float gain = juce::Decibels::decibelsToGain(gainDb);
+            eqPeakFilters[band][channel].setCoefficients(
+                juce::IIRCoefficients::makePeakFilter(activeSampleRate, frequency, q, gain));
+        }
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            float value = eqLowPassFilters[channel].processSingleSampleRaw(
+                eqHighPassFilters[channel].processSingleSampleRaw(channelData[sample]));
             for (int band = 0; band < 4; ++band)
-            {
-                const auto* gainParameter = eqBandParameters[band][0];
-                const auto* frequencyParameter = eqBandParameters[band][1];
-                const auto* qParameter = eqBandParameters[band][2];
-                const float gainDb = gainParameter != nullptr
-                    ? gainParameter->load(std::memory_order_relaxed) : 0.0f;
-                const float frequency = juce::jlimit(20.0f, nyquistSafeMaximum,
-                    frequencyParameter != nullptr
-                        ? frequencyParameter->load(std::memory_order_relaxed) : 1000.0f);
-                const float q = juce::jlimit(0.1f, 10.0f,
-                    qParameter != nullptr ? qParameter->load(std::memory_order_relaxed) : 0.8f);
-                const float gain = juce::Decibels::decibelsToGain(gainDb);
-                eqPeakFilters[band][channel].setCoefficients(
-                    juce::IIRCoefficients::makePeakFilter(activeSampleRate, frequency, q, gain));
-            }
-            for (int sample = 0; sample < samples; ++sample)
-            {
-                float value = eqLowPassFilters[channel].processSingleSampleRaw(
-                    eqHighPassFilters[channel].processSingleSampleRaw(channelData[sample]));
-                for (int band = 0; band < 4; ++band)
-                    value = eqPeakFilters[band][channel].processSingleSampleRaw(value);
+                value = eqPeakFilters[band][channel].processSingleSampleRaw(value);
+            if (!eqBypassed)
                 channelData[sample] = value;
-            }
         }
     }
 
@@ -562,9 +563,17 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const float peakGainSmoothing = static_cast<float>(
         std::exp(-1.0 / (0.002 * juce::jmax(1.0, activeSampleRate))));
     const float makeupSmoothing = compGainSmoothing;
+    if (compBypassed)
+    {
+        // Never resume from stale detector/gain state after a long bypass.
+        compressorEnvelopeDb = -120.0f;
+        compressorPeakEnvelopeDb = -120.0f;
+        compressorGain = 1.0f;
+        compressorPeakGain = 1.0f;
+    }
     if (!compBypassed)
     {
-        for (int sample = 0; sample < samples; ++sample)
+        for (int sample = 0; sample < samples)
         {
             float detectorPeak = 0.0f;
             for (int channel = 0; channel < inputChannels; ++channel)
