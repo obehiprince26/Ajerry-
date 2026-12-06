@@ -173,9 +173,9 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     };
     addAndMakeVisible(spotListenButton);
 
-    // Shared LISTEN control for GATE, EQ, COMP, SOFTEN, DOUBLER, DELAY and REVERB.
-    // It is an actual JUCE button, not a painted circle. Its toggle state is
-    // intentionally UI-only until each page's analysis capture engine is wired.
+    // Shared circular LISTEN control. GATE starts/stops its one-minute room-noise
+    // capture. Other pages retain their own button state; their page-specific
+    // analysis actions must be connected only when defined by the master logic.
     analysisListenButton.setLookAndFeel(&flatButtonLookAndFeel);
     analysisListenButton.setClickingTogglesState(true);
     analysisListenButton.getProperties().set(juce::Identifier("ajerryRoundListen"), true);
@@ -183,12 +183,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     analysisListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
     analysisListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     analysisListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    analysisListenButton.setTooltip("LISTEN - GATE measures room noise for 60 seconds");
+    analysisListenButton.setTooltip("LISTEN - GATE captures room noise for 60 seconds; other pages use their page-specific analysis");
     analysisListenButton.onClick = [this]
     {
+        const bool listening = analysisListenButton.getToggleState();
         if (activeTab == 0)
         {
-            const bool listening = analysisListenButton.getToggleState();
             audioProcessor.gateListenEnabled.store(listening, std::memory_order_release);
             if (listening)
                 audioProcessor.gateListenResetRequested.store(true, std::memory_order_release);
@@ -610,7 +610,10 @@ void AJERRYAudioProcessorEditor::timerCallback()
 {
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool gateListening = audioProcessor.gateListenEnabled.load(std::memory_order_relaxed);
-    if (analysisListenButton.getToggleState() != gateListening)
+    // The shared control is reused across tabs. Only mirror the GATE capture
+    // state while GATE is selected; otherwise the timer used to force every
+    // non-GATE LISTEN toggle back off on the next 30 Hz refresh.
+    if (activeTab == 0 && analysisListenButton.getToggleState() != gateListening)
         analysisListenButton.setToggleState(gateListening, juce::dontSendNotification);
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
@@ -630,6 +633,8 @@ void AJERRYAudioProcessorEditor::timerCallback()
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
 {
     activeTab = juce::jlimit(0, 7, index);
+    if (activeTab != 0)
+        analysisListenButton.setToggleState(false, juce::dontSendNotification);
     bypassAttachment.reset();
     const char* bypassIds[] {
         AjerryParameters::gateBypass, AjerryParameters::spotBypass, AjerryParameters::eqBypass,
