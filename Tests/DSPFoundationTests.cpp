@@ -683,6 +683,46 @@ void testMpmWorkerCancellationGenerationAndOverflow()
     CHECK(!worker.hasKeyCandidate());
 }
 
+
+void testMpmWorkerGenerationAndOverflowProtocol()
+{
+    using ajerry::dsp::MpmAnalysisWorker;
+    MpmAnalysisWorker worker;
+
+    const auto initialGeneration = worker.sessionGeneration();
+    worker.beginKeyCapture(71);
+    CHECK(worker.push(0.1f, 71, 1));
+    CHECK(worker.push(0.2f, 71, 2));
+    CHECK(worker.finishCapture(71, false));
+    CHECK(worker.activeCaptureSession() == 0);
+
+    // Fill the bounded queue before starting the consumer to force a
+    // deterministic overflow without depending on thread scheduling.
+    worker.beginKeyCapture(72);
+    std::uint64_t position = 3;
+    while (worker.push(0.0f, 72, position))
+        ++position;
+
+    CHECK(worker.droppedSamples() == 1);
+    CHECK(worker.failedCaptureSession() == 72);
+    CHECK(worker.sessionGeneration() == initialGeneration + 1);
+    CHECK(!worker.hasPitch());
+    CHECK(!worker.push(0.0f, 72, position + 1));
+
+    // Reset starts a new epoch; old queued events must not become current
+    // pitch/key evidence when the worker is subsequently started.
+    worker.resetSession();
+    CHECK(worker.sessionGeneration() == initialGeneration + 2);
+    CHECK(worker.activeCaptureSession() == 0);
+    CHECK(worker.completedCaptureSession() == 0);
+    CHECK(worker.failedCaptureSession() == 0);
+    CHECK(!worker.hasPitch());
+    worker.start();
+    juce::Thread::sleep(20);
+    CHECK(!worker.hasPitch());
+    worker.stop();
+}
+
 } // namespace
 
 int main()
@@ -729,6 +769,7 @@ int main()
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
+    testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
     testTransportDiscontinuityTracker();
