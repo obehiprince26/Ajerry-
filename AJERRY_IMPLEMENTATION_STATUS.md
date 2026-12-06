@@ -739,3 +739,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Both retries again failed before runner allocation. Linux DSP/VST3, Windows VST3, and locked-GUI jobs all show `runner_id: 0`, zero steps, and no compiler or test output.
 - The AAX workflow `47694208765` was also retried and failed before runner allocation (zero steps); this does not establish whether the AAX SDK/configuration is valid.
 - Consequently, the new processor state round-trip/negative-state tests and plugin-linked test target remain unverified. Do not mark CI, VST3, AAX, or locked-GUI green.
+
+
+### PSOLA formant-envelope regression
+- Added `testSpotPsolaFormantEnvelope<44100>()` and `<48000>()` using a 12-harmonic voiced signal with three synthetic spectral-envelope peaks near 700 Hz, 1.4 kHz, and 2.5 kHz.
+- The test measures steady-state output harmonic amplitudes at the corrected pitch and compares mid/low and high/low spectral-envelope energy ratios against the source. A broad 45% tolerance allows overlap-add ripple while catching gross formant-envelope collapse or timbre shift.
+- Both sample rates are registered in the DSP test executable.
+- Commit: `a0b5923a3f2b09afb566e47b1550ac3ca94fcb6e`.
+- **Validation NOT VERIFIED:** the test is committed but has not compiled or run; its thresholds must be confirmed and tuned only from actual test output, not assumed to pass.
