@@ -138,11 +138,11 @@ void testSpotScaleQuantization()
     CHECK(std::abs(SpotProEngine::computeTargetCents(233.0819f, 0, 2)) < 2.0f);
 }
 
+template <int blockSize>
 void testSpotPsolaPitchCorrection()
 {
     constexpr double sampleRate = 44100.0;
     constexpr float inputHz = 233.0819f; // A#4; nearest C-major note is A4 or B4.
-    constexpr int blockSize = 256;
     constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
@@ -447,7 +447,9 @@ int main()
     testThreeFrameMedianAndLegitimateOctaveTransitions();
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
-    testSpotPsolaPitchCorrection();
+    testSpotPsolaPitchCorrection<64>();
+    testSpotPsolaPitchCorrection<256>();
+    testSpotPsolaPitchCorrection<512>();
     testSpotFixedLatency<rate441>();
     testSpotFixedLatency<rate48>();
     testSpotDryAndBypassRemainFinite();
