@@ -40,6 +40,12 @@ public:
 
     juce::AudioProcessorValueTreeState parameters;
 
+    // Cache APVTS atomics during construction. Never build parameter-name
+    // strings or look up parameters from the real-time processBlock callback.
+    const std::atomic<float>* eqHighPassParameter = nullptr;
+    const std::atomic<float>* eqLowPassParameter = nullptr;
+    const std::atomic<float>* eqBandParameters[4][3] {};
+
     std::atomic<float> inputPeakLinear { 0.0f };
     std::atomic<float> outputPeakLinear { 0.0f };
     std::atomic<float> gainReductionDb { 0.0f };
