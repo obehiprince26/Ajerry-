@@ -719,9 +719,10 @@ void testMpmWorkerCancellationGenerationAndOverflow()
     // analysis generation advances instead of publishing partial evidence.
     for (std::size_t i = 0; i < 65534; ++i)
         CHECK(worker.push(0.0f, 72, static_cast<std::uint64_t>(i)));
+    const auto peakQueueLagBeforeOverflow = worker.maximumQueueLagSamples();
+    CHECK(peakQueueLagBeforeOverflow >= 60000);
     CHECK(!worker.push(0.0f, 72, 65534));
     CHECK(worker.droppedSamples() == 1);
-    CHECK(worker.maximumQueueLagSamples() >= 60000);
     CHECK(worker.failedCaptureSession() == 72);
     CHECK(worker.sessionGeneration() == initialGeneration + 1);
     CHECK(!worker.hasPitch());
