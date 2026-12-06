@@ -58,6 +58,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     delayBuffer.setSize(2, delayCapacity, false, true, true);
     delayBuffer.clear();
     delayWritePosition = 0;
+    delaySamplesSmoothed = static_cast<float>(activeSampleRate * 0.300);
     const int doublerCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate * 0.080)) + samplesPerBlock + 1);
     doublerBuffer.setSize(2, doublerCapacity, false, true, true);
     doublerBuffer.clear();
@@ -549,25 +550,40 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const float delayWet = juce::jlimit(0.0f, 1.0f,
         (delayAmountParameter != nullptr ? delayAmountParameter->load(std::memory_order_relaxed) : 30.0f) * 0.01f);
     const int delayLength = delayBuffer.getNumSamples();
-    const int delaySamples = juce::jlimit(1, delayLength - 1,
-        static_cast<int>(std::round(activeSampleRate * delayTimeMs * 0.001)));
+    const float delaySamplesTarget = juce::jlimit(1.0f, static_cast<float>(delayLength - 2),
+        activeSampleRate * delayTimeMs * 0.001f);
     const int delayChannels = juce::jmin(inputChannels, delayBuffer.getNumChannels());
     constexpr float delayFeedback = 0.25f;
     const float delayWetTarget = delayBypassed ? 0.0f : delayWet;
     const float delayWetSmoothing = static_cast<float>(
         std::exp(-1.0 / (0.020 * juce::jmax(1.0, activeSampleRate))));
+    const float delayTimeSmoothing = static_cast<float>(
+        std::exp(-1.0 / (0.050 * juce::jmax(1.0, activeSampleRate))));
 
-    if (delayChannels > 0 && delayLength > 1)
+    if (delayChannels > 0 && delayLength > 2)
     {
         for (int sample = 0; sample < samples; ++sample)
         {
-            const int readPosition = (delayWritePosition - delaySamples + delayLength) % delayLength;
+            // Smooth tap movement and interpolate between adjacent ring-buffer
+            // samples. This prevents zippering/clicks when TIME is automated.
+            delaySamplesSmoothed = delayTimeSmoothing * delaySamplesSmoothed
+                                 + (1.0f - delayTimeSmoothing) * delaySamplesTarget;
+            float readPosition = static_cast<float>(delayWritePosition) - delaySamplesSmoothed;
+            while (readPosition < 0.0f)
+                readPosition += static_cast<float>(delayLength);
+            while (readPosition >= static_cast<float>(delayLength))
+                readPosition -= static_cast<float>(delayLength);
+            const int readIndexA = static_cast<int>(readPosition);
+            const int readIndexB = (readIndexA + 1) % delayLength;
+            const float fraction = readPosition - static_cast<float>(readIndexA);
             delayWetSmoothed = delayWetSmoothing * delayWetSmoothed
                              + (1.0f - delayWetSmoothing) * delayWetTarget;
             for (int channel = 0; channel < delayChannels; ++channel)
             {
                 const float dry = buffer.getReadPointer(channel)[sample];
-                const float delayed = delayBuffer.getSample(channel, readPosition);
+                const float tapA = delayBuffer.getSample(channel, readIndexA);
+                const float tapB = delayBuffer.getSample(channel, readIndexB);
+                const float delayed = tapA + (tapB - tapA) * fraction;
                 const float feedback = delayBypassed ? 0.0f : delayFeedback;
                 delayBuffer.setSample(channel, delayWritePosition, dry + delayed * feedback);
                 buffer.getWritePointer(channel)[sample] = dry * (1.0f - delayWetSmoothed)
