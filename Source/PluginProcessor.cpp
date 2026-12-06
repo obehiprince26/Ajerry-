@@ -250,12 +250,14 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float thresholdSuggestion = juce::jlimit(-60.0f, 0.0f, noiseDb + 6.0f);
             gateNoiseFloorDb.store(noiseDb, std::memory_order_relaxed);
             gateSuggestedThresholdDb.store(thresholdSuggestion, std::memory_order_relaxed);
-            // Keep the attenuation suggestion conservative; the user remains
-            // responsible for setting the RANGE knob as specified by the master.
-            // Recommend deeper attenuation only when the measured room floor is higher.
-            // The suggestion is bounded by the master range and never changes the user's knob.
-            const float rangeSuggestion = juce::jlimit(-48.0f, -12.0f,
-                -24.0f - (noiseDb + 60.0f) * 0.4f);
+            // Estimate how far intermittent room events rise above the average
+            // noise floor. A larger measured crest factor warrants a deeper
+            // suggested closed-state attenuation. This is advisory only: never
+            // write either suggestion back into the user's threshold/range knobs.
+            const float peakDb = juce::Decibels::gainToDecibels(gateListenPeak, -120.0f);
+            const float noiseCrestDb = juce::jmax(0.0f, peakDb - noiseDb);
+            const float rangeSuggestion = juce::jlimit(-60.0f, -12.0f,
+                -18.0f - juce::jmax(0.0f, noiseCrestDb - 12.0f) * 0.75f);
             gateSuggestedRangeDb.store(rangeSuggestion, std::memory_order_relaxed);
             gateAnalysisComplete.store(true, std::memory_order_release);
             gateListenEnabled.store(false, std::memory_order_release);
