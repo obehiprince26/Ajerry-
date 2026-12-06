@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 namespace
 {
@@ -112,7 +113,7 @@ void testSpotPsolaPitchCorrection()
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
     juce::AudioBuffer<float> block(1, blockSize);
-    std::array<float, totalSamples> output{};
+    std::vector<float> output(static_cast<size_t>(totalSamples), 0.0f);
     int written = 0;
     double phase = 0.0;
     for (int offset = 0; offset < totalSamples; offset += blockSize)
