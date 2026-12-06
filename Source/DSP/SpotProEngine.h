@@ -183,12 +183,13 @@ public:
             const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
 
             float mono = 0.0f;
-            for (int ch = 0; ch < channels; ++ch)
+            for (int ch = 0; ch < kMaxChannels; ++ch)
             {
-                const float input = buffer.getSample(ch, i);
-                inputRing_[static_cast<size_t>(ch)][static_cast<size_t>(inputWritePosition_)] =
-                    std::isfinite(input) ? input : 0.0f;
-                mono += std::isfinite(input) ? input : 0.0f;
+                const float input = ch < channels ? buffer.getSample(ch, i) : 0.0f;
+                const float safeInput = std::isfinite(input) ? input : 0.0f;
+                inputRing_[static_cast<size_t>(ch)][static_cast<size_t>(inputWritePosition_)] = safeInput;
+                if (ch < channels)
+                    mono += safeInput;
             }
             mono /= static_cast<float>(channels);
             voicedDelay_[static_cast<size_t>(inputWritePosition_)] = voiced ? 1.0f : 0.0f;
@@ -213,16 +214,19 @@ public:
             const float weight = outputWeight_[outputIndex];
             const bool hasWet = weight > 1.0e-5f;
 
-            for (int ch = 0; ch < channels; ++ch)
+            for (int ch = 0; ch < kMaxChannels; ++ch)
             {
-                const float dry = delayedInputTime >= 0
+                const float dry = delayedInputTime >= 0 && ch < channels
                     ? inputRing_[static_cast<size_t>(ch)][ringIndex(delayedInputTime, inputRingSize_)]
                     : 0.0f;
                 if (hasWet)
                     wet[ch] = outputAccum_[static_cast<size_t>(ch)][outputIndex] / weight;
 
-                const float mix = hasWet ? amount * active * delayedVoiced : 0.0f;
-                buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
+                if (ch < channels)
+                {
+                    const float mix = hasWet ? amount * active * delayedVoiced : 0.0f;
+                    buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
+                }
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
             }
             outputWeight_[outputIndex] = 0.0f;
