@@ -546,3 +546,20 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Both retries again failed before runner allocation. Windows, Linux, and locked-GUI jobs each report `runner_id: 0` and an empty `steps` array.
 - No compiler, linker, DSP-test, or GUI-verification output was produced. This remains an external Actions runner-startup blocker; the newly added worker lifecycle test is committed but unexecuted.
 - Do not mark the test or build green. Continue with source-level deterministic coverage while preserving this validation blocker in the release checklist.
+
+
+## Work session checkpoint — 2026-12-06 (MPM worker event and overflow coverage)
+
+- Added `testMpmWorkerCancellationGenerationAndOverflow()` to the DSP foundation executable.
+- Exercises ordered cancellation-marker acceptance, new capture candidate reset, deterministic SPSC overflow with the consumer stopped, failed capture publication, generation increment, and stream-reset clearing of stale result/session tokens.
+- The overflow case accounts for the already queued cancellation marker: 65,534 sample records fill the remaining 65,535-entry usable FIFO capacity, and the next push is expected to fail.
+- The test is registered in `main()`. This is deterministic queue/state coverage; it does not claim a full 60-second MPM key/BPM capture or real-time worker CPU measurement.
+- Commits: initial test `a2d15f80`; corrected exact FIFO occupancy `3a6b4ae1`.
+- **Validation NOT VERIFIED:** no C++ compile or test execution is available while Actions runners fail before starting.
+
+### Next ordered work
+1. Retry CI and capture the first real compiler/test diagnostic if runners start.
+2. Add MPM worker running-thread tests for stale-generation queued frames and ordered complete/cancelled end markers where feasible without timing-sensitive assertions.
+3. Measure queue lag and pitch-result age under controlled 44.1/48 kHz, 64/128/256/512 block loads.
+4. Continue PSOLA formant/transient/stereo and eight-stage bypass/automation/state/telemetry tests.
+5. Verify locked GUI and final VST3/AAX builds on a functioning runner/host.
