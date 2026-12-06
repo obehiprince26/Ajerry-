@@ -410,3 +410,24 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Review parameter smoothing and bypass transitions under automation, including stage isolation.
 3. Complete objective PSOLA pitch/formant/transient/stereo measurements and stage telemetry/preset/GUI audit.
 4. Obtain a functioning Actions runner or another reproducible C++20/JUCE build environment; run tests and both platform builds before release claims.
+
+## Work session checkpoint — 2026-12-06 (current pass)
+
+### Concrete SPOT source defect found and corrected
+- A full source review found a malformed else in Source/DSP/SpotProEngine.h: the sample-rate smoothing coefficient declaration had been placed between an if (voiced) block and its else, making the translation unit syntactically invalid.
+- Moved the unvoiced-state reset branch directly after the if (voiced) block, then kept the sample-time source-period smoothing coefficient declaration after the complete conditional.
+- Commit: 6b90221efba72d7b11edc755b57d6c613b6fa6ee.
+- This is a definite source-level compile fix. It does not change GUI layout or the master reference.
+- The latest Actions attempts inspected before this fix all failed before runner allocation (runner_id 0, empty steps). The new commit must still be built by a real runner; no build/test success is claimed.
+
+### Review checkpoint
+- Re-inspected SPOT grain scheduling and ring-buffer access, MPM queue/session handling, GATE worker event handling, transport discontinuity state, processor state restore, and editor control callbacks.
+- Existing regression coverage includes PSOLA block-size/latency, reset flushing, finite dry/bypass, stereo link, transport tracker, GATE statistics/session isolation, MPM freshness, and three-frame median/octave-transition tests.
+- Source review is not runtime verification. Objective vocal formant/transient/stereo quality and actual host-reported latency remain open.
+
+### Next tasks
+1. Re-fetch and verify this fix on main, then inspect the triggered workflow for a real runner and build log.
+2. Add worker-level lifecycle tests for MPM and GATE cancellation, queue overflow, stale generations, and exact 60-second end markers.
+3. Verify the pitch worker's 45 Hz lower boundary at 44.1/48 kHz and its freshness behaviour with real block sizes.
+4. Continue objective PSOLA formant/transient/stereo and latency testing.
+5. Finish the eight-stage parameter/bypass/automation/preset/telemetry audit and locked-GUI comparison.
