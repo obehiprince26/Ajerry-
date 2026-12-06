@@ -719,6 +719,34 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     juce::Thread::sleep(20);
     CHECK(!worker.hasPitch());
     worker.stop();
+
+    // A fresh worker verifies that a complete end marker is consumed only
+    // after all tagged samples, and publishes the matching capture session.
+    MpmAnalysisWorker orderedWorker;
+    orderedWorker.setSampleRate(rate441);
+    orderedWorker.start();
+    constexpr std::uint32_t completedSession = 81;
+    orderedWorker.beginKeyCapture(completedSession);
+    for (std::uint64_t sample = 0; sample < 2048; ++sample)
+    {
+        const float value = 0.5f * std::sin(2.0 * 3.14159265358979323846
+            * 220.0 * static_cast<double>(sample) / rate441);
+        CHECK(orderedWorker.push(value, completedSession, sample));
+    }
+    CHECK(orderedWorker.finishCapture(completedSession, true));
+
+    bool captureFinalised = false;
+    for (int attempt = 0; attempt < 5000; ++attempt)
+    {
+        if (orderedWorker.completedCaptureSession() == completedSession)
+        {
+            captureFinalised = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+    CHECK(captureFinalised);
+    orderedWorker.stop();
 }
 
 } // namespace
