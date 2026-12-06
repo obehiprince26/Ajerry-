@@ -617,3 +617,18 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - This complements the cancellation and deterministic overflow/generation-reset cases: complete end-marker ordering is now explicitly covered at the worker API level.
 - Commit: `a51a0b7d0b6c42b08806a5e8a63c8e8c17943165`.
 - **Validation NOT VERIFIED:** this threaded test is committed but has not compiled or run.
+
+
+## Work session checkpoint — 2026-12-06 (test target dependency audit)
+
+- Audited the standalone DSP test target against its current includes. The test executable directly includes `MpmAnalysisWorker.h` and `GateListenWorker.h`, which include JUCE's `juce_audio_processors/juce_audio_processors.h` and use JUCE thread support.
+- The CMake test target linked only `juce::juce_audio_basics`. Added `juce::juce_audio_processors` explicitly so the target receives the module's include paths and transitive JUCE dependencies instead of relying on incidental include availability.
+- Commit: `a2ea3846577b19b9c8a8fa07a6476222a83a96c7`.
+- This is a build-configuration correction based on direct include/dependency inspection. It is not yet compile-verified because the Actions runner allocation issue remains.
+- GUI and master layout remain unchanged.
+
+### Next ordered work
+1. Re-run CMake configure/build and capture real compiler diagnostics once a runner starts.
+2. Add PSOLA formant-envelope and transient-preservation regression cases using deterministic synthetic voiced signals.
+3. Audit parameter-state serialization and per-stage bypass/automation coverage.
+4. Measure actual CPU, queue age, pitch latency and SPOT end-to-end latency at 44.1/48 kHz and 64/128/256/512 block sizes.
