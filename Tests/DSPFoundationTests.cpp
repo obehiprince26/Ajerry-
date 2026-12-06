@@ -186,6 +186,69 @@ void testFifoFullEmptyAndOrder()
     CHECK(!fifo.pop(value));
 }
 
+
+void testSpotStereoLinkAndInvalidTelemetry()
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr int blockSize = 128;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 3.0);
+    constexpr float inputHz = 233.0819f;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    double phase = 0.0;
+    double leftEnergy = 0.0;
+    double rightEnergy = 0.0;
+    int measuredSamples = 0;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float left = 0.4f * std::sin(static_cast<float>(phase));
+            const float right = 0.2f * std::sin(static_cast<float>(phase));
+            block.setSample(0, i, left);
+            block.setSample(1, i, right);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        engine.processBlock(block, inputHz, 0.99f, true, 100.0f, 100.0f, 0, 0, false);
+        const int absoluteStart = offset;
+        if (absoluteStart > static_cast<int>(sampleRate * 1.0))
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const float left = block.getSample(0, i);
+                const float right = block.getSample(1, i);
+                CHECK(std::isfinite(left));
+                CHECK(std::isfinite(right));
+                leftEnergy += static_cast<double>(left) * left;
+                rightEnergy += static_cast<double>(right) * right;
+                ++measuredSamples;
+            }
+        }
+    }
+
+    CHECK(measuredSamples > 0);
+    const double channelRatio = std::sqrt(rightEnergy / (leftEnergy + 1.0e-18));
+    CHECK(std::abs(channelRatio - 0.5) < 0.04);
+
+    // Invalid pitch telemetry must safely release toward the delayed dry path.
+    for (int i = 0; i < blockSize; ++i)
+    {
+        block.setSample(0, i, 0.1f);
+        block.setSample(1, i, 0.05f);
+    }
+    engine.processBlock(block, std::numeric_limits<float>::quiet_NaN(),
+                        std::numeric_limits<float>::quiet_NaN(), false,
+                        100.0f, 100.0f, 0, 0, false);
+    for (int channel = 0; channel < block.getNumChannels(); ++channel)
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            CHECK(std::isfinite(block.getSample(channel, i)));
+}
+
 } // namespace
 
 int main()
@@ -218,6 +281,7 @@ int main()
     testSpotScaleQuantization();
     testSpotPsolaPitchCorrection();
     testSpotDryAndBypassRemainFinite();
+    testSpotStereoLinkAndInvalidTelemetry();
     testFifoFullEmptyAndOrder();
 
     std::cout << "AJERRY DSP foundation tests passed\n";
