@@ -611,16 +611,27 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
         spotListenEnabled.store(false, std::memory_order_release);
     }
-    const float livePitchHz = mpmWorker.frequencyHz();
-    const float livePitchClarity = mpmWorker.clarity();
-    spotPitchHz.store(livePitchHz, std::memory_order_relaxed);
-    spotPitchClarity.store(livePitchClarity, std::memory_order_relaxed);
-    // The worker owns the 12-bin chroma histogram and major/minor profile scoring.
-    // The GUI receives only atomically published candidate snapshots.
-    spotCandidateKey.store(mpmWorker.candidateKey(), std::memory_order_relaxed);
-    spotCandidateScale.store(mpmWorker.candidateScale(), std::memory_order_relaxed);
-    spotKeyConfidence.store(mpmWorker.keyConfidence(), std::memory_order_relaxed);
-    spotCandidateKeyValid.store(mpmWorker.hasKeyCandidate(), std::memory_order_release);
+    // The worker owns chroma scoring. Accept a candidate only if its capture
+    // session and generation still match the current LISTEN epoch.
+    const auto candidateGenerationBefore = mpmWorker.sessionGeneration();
+    const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
+    const auto candidateSession = mpmWorker.candidateCaptureSession();
+    const int candidateKey = mpmWorker.candidateKey();
+    const int candidateScale = mpmWorker.candidateScale();
+    const float candidateConfidence = mpmWorker.keyConfidence();
+    const bool workerHasCandidate = mpmWorker.hasKeyCandidate();
+    const auto candidateGenerationAfter = mpmWorker.sessionGeneration();
+    const bool candidateEpochCurrent = ajerry::dsp::isAnalysisGenerationCurrent(
+        candidateGenerationBefore, publishedCandidateGeneration, candidateGenerationAfter);
+    const bool candidateBelongsToCapture = candidateSession == spotCaptureSession;
+    spotCandidateKey.store(candidateEpochCurrent && candidateBelongsToCapture
+                                ? candidateKey : -1, std::memory_order_relaxed);
+    spotCandidateScale.store(candidateEpochCurrent && candidateBelongsToCapture
+                                  ? candidateScale : 0, std::memory_order_relaxed);
+    spotKeyConfidence.store(candidateEpochCurrent && candidateBelongsToCapture
+                                ? candidateConfidence : 0.0f, std::memory_order_relaxed);
+    spotCandidateKeyValid.store(candidateEpochCurrent && candidateBelongsToCapture
+                                     && workerHasCandidate, std::memory_order_release);
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
     // Attack/release are automatic as specified by the master reference.
