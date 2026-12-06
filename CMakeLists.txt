@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.22)
 
 project(AJERRY_Channel_Strip VERSION 0.1.0 LANGUAGES CXX)
 
+include(CTest)
+
 # JUCE is expected as a sibling directory at the repository root.
 add_subdirectory(JUCE)
 
@@ -35,6 +37,12 @@ target_compile_definitions(AJERRY
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
+
+if(BUILD_TESTING)
+    add_executable(AJERRY_DSP_Tests Tests/DSPFoundationTests.cpp)
+    target_compile_features(AJERRY_DSP_Tests PRIVATE cxx_std_20)
+    add_test(NAME AJERRY_DSP_Foundation COMMAND AJERRY_DSP_Tests)
+endif()
 
 target_link_libraries(AJERRY
     PRIVATE
