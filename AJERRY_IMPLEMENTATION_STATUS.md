@@ -585,3 +585,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Add deterministic sample-rate/transport reset tests for worker generation, FIFO flushing and 60-second capture accounting.
 3. Measure worker queue lag, processing budget and pitch-result age at 44.1/48 kHz.
 4. Continue objective PSOLA formant/transient/stereo tests and the eight-stage bypass/automation/state/telemetry audit.
+
+
+## Work session checkpoint — 2026-12-06 (MPM freshness bound re-evaluated)
+
+- Re-inspected the live processor timestamp path: the worker timestamps each completed MPM frame at its newest source sample; the audio thread compares that timestamp to its own sample clock and also checks a stable generation snapshot.
+- The previous code used `2 * windowSize`, which silently expanded the freshness limit from 2048 samples to 3072 samples after the tracker window changed from 1024 to 1536. That widened stale-result acceptance without a measured justification.
+- Tightened the limit to `MpmPitchTracker::windowSize + MpmAnalysisWorker::hopSize` = 1536 + 512 = 2048 samples. This is about 46.44 ms at 44.1 kHz and 42.67 ms at 48 kHz. Future timestamps and wrong generations remain rejected. This is a rejection threshold only, not proof of end-to-end latency.
+- Updated the boundary tests to derive the limit from the actual window/hop constants, avoiding another stale literal if the tracker changes.
+- Updated `AJERRY_MASTER_REFERENCE_AND_LOGIC.txt` with the same normative rule and measurement requirement. No GUI change.
+- Commits: processor guard `732ce0a9`; boundary tests `2edef768`; master amendment committed in this batch.
+- **Validation NOT VERIFIED:** no build or test has run. Worker lag and real-host correction timing still require measurement.
+
+### Next ordered work
+1. Add lifecycle regression tests for sample-rate re-prepare and transport stop/start/seek, verifying worker generation changes and no stale pitch publication.
+2. Inspect and test the exact 60-second GATE and SPOT capture accounting and end-marker ordering.
+3. Add deterministic tests for MPM capture completion/cancellation and stale session/key candidate rejection.
+4. Measure worker queue age/CPU and SPOT latency at 44.1/48 kHz with 64/128/256/512 host blocks.
+5. Continue PSOLA formant/transient/stereo and all-stage bypass/automation/state/telemetry validation.
