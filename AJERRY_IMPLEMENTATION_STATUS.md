@@ -732,3 +732,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The tests construct ValueTree/XML state blobs and pass them through the actual processor's `setStateInformation()` path.
 - Commit: `88dbb0c5d4c5095d79a7765e0f2d1e38f27cd9a5`.
 - **Validation NOT VERIFIED:** these new state cases have not compiled or run. The test depends on the processor-linked test target and must be validated by an actual CMake build.
+
+
+### CI result for processor-state integration tests
+- Processor-linked CMake/test changes triggered VST3 run `47694304229` and locked-GUI run `47694304261`; both were retried (attempt 2).
+- Both retries again failed before runner allocation. Linux DSP/VST3, Windows VST3, and locked-GUI jobs all show `runner_id: 0`, zero steps, and no compiler or test output.
+- The AAX workflow `47694208765` was also retried and failed before runner allocation (zero steps); this does not establish whether the AAX SDK/configuration is valid.
+- Consequently, the new processor state round-trip/negative-state tests and plugin-linked test target remain unverified. Do not mark CI, VST3, AAX, or locked-GUI green.
