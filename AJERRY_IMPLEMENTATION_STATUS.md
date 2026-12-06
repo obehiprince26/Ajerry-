@@ -785,3 +785,31 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Corrected the stale DSP test comments that still described the superseded 1024-sample MPM window. The comments now match the implemented 1536-sample window, 512-sample hop, and explicit 45 Hz low-F0 coverage.
 - Commit: `e3f6c8089e3452491fec2e20cabbc2f940afe50a`.
 - This is documentation-only; it does not validate the DSP tests or alter runtime behavior.
+
+
+## Work session checkpoint — 2026-12-06 (current main re-audit)
+
+### Repository state
+- The current canonical `main` head is `cddc7be35afbe9a940d85779ff351497d7949c86` (the earlier `2f76bf3` checkpoint was superseded by the MPM test-documentation cleanup commit `e3f6c808` and its status update).
+- Re-read the current CMake target, processor state serialization, MPM worker queue publication, SPOT engine, and the latest DSP test additions.
+- The processor-state test uses the real `AJERRYAudioProcessor`; the restore path rebuilds from the current APVTS layout, defaults missing known parameters, ignores unknown IDs, clamps finite normalized values, and rejects malformed or unsupported-future-version blobs. This is a source audit only; compilation and execution remain unverified.
+
+### Latest CI evidence on the current main head
+- Push workflows triggered by `cddc7be35afbe9a940d85779ff351497d7949c86`: VST3 run `47696172972` and locked-GUI run `47696172966`.
+- Both failed before runner allocation. The VST3 jobs (Windows and Linux) and locked-GUI job all report `runner_id: 0`, zero executed steps, and no compiler/test output.
+- This is a GitHub-hosted runner allocation failure, not a compiler diagnostic. No source build, DSP test, VST3 artifact, or locked-GUI result can be called successful on this evidence.
+
+### Engineering decisions retained
+- Keep the eight-page GUI locked; this pass made no GUI/layout changes.
+- Keep LISTEN analysis isolated from the audible signal path and keep worker queues bounded/non-blocking on the audio thread.
+- Do not reduce the declared 50 ms SPOT latency to 10–15 ms by changing only the host latency number. The 45 Hz low-F0 two-period grain/look-ahead design must be redesigned and measured as a separate release blocker.
+- Do not reset a live SPSC FIFO concurrently from the audio callback; generation invalidation is the safe transport-reset mechanism while workers are running.
+
+### Next ordered actions
+1. Restore a working CI runner or provide a network-enabled build environment; compile the processor-linked DSP test target and resolve actual diagnostics.
+2. Execute all DSP regressions at 44.1/48 kHz and block sizes 64/128/256/512; tune formant/transient thresholds only from measured results.
+3. Redesign and measure SPOT low-F0 scheduling against the <=10 ms target (15 ms absolute ceiling), preserving transient pass-through, formants, stereo image, and dry/bypass alignment.
+4. Measure MPM queue lag and 60-second LISTEN lifecycle under sustained load, including overflow, cancellation, stop/start, and sample-rate reprepare.
+5. Complete VST3 host checks, locked-GUI verification, and AAX validation only where the licensed SDK and validator are available.
+
+**No new DSP runtime change is claimed in this checkpoint.** The work above is a current-source audit and CI diagnosis; all new tests and runtime behavior remain unverified until a real build/test run completes.
