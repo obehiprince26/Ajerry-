@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "Parameters.h"
 #include "DSP/MpmAnalysisWorker.h"
+#include "DSP/GateListenWorker.h"
 #include "DSP/SpotProEngine.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
@@ -117,11 +118,12 @@ private:
     float softenEnvelope[2] {};
     float softenBroadbandEnvelope[2] {};
     float doublerLfoPhase = 0.0f;
-    double gateListenSumSquares = 0.0;
-    float gateListenPeak = 0.0f;
-    // 2 dB fixed histogram used only during the one-minute GATE analysis.
-    // Percentile statistics avoid letting a single transient skew the suggestion.
-    std::array<std::uint64_t, 60> gateListenLevelHistogram {};
+    double gateListenFrameSumSquares = 0.0;
+    float gateListenFramePeak = 0.0f;
+    std::uint32_t gateListenFrameSamples = 0;
+    std::uint32_t gateCaptureSession = 0;
+    bool gateCaptureInProgress = false;
+    bool gateCaptureSubmitted = false;
     float compressorEnvelopeDb = -120.0f;
     float compressorPeakEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
@@ -148,6 +150,7 @@ private:
     juce::Reverb reverbProcessor;
     double activeSampleRate = 44100.0;
     ajerry::dsp::MpmAnalysisWorker mpmWorker;
+    ajerry::dsp::GateListenWorker gateWorker;
     ajerry::dsp::SpotProEngine spotProEngine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
