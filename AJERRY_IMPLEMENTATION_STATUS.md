@@ -563,3 +563,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Measure queue lag and pitch-result age under controlled 44.1/48 kHz, 64/128/256/512 block loads.
 4. Continue PSOLA formant/transient/stereo and eight-stage bypass/automation/state/telemetry tests.
 5. Verify locked GUI and final VST3/AAX builds on a functioning runner/host.
+
+
+### CI result for MPM worker test checkpoint
+- VST3 workflow `47692058244` and locked-GUI workflow `47692058233` were triggered by the MPM test change.
+- Both completed as failures before runner allocation. Windows and Linux build jobs and the locked-GUI job each report `runner_id: 0`, zero steps, and no compiler/test output.
+- The MPM worker regression test and this checkpoint are confirmed present on `main`; execution remains unverified. No test-pass or build-pass claim is made.
