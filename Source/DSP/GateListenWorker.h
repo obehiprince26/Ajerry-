@@ -1,0 +1,146 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <atomic>
+#include <cstdint>
+
+#include "GateListenStatistics.h"
+#include "SpscAudioFifo.h"
+
+namespace ajerry::dsp
+{
+
+// Dedicated GATE worker. The audio thread publishes one compact RMS/peak
+// feature per 10 ms frame; percentile sorting and dB decisions stay here.
+class GateListenWorker final : private juce::Thread
+{
+public:
+    GateListenWorker() : juce::Thread("AJERRY GATE analysis") {}
+    ~GateListenWorker() override { stop(); }
+
+    void start()
+    {
+        if (!isThreadRunning())
+            startThread();
+    }
+
+    void stop()
+    {
+        if (isThreadRunning())
+            stopThread(1000);
+        fifo_.resetWhenStopped();
+    }
+
+    void beginCapture(std::uint32_t session) noexcept
+    {
+        if (session == 0)
+            return;
+        failedSession_.store(0, std::memory_order_release);
+        Event event;
+        event.type = EventType::begin;
+        event.session = session;
+        if (!fifo_.push(event))
+            failedSession_.store(session, std::memory_order_release);
+    }
+
+    bool pushFrame(std::uint32_t session, float rms, float peak) noexcept
+    {
+        Event event;
+        event.type = EventType::frame;
+        event.session = session;
+        event.rms = rms;
+        event.peak = peak;
+        if (fifo_.push(event))
+            return true;
+        failedSession_.store(session, std::memory_order_release);
+        return false;
+    }
+
+    bool finishCapture(std::uint32_t session, bool complete) noexcept
+    {
+        Event event;
+        event.type = EventType::finish;
+        event.session = session;
+        event.complete = complete;
+        if (fifo_.push(event))
+            return true;
+        failedSession_.store(session, std::memory_order_release);
+        return false;
+    }
+
+    std::uint32_t completedSession() const noexcept
+    {
+        return completedSession_.load(std::memory_order_acquire);
+    }
+    std::uint32_t failedSession() const noexcept
+    {
+        return failedSession_.load(std::memory_order_acquire);
+    }
+    float noiseFloorDb() const noexcept { return noiseFloorDb_.load(std::memory_order_relaxed); }
+    float suggestedThresholdDb() const noexcept { return suggestedThresholdDb_.load(std::memory_order_relaxed); }
+    float suggestedRangeDb() const noexcept { return suggestedRangeDb_.load(std::memory_order_relaxed); }
+
+private:
+    enum class EventType : std::uint8_t { begin, frame, finish };
+
+    struct Event
+    {
+        EventType type = EventType::frame;
+        std::uint32_t session = 0;
+        float rms = 0.0f;
+        float peak = 0.0f;
+        bool complete = false;
+    };
+
+    void run() override
+    {
+        GateListenStatistics statistics;
+        Event event;
+        while (!threadShouldExit())
+        {
+            if (!fifo_.pop(event))
+            {
+                wait(1);
+                continue;
+            }
+
+            if (event.type == EventType::begin)
+            {
+                statistics.begin(event.session);
+                continue;
+            }
+
+            if (event.type == EventType::frame)
+            {
+                if (failedSession_.load(std::memory_order_acquire) != event.session)
+                    statistics.addRmsFrame(event.session, event.rms, event.peak);
+                continue;
+            }
+
+            if (!event.complete || failedSession_.load(std::memory_order_acquire) == event.session)
+            {
+                statistics.cancel(event.session);
+                continue;
+            }
+
+            const auto result = statistics.finish(event.session);
+            if (result.valid && failedSession_.load(std::memory_order_acquire) != event.session)
+            {
+                noiseFloorDb_.store(result.noiseFloorDb, std::memory_order_relaxed);
+                suggestedThresholdDb_.store(result.suggestedThresholdDb, std::memory_order_relaxed);
+                suggestedRangeDb_.store(result.suggestedRangeDb, std::memory_order_relaxed);
+                completedSession_.store(event.session, std::memory_order_release);
+            }
+        }
+    }
+
+    SpscAudioFifo<Event, 8192> fifo_;
+    std::atomic<std::uint32_t> completedSession_ { 0 };
+    std::atomic<std::uint32_t> failedSession_ { 0 };
+    std::atomic<float> noiseFloorDb_ { -120.0f };
+    std::atomic<float> suggestedThresholdDb_ { 0.0f };
+    std::atomic<float> suggestedRangeDb_ { -30.0f };
+};
+
+} // namespace ajerry::dsp
