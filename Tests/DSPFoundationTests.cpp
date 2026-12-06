@@ -185,6 +185,58 @@ void testSpotPsolaPitchCorrection()
         CHECK(std::isfinite(output[static_cast<size_t>(i)]));
 }
 
+
+template <double sampleRate>
+void testSpotPsolaLowF0Boundary()
+{
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 45.0f;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
+    using Engine = ajerry::dsp::SpotProEngine;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
+    double phase = 0.0;
+    int written = 0;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 2, false);
+        for (int i = 0; i < count; ++i)
+            output[static_cast<std::size_t>(written++)] = block.getSample(0, i);
+    }
+
+    const float expectedHz = inputHz * std::pow(2.0f,
+        Engine::computeTargetCents(inputHz, 0, 2) / 1200.0f);
+    const int begin = static_cast<int>(sampleRate * 2.0);
+    const int end = totalSamples - static_cast<int>(sampleRate * 0.25);
+    int crossings = 0;
+    for (int i = begin + 1; i < end; ++i)
+        if (output[static_cast<std::size_t>(i - 1)] <= 0.0f
+            && output[static_cast<std::size_t>(i)] > 0.0f)
+            ++crossings;
+
+    const float measuredHz = static_cast<float>(crossings) * static_cast<float>(sampleRate)
+                           / static_cast<float>(end - begin);
+    CHECK(std::abs(measuredHz - expectedHz) < 1.5f);
+    for (int i = begin; i < end; ++i)
+        CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
+}
+
 template <double sampleRate>
 void testSpotFixedLatency()
 {
@@ -786,6 +838,8 @@ int main()
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
     testSpotPsolaPitchCorrection<512>();
+    testSpotPsolaLowF0Boundary<rate441>();
+    testSpotPsolaLowF0Boundary<rate48>();
     testSpotFixedLatency<rate441>();
     testSpotFixedLatency<rate48>();
     testSpotDryAndBypassRemainFinite();
