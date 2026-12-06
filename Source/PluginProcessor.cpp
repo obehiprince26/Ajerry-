@@ -503,7 +503,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     }
 
-    gainReductionDb.store(compBypassed ? 0.0f : juce::jlimit(0.0f, 24.0f,
+    gainReductionDb.store(compBypassed ? 0.0f : juce::jlimit(0.0f, 12.0f,
         -juce::Decibels::gainToDecibels(
             juce::jmax(compressorGain * compressorPeakGain, 1.0e-6f), -120.0f)),
         std::memory_order_relaxed);
