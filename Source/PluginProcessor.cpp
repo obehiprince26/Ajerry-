@@ -370,7 +370,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // Coefficients are calculated once per block; the audio loop performs no allocation.
     const auto* hpParameter = eqHighPassParameter;
     const auto* lpParameter = eqLowPassParameter;
-    const auto* eqBypassParameter = eqBypassParameter;
+    const auto* eqBypassParameter = this->eqBypassParameter;
     const bool eqBypassed = eqBypassParameter != nullptr
         && eqBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float nyquistSafeMaximum = static_cast<float>(activeSampleRate * 0.45);
@@ -416,10 +416,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // COMP stage: linked detector, smooth gain reduction, and makeup gain.
-    const auto* compThresholdParameter = compThresholdParameter;
-    const auto* compRatioParameter = compRatioParameter;
-    const auto* compGainParameter = compGainParameter;
-    const auto* compBypassParameter = compBypassParameter;
+    const auto* compThresholdParameter = this->compThresholdParameter;
+    const auto* compRatioParameter = this->compRatioParameter;
+    const auto* compGainParameter = this->compGainParameter;
+    const auto* compBypassParameter = this->compBypassParameter;
     const bool compBypassed = compBypassParameter != nullptr
         && compBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float compThresholdDb = compThresholdParameter != nullptr
@@ -470,9 +470,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // SOFTEN stage: gentle, mode-scaled saturation with level normalization.
     // This is a lightweight real-time soft-knee stage; no allocation or locking occurs here.
-    const auto* softenAmountParameter = softenAmountParameter;
-    const auto* softenModeParameter = softenModeParameter;
-    const auto* softenBypassParameter = softenBypassParameter;
+    const auto* softenAmountParameter = this->softenAmountParameter;
+    const auto* softenModeParameter = this->softenModeParameter;
+    const auto* softenBypassParameter = this->softenBypassParameter;
     const bool softenBypassed = softenBypassParameter != nullptr
         && softenBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float softenAmount = juce::jlimit(0.0f, 1.0f,
@@ -498,9 +498,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // DELAY stage: preallocated circular buffer, adjustable 10-1000 ms tap,
     // wet/dry mix, and a conservative fixed feedback path for audible repeats.
-    const auto* delayTimeParameter = delayTimeParameter;
-    const auto* delayAmountParameter = delayAmountParameter;
-    const auto* delayBypassParameter = delayBypassParameter;
+    const auto* delayTimeParameter = this->delayTimeParameter;
+    const auto* delayAmountParameter = this->delayAmountParameter;
+    const auto* delayBypassParameter = this->delayBypassParameter;
     const bool delayBypassed = delayBypassParameter != nullptr
         && delayBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float delayTimeMs = juce::jlimit(10.0f, 1000.0f,
@@ -538,9 +538,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // DOUBLER stage: short stereo offsets create width without changing pitch.
     // The selected mode adjusts the two delay taps; all storage is preallocated.
-    const auto* doublerMixParameter = doublerMixParameter;
-    const auto* doublerModeParameter = doublerModeParameter;
-    const auto* doublerBypassParameter = doublerBypassParameter;
+    const auto* doublerMixParameter = this->doublerMixParameter;
+    const auto* doublerModeParameter = this->doublerModeParameter;
+    const auto* doublerBypassParameter = this->doublerBypassParameter;
     const bool doublerBypassed = doublerBypassParameter != nullptr
         && doublerBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float doublerWet = juce::jlimit(0.0f, 1.0f,
@@ -590,9 +590,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // REVERB stage: JUCE's stereo reverb with room-dependent decay and damping.
-    const auto* reverbRoomParameter = reverbRoomParameter;
-    const auto* reverbAmountParameter = reverbAmountParameter;
-    const auto* reverbBypassParameter = reverbBypassParameter;
+    const auto* reverbRoomParameter = this->reverbRoomParameter;
+    const auto* reverbAmountParameter = this->reverbAmountParameter;
+    const auto* reverbBypassParameter = this->reverbBypassParameter;
     const bool reverbBypassed = reverbBypassParameter != nullptr
         && reverbBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     const float reverbWet = juce::jlimit(0.0f, 1.0f,
