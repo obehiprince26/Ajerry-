@@ -491,7 +491,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? static_cast<int>(softenModeParameter->load(std::memory_order_relaxed)) : 1;
     const float modeDrive = softenMode == 0 ? 2.2f : softenMode == 2 ? 1.45f : 1.8f;
     const float softenDrive = 1.0f + softenAmount * (modeDrive - 1.0f);
-    const float softenNormaliser = std::tanh(softenDrive);
+    // Unity small-signal gain: dividing by drive avoids the quiet-vocal
+    // level lift caused by normalising against tanh(drive).
+    const float softenNormaliser = softenDrive;
     if (!softenBypassed && softenAmount > 0.0f)
     {
         for (int channel = 0; channel < inputChannels; ++channel)
