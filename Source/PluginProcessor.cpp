@@ -72,10 +72,13 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     doublerBuffer.clear();
     doublerWritePosition = 0;
     reverbProcessor.reset();
-    eqHighPassSmoothed = eqHighPassParameter != nullptr
-        ? eqHighPassParameter->load(std::memory_order_relaxed) : 80.0f;
-    eqLowPassSmoothed = eqLowPassParameter != nullptr
-        ? eqLowPassParameter->load(std::memory_order_relaxed) : 16000.0f;
+    const float eqInitialMaximum = static_cast<float>(juce::jmax(20.0, activeSampleRate * 0.45));
+    eqHighPassSmoothed = juce::jlimit(20.0f, eqInitialMaximum,
+        eqHighPassParameter != nullptr
+            ? eqHighPassParameter->load(std::memory_order_relaxed) : 80.0f);
+    eqLowPassSmoothed = juce::jlimit(20.0f, eqInitialMaximum,
+        eqLowPassParameter != nullptr
+            ? eqLowPassParameter->load(std::memory_order_relaxed) : 16000.0f);
     for (int band = 0; band < 4; ++band)
     {
         eqGainSmoothed[static_cast<size_t>(band)] = eqBandParameters[band][0] != nullptr
