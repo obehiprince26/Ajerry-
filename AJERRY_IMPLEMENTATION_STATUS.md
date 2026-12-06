@@ -514,3 +514,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Measure MPM CPU/queue lag with the 1536/512 configuration and verify 45 Hz at both sample rates.
 3. Add worker event-protocol tests for GATE/MPM cancellation, overflow, stale generations and exact 60-second completion.
 4. Complete objective formant/transient and all-stage bypass/automation/preset/telemetry/locked-GUI acceptance.
+
+
+## CI infrastructure checkpoint — 2026-12-06
+
+- Latest VST3 build run `47690470500`: both Windows and Linux jobs completed as failures with `runner_id: 0` and zero steps.
+- Latest locked-GUI run `47690470601`: job failed with `runner_id: 0` and zero steps.
+- Therefore the current CI failures provide no compiler, linker, test, or GUI-verification diagnostics. Do not treat them as source failures or as successful validation. The source and workflow edits remain committed but unbuilt.
+- Current main-branch verification paths: `build.yml` (VST3 + DSP tests + Linux compile), `verify-vst3-locked-gui.yml` (now includes main), and `build-aax.yml` (SDK-gated AAX format).
