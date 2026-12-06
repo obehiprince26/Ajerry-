@@ -42,10 +42,10 @@ public:
         completedSession_.store(0, std::memory_order_release);
     }
 
-    void beginCapture(std::uint32_t session) noexcept
+    bool beginCapture(std::uint32_t session) noexcept
     {
         if (session == 0)
-            return;
+            return false;
         failedSession_.store(0, std::memory_order_release);
         activeSession_.store(session, std::memory_order_release);
         Event event;
@@ -56,7 +56,9 @@ public:
         {
             failedSession_.store(session, std::memory_order_release);
             activeSession_.store(0, std::memory_order_release);
+            return false;
         }
+        return true;
     }
 
     bool pushFrame(std::uint32_t session, float rms, float peak) noexcept
@@ -165,6 +167,13 @@ private:
                 suggestedRangeDb_.store(result.suggestedRangeDb, std::memory_order_relaxed);
                 if (event.generation == sessionGeneration_.load(std::memory_order_acquire))
                     completedSession_.store(event.session, std::memory_order_release);
+            }
+            else if (event.generation == sessionGeneration_.load(std::memory_order_acquire))
+            {
+                // A consumed end marker that fails statistics validation must
+                // be observable by the processor; otherwise it can wait forever
+                // for a completion that the worker will never publish.
+                failedSession_.store(event.session, std::memory_order_release);
             }
             if (activeSession_.load(std::memory_order_acquire) == event.session)
                 activeSession_.store(0, std::memory_order_release);
