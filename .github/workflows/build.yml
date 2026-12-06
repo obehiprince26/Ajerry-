@@ -2,7 +2,7 @@ name: Build AJERRY VST3
 
 on:
   push:
-    branches: [ main, gui/master-reference-alignment, dsp/mpm-analysis-foundation ]
+    branches: [ main, gui/master-reference-alignment, dsp/mpm-analysis-foundation, dsp/spot-pro-streaming-psola ]
   workflow_dispatch:
 
 jobs:
