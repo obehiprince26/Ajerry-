@@ -45,7 +45,9 @@ public:
     // not reset the continuous MPM tracker.
     void resetSession() noexcept
     {
-        sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+        const auto newGeneration = sessionGeneration_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        lastConsumedSamplePosition_.store(0, std::memory_order_relaxed);
+        lastConsumedGeneration_.store(newGeneration, std::memory_order_release);
         activeCaptureSession_.store(0, std::memory_order_release);
         frequencyHz_.store(0.0f, std::memory_order_release);
         clarity_.store(0.0f, std::memory_order_release);
@@ -202,7 +204,10 @@ private:
 
     void recordQueueLag(std::uint64_t queuedPosition) noexcept
     {
-        const auto consumed = lastConsumedSamplePosition_.load(std::memory_order_acquire);
+        const auto generation = sessionGeneration_.load(std::memory_order_acquire);
+        const auto consumedGeneration = lastConsumedGeneration_.load(std::memory_order_acquire);
+        const auto consumed = consumedGeneration == generation
+            ? lastConsumedSamplePosition_.load(std::memory_order_acquire) : 0;
         const auto lag = queuedPosition >= consumed ? queuedPosition - consumed : 0;
         auto maximum = maximumQueueLagSamples_.load(std::memory_order_relaxed);
         while (lag > maximum
@@ -469,8 +474,12 @@ private:
             if (sample.generation != currentGeneration)
                 continue;
 
-            if (!sample.captureEnd)
-                lastConsumedSamplePosition_.store(sample.samplePosition, std::memory_order_release);
+            if (!sample.captureEnd
+                && sample.generation == sessionGeneration_.load(std::memory_order_acquire))
+            {
+                lastConsumedSamplePosition_.store(sample.samplePosition, std::memory_order_relaxed);
+                lastConsumedGeneration_.store(sample.generation, std::memory_order_release);
+            }
 
             if (sample.generation != activeGeneration)
             {
@@ -614,6 +623,7 @@ private:
     std::atomic<bool> hasPitch_ { false };
     std::atomic<std::uint64_t> pitchSamplePosition_ { 0 };
     std::atomic<std::uint64_t> lastConsumedSamplePosition_ { 0 };
+    std::atomic<std::uint32_t> lastConsumedGeneration_ { 0 };
     std::atomic<std::uint64_t> maximumQueueLagSamples_ { 0 };
     std::atomic<std::uint32_t> pitchGeneration_ { 0 };
     std::atomic<int> candidateKey_ { -1 };
