@@ -20,6 +20,9 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
+    mpmWorker.setSampleRate(activeSampleRate);
+    mpmWorker.resetSession();
+    mpmWorker.start();
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
     delayBuffer.clear();
@@ -61,6 +64,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 
 void AJERRYAudioProcessor::releaseResources()
 {
+    mpmWorker.stop();
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
@@ -137,11 +141,27 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         previousBeatFrameEnergy = 0.0f;
         spotSamplesCaptured = 0;
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
+        mpmWorker.resetSession();
+        spotPitchHz.store(0.0f, std::memory_order_relaxed);
+        spotPitchClarity.store(0.0f, std::memory_order_relaxed);
     }
     // Stopping LISTEN must retain the completed result and lock. A fresh LISTEN
     // request performs the reset above on the audio thread before capturing again.
     const bool spotCaptureActive = spotListening
         && !spotAnalysisLocked.load(std::memory_order_relaxed);
+    // Send mono input to the bounded MPM worker FIFO. No pitch tracking,
+    // allocation, locks, or waiting occur on the audio thread.
+    if (spotCaptureActive)
+    {
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            float mono = 0.0f;
+            for (int channel = 0; channel < inputChannels; ++channel)
+                mono += buffer.getReadPointer(channel)[sample];
+            if (inputChannels > 0)
+                mpmWorker.push(mono / static_cast<float>(inputChannels));
+        }
+    }
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
     const auto captureLimit = static_cast<std::uint64_t>(std::max(1.0, activeSampleRate * 60.0));
     const int spotSamplesThisBlock = spotCaptureActive
@@ -258,6 +278,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             spotListenEnabled.store(false, std::memory_order_release);
         }
     }
+
+    spotPitchHz.store(mpmWorker.frequencyHz(), std::memory_order_relaxed);
+    spotPitchClarity.store(mpmWorker.clarity(), std::memory_order_relaxed);
 
     // First live DSP stage: GATE threshold and range are read lock-free from APVTS.
     // Attack/release are automatic as specified by the master reference.
