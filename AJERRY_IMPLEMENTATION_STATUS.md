@@ -88,3 +88,16 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Re-run attempt 3 of workflow `47677841263` also completed as failure before any job steps were reported. The job still exposes no steps or compiler output.
 - The Actions startup blocker is therefore still unresolved. Do not label this as a C++ compile failure.
 - Proceed to the next source task (GATE LISTEN worker-thread analysis) as a separate bounded change, while keeping build validation explicitly blocked until a runner produces logs.
+
+
+## Work session checkpoint — 2026-12-06 17:50 UTC
+
+### CI retry
+- Re-ran failed job for workflow run `47678230632` (attempt 3).
+- GitHub again reported the job as failed with no runner steps and no downloadable job log. This remains an Actions infrastructure/startup blocker; there is still no evidence of a C++ compiler error.
+
+### GATE statistics foundation added
+- Added `Source/DSP/GateListenStatistics.h`, a fixed-capacity, allocation-free storage helper intended to be owned and called by the analysis worker.
+- It accepts exactly 6,000 10 ms RMS-frame values for a 60-second capture, rejects wrong-session, non-finite, negative, extra, and incomplete input, and calculates the nearest-rank 10th percentile on `finish()`.
+- Added deterministic tests for 44.1 kHz / 48 kHz exact capture sample counts, 10 ms frame sizes, 10th-percentile selection, session mismatch, overrun, cancellation, and incomplete capture.
+- This is a tested statistics foundation only. It is NOT yet wired into the processor/worker, and the existing GATE audio-callback histogram remains an open defect. Do not mark GATE LISTEN complete until queue publication, worker ownership, cancellation/reset integration, and end-to-end tests are complete.
