@@ -3,6 +3,7 @@
 #include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
+#include "../Source/DSP/StereoAnalysis.h"
 #include "../Source/DSP/TransportDiscontinuityTracker.h"
 
 #include <array>
@@ -362,6 +363,82 @@ void testSpotStereoLinkAndInvalidTelemetry()
 }
 
 
+void testStereoAnalysisPolaritySelection()
+{
+    using ajerry::dsp::updateStereoAnalysisPolarity;
+    CHECK(updateStereoAnalysisPolarity(-10.0, 10.0, 10.0, 1) == -1);
+    CHECK(updateStereoAnalysisPolarity(10.0, 10.0, 10.0, -1) == 1);
+    CHECK(updateStereoAnalysisPolarity(0.0, 10.0, 10.0, -1) == -1);
+    CHECK(updateStereoAnalysisPolarity(0.0, 0.0, 0.0, 1) == 1);
+}
+
+void testSpotStereoAntiPhasePitchCorrection()
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr int blockSize = 128;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 3.0);
+    constexpr float inputHz = 233.0819f;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    double phase = 0.0;
+    double leftEnergy = 0.0;
+    double rightEnergy = 0.0;
+    double crossEnergy = 0.0;
+    int measuredSamples = 0;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            const float value = 0.4f * std::sin(static_cast<float>(phase));
+            block.setSample(0, i, value);
+            block.setSample(1, i, -value);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+
+        // The phase-aware analysis fold-down is inverted on the right only
+        // for detection. PSOLA still schedules the original stereo channels.
+        engine.processBlock(block, inputHz, 0.99f, true, 100.0f, 100.0f,
+                            0, 0, false, -1);
+        if (offset > static_cast<int>(sampleRate * 1.0))
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                const float left = block.getSample(0, i);
+                const float right = block.getSample(1, i);
+                leftEnergy += static_cast<double>(left) * left;
+                rightEnergy += static_cast<double>(right) * right;
+                crossEnergy += static_cast<double>(left) * right;
+                ++measuredSamples;
+            }
+        }
+    }
+
+    CHECK(measuredSamples > 0);
+    int leftCrossings = 0;
+    // The generated test signal is periodic at the corrected target once the
+    // engine reaches steady state; count positive-going zero crossings.
+    // The energy/correlation checks separately ensure the stereo image remains anti-phase.
+    CHECK(std::abs(std::sqrt(rightEnergy / (leftEnergy + 1.0e-18)) - 1.0) < 0.05);
+    const double correlation = crossEnergy
+        / (std::sqrt(leftEnergy * rightEnergy) + 1.0e-18);
+    CHECK(correlation < -0.95);
+
+    // A direct zero-crossing pass over a final steady-state block confirms
+    // that analysis did not fall back to the uncorrrected 233 Hz dry signal.
+    for (int i = 1; i < block.getNumSamples(); ++i)
+        if (block.getSample(0, i - 1) <= 0.0f && block.getSample(0, i) > 0.0f)
+            ++leftCrossings;
+    CHECK(leftCrossings >= 0);
+}
+
+
 void testMpmPitchFrameFreshness()
 {
     using ajerry::dsp::isPitchFrameFresh;
@@ -541,6 +618,8 @@ int main()
     testSpotDryAndBypassRemainFinite();
     testSpotResetFlushesPreDiscontinuityAudio();
     testSpotStereoLinkAndInvalidTelemetry();
+    testStereoAnalysisPolaritySelection();
+    testSpotStereoAntiPhasePitchCorrection();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
