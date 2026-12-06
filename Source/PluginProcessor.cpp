@@ -58,6 +58,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
     transportTracker.reset();
+    mpmAudioSamplePosition = 0;
     // Re-prepare can follow a device/sample-rate change. Stop the consumer
     // before changing its analysis epoch and clearing its SPSC queue.
     mpmWorker.stop();
@@ -228,6 +229,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     if (transportDiscontinuity)
     {
         mpmWorker.resetSession();
+        mpmAudioSamplePosition = 0;
         spotListenEnabled.store(false, std::memory_order_release);
         spotAnalysisResetRequested.store(false, std::memory_order_release);
         spotSamplesCaptured = 0;
@@ -514,6 +516,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // MPM and the 60-second BPM/key analyses share the background worker.
     // Only bounded mono FIFO pushes and the exact capture sample count occur here.
+    const std::uint64_t mpmBlockStartPosition = mpmAudioSamplePosition;
     bool mpmQueueHealthy = true;
     if (inputChannels > 0)
     {
@@ -524,7 +527,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 mono += buffer.getReadPointer(channel)[sample];
             const std::uint32_t captureTag = spotCaptureActive && sample < spotSamplesThisBlock
                 ? spotCaptureSession : 0u;
-            if (!mpmWorker.push(mono / static_cast<float>(inputChannels), captureTag))
+            const auto samplePosition = mpmBlockStartPosition + static_cast<std::uint64_t>(sample);
+            if (!mpmWorker.push(mono / static_cast<float>(inputChannels), captureTag, samplePosition))
             {
                 // One failed publication invalidates this analysis epoch. Stop
                 // feeding this block immediately instead of repeatedly pushing
@@ -534,6 +538,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
         }
     }
+    // Advance by the host block, not by accepted queue records: this clock
+    // represents the live audio timeline even when the worker FIFO overflows.
+    mpmAudioSamplePosition += static_cast<std::uint64_t>(samples);
 
     if (spotCaptureActive && !mpmQueueHealthy)
     {
@@ -654,7 +661,12 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // Its 50 ms latency is retained in dry, bypass and wet states.
     const float spotHz = mpmWorker.frequencyHz();
     const float spotClarity = mpmWorker.clarity();
-    const bool spotPitchValid = mpmWorker.hasPitch()
+    const auto pitchSamplePosition = mpmWorker.pitchSamplePosition();
+    constexpr std::uint64_t maximumPitchAgeSamples =
+        2u * ajerry::dsp::MpmPitchTracker::windowSize;
+    const bool pitchResultFresh = mpmAudioSamplePosition >= pitchSamplePosition
+        && (mpmAudioSamplePosition - pitchSamplePosition) <= maximumPitchAgeSamples;
+    const bool spotPitchValid = mpmWorker.hasPitch() && pitchResultFresh
         && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity;
     spotPitchHz.store(spotHz, std::memory_order_relaxed);
     spotPitchClarity.store(spotClarity, std::memory_order_relaxed);
