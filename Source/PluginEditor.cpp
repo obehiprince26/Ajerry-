@@ -161,8 +161,9 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         audioProcessor.spotListenEnabled.store(listening, std::memory_order_relaxed);
         if (listening)
         {
-            audioProcessor.detectedBpm.store(0.0f, std::memory_order_relaxed);
-            audioProcessor.beatConfidence.store(0.0f, std::memory_order_relaxed);
+            // Keep the previous completed 60-second result visible while the
+            // next capture runs. The audio thread resets only the in-progress
+            // session; it publishes a replacement after the new full minute.
             audioProcessor.spotAnalysisLocked.store(false, std::memory_order_release);
             audioProcessor.spotAnalysisResetRequested.store(true, std::memory_order_release);
         }
