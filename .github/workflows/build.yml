@@ -18,8 +18,11 @@ jobs:
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build VST3 target
-        run: cmake --build build --config Release --target AJERRY_VST3 --parallel
+      - name: Build VST3 and DSP test targets
+        run: cmake --build build --config Release --target AJERRY_VST3 AJERRY_DSP_Tests --parallel
+
+      - name: Run DSP foundation tests
+        run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
