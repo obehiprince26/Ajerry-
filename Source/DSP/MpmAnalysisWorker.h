@@ -116,7 +116,11 @@ public:
             if (pendingCapture != 0)
                 failedCaptureSession_.store(pendingCapture, std::memory_order_release);
 
-            sessionGeneration_.fetch_add(1, std::memory_order_acq_rel);
+            const auto newGeneration =
+                sessionGeneration_.fetch_add(1, std::memory_order_acq_rel) + 1;
+            lastConsumedSamplePosition_.store(0, std::memory_order_relaxed);
+            lastConsumedGeneration_.store(newGeneration, std::memory_order_release);
+            maximumQueueLagSamples_.store(0, std::memory_order_release);
             activeCaptureSession_.store(0, std::memory_order_release);
             frequencyHz_.store(0.0f, std::memory_order_release);
             clarity_.store(0.0f, std::memory_order_release);
