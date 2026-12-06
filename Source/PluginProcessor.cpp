@@ -105,6 +105,8 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     beatConfidence.store(0.0f, std::memory_order_relaxed);
     beatOnsetHistory.fill(0.0f);
     spotCaptureSession = 0;
+    spotCaptureInProgress = false;
+    hasCompletedSpotAnalysis = false;
     mpmWorker.clearKeyCandidate();
     spotCandidateKey.store(-1, std::memory_order_relaxed);
     spotCandidateScale.store(0, std::memory_order_relaxed);
@@ -215,19 +217,30 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         previousBeatFrameEnergy = 0.0f;
         pendingDetectedBpm = 0.0f;
         pendingBeatConfidence = 0.0f;
-        detectedBpm.store(0.0f, std::memory_order_relaxed);
-        beatConfidence.store(0.0f, std::memory_order_relaxed);
         spotSamplesCaptured = 0;
+        spotCaptureInProgress = true;
+        // Preserve the last completed BPM/confidence result until this new
+        // 60-second capture is finalised. Keep MPM pitch tracking continuous.
         spotAnalysisLocked.store(false, std::memory_order_relaxed);
-        // Keep MPM continuous across LISTEN sessions; the master requires live
-        // pitch tracking/correction before, during and after the 60-second capture.
-        spotPitchHz.store(0.0f, std::memory_order_relaxed);
-        spotPitchClarity.store(0.0f, std::memory_order_relaxed);
     }
     // Stopping LISTEN must retain the completed result and lock. A fresh LISTEN
     // request performs the reset above on the audio thread before capturing again.
+    // A cancelled LISTEN session is discarded; it cannot replace the previous
+    // completed BPM/confidence result or leave a partial key candidate.
+    if (spotCaptureInProgress && !spotListening
+        && !spotAnalysisLocked.load(std::memory_order_relaxed))
+    {
+        spotCaptureInProgress = false;
+        mpmWorker.beginKeyCapture(0);
+        spotCandidateKey.store(-1, std::memory_order_relaxed);
+        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+        spotCandidateKeyValid.store(false, std::memory_order_release);
+        spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
+    }
     const bool spotCaptureActive = spotListening
         && !spotAnalysisLocked.load(std::memory_order_relaxed);
+
     const int beatFrameLength = juce::jmax(1, static_cast<int>(std::round(activeSampleRate * 0.01)));
     const auto captureLimit = static_cast<std::uint64_t>(std::max(1.0, activeSampleRate * 60.0));
     const int spotSamplesThisBlock = spotCaptureActive
@@ -360,6 +373,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             // Publish only after the complete 60-second listening window.
             detectedBpm.store(pendingDetectedBpm, std::memory_order_release);
             beatConfidence.store(pendingBeatConfidence, std::memory_order_release);
+            hasCompletedSpotAnalysis = true;
+            spotCaptureInProgress = false;
             spotAnalysisLocked.store(true, std::memory_order_release);
             spotListenEnabled.store(false, std::memory_order_release);
         }
