@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace ajerry::dsp
@@ -131,6 +132,7 @@ public:
                       bool bypass) noexcept
     {
         const int channels = std::min(buffer.getNumChannels(), kMaxChannels);
+        activeChannels_ = std::max(1, channels);
         const int samples = buffer.getNumSamples();
         if (channels <= 0 || samples <= 0 || inputRingSize_ <= 0 || outputRingSize_ <= 0)
             return;
@@ -158,12 +160,9 @@ public:
             const float requestedPeriod = static_cast<float>(sampleRate_) / detectedHz;
             if (std::isfinite(requestedPeriod))
                 sourcePeriod_ += (requestedPeriod - sourcePeriod_) * 0.20f;
-            invalidSamples_ = 0;
         }
         else
         {
-            invalidSamples_ = std::min(invalidSamples_ + samples,
-                static_cast<int>(sampleRate_ * 0.050));
             // Invalid/unvoiced frames are never used to create new grains.
             haveAnalysisMark_ = false;
             haveSourceMark_ = false;
@@ -263,7 +262,10 @@ private:
         if (absoluteSample < 0)
             return 0.0f;
         const size_t index = ringIndex(absoluteSample, inputRingSize_);
-        return 0.5f * (inputRing_[0][index] + inputRing_[1][index]);
+        float sum = 0.0f;
+        for (int ch = 0; ch < activeChannels_; ++ch)
+            sum += inputRing_[static_cast<size_t>(ch)][index];
+        return sum / static_cast<float>(activeChannels_);
     }
 
     bool findWaveformEpoch(double expected, int radius, double& epoch) const noexcept
@@ -414,7 +416,7 @@ private:
     double nextSynthesisSourceTime_ = 0.0;
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
-    int invalidSamples_ = 0;
+    int activeChannels_ = 2;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amountSmoother_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> activeSmoother_;
