@@ -12,6 +12,8 @@ namespace ajerry::dsp
 class MpmAnalysisWorker final : private juce::Thread
 {
 public:
+    static constexpr std::size_t hopSize = MpmPitchTracker::windowSize / 4;
+
     MpmAnalysisWorker() : juce::Thread("AJERRY MPM analysis") {}
     ~MpmAnalysisWorker() override { stopThread(1000); }
 
@@ -104,7 +106,12 @@ private:
                     clarity_.store(result.clarity, std::memory_order_relaxed);
                     hasPitch_.store(result.valid, std::memory_order_release);
                 }
-                filled = 0;
+                // Keep a 1024-sample analysis window but advance by 256 samples.
+                // This gives a fresh estimate every ~5.8 ms at 44.1 kHz without
+                // increasing the audio-thread workload or allocating memory.
+                std::move(frame.begin() + static_cast<std::ptrdiff_t>(hopSize),
+                          frame.end(), frame.begin());
+                filled = frame.size() - hopSize;
             }
         }
     }
