@@ -267,3 +267,18 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Added impulse-through-unvoiced/dry-path tests at 44.1 kHz and 48 kHz. They assert the engine's configured 50 ms latency in samples and verify that both stereo channels emerge at exactly that sample offset without level or polarity change.
 - Test commit: 66c79ec0dc99195e75f3cbd7d1573f7589e3aaea.
 - These tests are committed but have not executed because GitHub Actions continues to fail before runner allocation.
+
+## Work session checkpoint — 2026-12-06 (GATE failed-capture cleanup)
+
+### GATE LISTEN callback cleanup
+- Found that a failed GATE frame publication stopped LISTEN but retained the partial capture sample count and any unfinished 10 ms frame accumulator. The same stale local state could remain if the 60-second boundary was reached with an unexpected partial frame or the ordered finish marker was rejected.
+- Updated processBlock() to clear the in-progress frame sum, linked peak, frame sample count, visible capture count, submitted/in-progress flags, and analysis-complete flag on those failure paths.
+- This prevents failed or incomplete analysis from leaving stale progress visible or carrying partial frame data into the next capture.
+- Commit: 642e66cc47ebf988c319071664b5ae869762a3a0.
+- No GUI layout or master reference change.
+- Validation NOT VERIFIED: Actions has not yet produced a runner/compiler/test log for this source revision.
+
+### Next implementation task
+1. Add deterministic coverage for the GATE begin/frame/finish/cancel/overflow lifecycle and stale-session handling, not just the statistics helper.
+2. Continue MPM capture/session and live-pitch recovery verification.
+3. Continue PSOLA quality/latency/stereo and eight-stage/preset/automation/telemetry audits.
