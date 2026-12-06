@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <iterator>
 #include <cmath>
+#include <juce_gui_extra/juce_gui_extra.h>
 
 namespace
 {
@@ -519,19 +520,56 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     loadPresetButton.setLookAndFeel(&flatButtonLookAndFeel);
     savePresetButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
     loadPresetButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
-    savePresetButton.setTooltip("Save all current AJERRY parameter values to the temporary preset slot");
-    loadPresetButton.setTooltip("Restore the values saved in the temporary preset slot");
+    savePresetButton.setTooltip("Save all eight AJERRY stages as a named preset on this computer");
+    loadPresetButton.setTooltip("Load a previously saved AJERRY preset");
     savePresetButton.onClick = [this]
     {
-        savedPresetState = audioProcessor.parameters.copyState();
-        loadPresetButton.setEnabled(savedPresetState.isValid());
+        const auto presetDirectory = juce::File::getSpecialLocation(
+            juce::File::userApplicationDataDirectory).getChildFile("AJERRY").getChildFile("Presets");
+        presetDirectory.createDirectory();
+        presetFileChooser = std::make_unique<juce::FileChooser>(
+            "Save AJERRY Preset", presetDirectory.getChildFile("My Vocal Preset.ajerry"), "*.ajerry");
+        presetFileChooser->launchAsync(
+            juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                auto file = chooser.getResult();
+                if (file == juce::File{}) return;
+                if (!file.hasFileExtension("ajerry"))
+                    file = file.withFileExtension(".ajerry");
+                auto state = audioProcessor.parameters.copyState();
+                state.setProperty("presetName", file.getFileNameWithoutExtension(), nullptr);
+                if (const auto xml = state.createXml(); xml != nullptr && file.replaceWithText(xml->toString()))
+                {
+                    currentPresetName = file.getFileNameWithoutExtension();
+                    repaint();
+                }
+            });
     };
     loadPresetButton.onClick = [this]
     {
-        if (savedPresetState.isValid())
-            audioProcessor.parameters.replaceState(savedPresetState.createCopy());
+        const auto presetDirectory = juce::File::getSpecialLocation(
+            juce::File::userApplicationDataDirectory).getChildFile("AJERRY").getChildFile("Presets");
+        presetDirectory.createDirectory();
+        presetFileChooser = std::make_unique<juce::FileChooser>(
+            "Load AJERRY Preset", presetDirectory, "*.ajerry");
+        presetFileChooser->launchAsync(
+            juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult();
+                if (!file.existsAsFile()) return;
+                const auto xml = juce::XmlDocument::parse(file);
+                if (xml == nullptr || !xml->hasTagName(audioProcessor.parameters.state.getType()))
+                    return;
+                auto state = juce::ValueTree::fromXml(*xml);
+                if (!state.isValid()) return;
+                audioProcessor.parameters.replaceState(state);
+                currentPresetName = state.getProperty("presetName", file.getFileNameWithoutExtension()).toString();
+                repaint();
+            });
     };
-    loadPresetButton.setEnabled(false);
+    loadPresetButton.setEnabled(true);
     addAndMakeVisible(savePresetButton);
     addAndMakeVisible(loadPresetButton);
 
@@ -771,7 +809,8 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawLine(1.0f, 778.0f, 999.0f, 778.0f, 1.0f);
     g.setFont(uiFont(11));
     g.setColour(gold);
-    g.drawText("[PRESET 1: ---]", 300, 783, 290, 20, juce::Justification::centredRight);
+    g.drawText("[PRESET 1: " + currentPresetName + "]", 300, 783, 290, 20,
+               juce::Justification::centredRight);
 }
 
 void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
@@ -1128,16 +1167,9 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.setFont(uiFont(11));
     g.setColour(gold);
     g.drawText("LEARNING METER", 35, 435, 224, 20, juce::Justification::centred);
-    // EQ learning feedback follows the four EQ gain settings, not input loudness.
-    float maximumBandChangeDb = 0.0f;
-    const char* learningBands[] { "low", "lowmid", "mid", "high" };
-    for (const auto* band : learningBands)
-        if (const auto* gain = audioProcessor.parameters.getRawParameterValue(
-                juce::String("eq.") + band + ".gain"))
-            maximumBandChangeDb = juce::jmax(maximumBandChangeDb,
-                std::abs(gain->load(std::memory_order_relaxed)));
-    const float eqLearningPosition = 0.25f + 0.75f * juce::jlimit(0.0f, 1.0f,
-                                                                  maximumBandChangeDb / 12.0f);
+    // Meter position is published by the audio thread from post-EQ headroom
+    // and the active gain/Q profile; it is not a copy of a knob position.
+    const float eqLearningPosition = audioProcessor.eqLearningPosition.load(std::memory_order_relaxed);
     drawLearningMeter(g, { 42, 485, 210, 16 }, eqLearningPosition);
     g.setFont(uiFont(9));
     g.setColour(juce::Colours::white);
@@ -1276,11 +1308,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - SOFTENING QUALITY");
-    const auto* softenAmount = audioProcessor.parameters.getRawParameterValue(AjerryParameters::softenAmount);
-    const float softenValue = softenAmount != nullptr
-        ? softenAmount->load(std::memory_order_relaxed) : 50.0f;
-    const float softenLearningPosition = 0.25f + 0.75f * juce::jlimit(
-        0.0f, 1.0f, std::abs(softenValue - 50.0f) / 50.0f);
+    const float softenLearningPosition = audioProcessor.softenLearningPosition.load(std::memory_order_relaxed);
     drawLearningMeter(g, { 150, 660, 690, 16 }, softenLearningPosition);
     drawFooter(g, "Step 5 of 8 - AJERRY SOFTEN PRO - MODE picks source - AMOUNT softens harshness");
 }
@@ -1294,12 +1322,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - DOUBLER WIDTH QUALITY");
-    const auto* doublerMix = audioProcessor.parameters.getRawParameterValue(AjerryParameters::doublerMix);
-    const float doublerValue = doublerMix != nullptr
-        ? doublerMix->load(std::memory_order_relaxed) : 60.0f;
-    const float doublerLearningPosition = doublerValue <= 60.0f
-        ? 0.25f * juce::jlimit(0.0f, 1.0f, doublerValue / 60.0f)
-        : 0.25f + 0.75f * juce::jlimit(0.0f, 1.0f, (doublerValue - 60.0f) / 40.0f);
+    const float doublerLearningPosition = audioProcessor.doublerLearningPosition.load(std::memory_order_relaxed);
     drawLearningMeter(g, { 150, 660, 690, 16 }, doublerLearningPosition);
     drawFooter(g, "Step 6 of 8 - AJERRY DOUBLER PRO - Select vocal section mode - Adjust MIX for stereo width and thickness");
 }
