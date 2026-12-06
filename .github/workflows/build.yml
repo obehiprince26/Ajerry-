@@ -2,7 +2,7 @@ name: Build AJERRY VST3
 
 on:
   push:
-    branches: [ main, gui/master-reference-alignment ]
+    branches: [ main, gui/master-reference-alignment, dsp/mpm-analysis-foundation ]
   workflow_dispatch:
 
 jobs:
@@ -16,7 +16,10 @@ jobs:
         run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
 
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+
+      - name: Run DSP foundation tests
+        run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Build VST3 target
         run: cmake --build build --config Release --target AJERRY_VST3 --parallel
