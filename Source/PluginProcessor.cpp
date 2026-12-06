@@ -251,6 +251,38 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         gateListenFrameSamples = 0;
         if (gateWasCapturing)
             gateAnalysisComplete.store(false, std::memory_order_release);
+
+        // Flush time-based DSP history at the same transport boundary as
+        // analysis state. This prevents pre-seek grains, delay taps, or
+        // reverb tails from being replayed at the new timeline position.
+        spotProEngine.reset();
+        delayBuffer.clear();
+        delayWritePosition = 0;
+        delaySamplesSmoothed = static_cast<float>(activeSampleRate * 0.300);
+        doublerBuffer.clear();
+        doublerWritePosition = 0;
+        doublerLfoPhase = 0.0f;
+        reverbProcessor.reset();
+        gateEnvelope = 0.0f;
+        gateGain = 1.0f;
+        gateHoldSamplesRemaining = 0;
+        softenEnvelope[0] = softenEnvelope[1] = 0.0f;
+        softenBroadbandEnvelope[0] = softenBroadbandEnvelope[1] = 0.0f;
+        compressorEnvelopeDb = -120.0f;
+        compressorPeakEnvelopeDb = -120.0f;
+        compressorGain = 1.0f;
+        compressorPeakGain = 1.0f;
+        gainReductionDb.store(0.0f, std::memory_order_relaxed);
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            eqHighPassFilters[channel].reset();
+            eqLowPassFilters[channel].reset();
+            softenHighPassFilters[channel].reset();
+            for (int band = 0; band < 4; ++band)
+                eqPeakFilters[band][channel].reset();
+        }
+        inputPeakLinear.store(0.0f, std::memory_order_relaxed);
+        outputPeakLinear.store(0.0f, std::memory_order_relaxed);
     }
 
     // Contain invalid host/input samples at the processor boundary. A single
@@ -1099,9 +1131,21 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     for (int channel = inputChannels; channel < outputChannels; ++channel)
         buffer.clear(channel, 0, samples);
 
+    // Final numerical safety net: no non-finite value may reach the host or
+    // poison the output meter after a filter/reverb state excursion.
     float outputPeak = 0.0f;
     for (int channel = 0; channel < outputChannels; ++channel)
-        outputPeak = juce::jmax(outputPeak, buffer.getMagnitude(channel, 0, samples));
+    {
+        auto* output = buffer.getWritePointer(channel);
+        float channelPeak = 0.0f;
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            if (!std::isfinite(output[sample]))
+                output[sample] = 0.0f;
+            channelPeak = juce::jmax(channelPeak, std::abs(output[sample]));
+        }
+        outputPeak = juce::jmax(outputPeak, channelPeak);
+    }
 
     const float previousInput = inputPeakLinear.load(std::memory_order_relaxed);
     const float previousOutput = outputPeakLinear.load(std::memory_order_relaxed);
