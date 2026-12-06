@@ -193,6 +193,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             if (listening)
                 audioProcessor.gateListenResetRequested.store(true, std::memory_order_release);
         }
+        else
+        {
+            // The shared LISTEN control has defined capture logic only on GATE.
+            // Do not leave an inert toggle appearing to run an analysis on other pages.
+            analysisListenButton.setToggleState(false, juce::dontSendNotification);
+        }
         repaint();
     };
     addAndMakeVisible(analysisListenButton);
@@ -632,7 +638,21 @@ void AJERRYAudioProcessorEditor::timerCallback()
 
 void AJERRYAudioProcessorEditor::setActiveTab(int index)
 {
+    const int previousTab = activeTab;
     activeTab = juce::jlimit(0, 7, index);
+
+    // A page change cancels an unfinished capture on the page being left.
+    // This prevents hidden GATE/SPOT sessions from continuing in the background.
+    if (previousTab == 0 && activeTab != 0)
+    {
+        audioProcessor.gateListenEnabled.store(false, std::memory_order_release);
+        analysisListenButton.setToggleState(false, juce::dontSendNotification);
+    }
+    if (previousTab == 1 && activeTab != 1)
+    {
+        audioProcessor.spotListenEnabled.store(false, std::memory_order_release);
+        spotListenButton.setToggleState(false, juce::dontSendNotification);
+    }
     if (activeTab != 0)
         analysisListenButton.setToggleState(false, juce::dontSendNotification);
     bypassAttachment.reset();
