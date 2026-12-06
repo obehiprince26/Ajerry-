@@ -672,3 +672,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 2. Audit APVTS parameter serialization with a real processor round-trip test and confirm all eight bypass parameters are automatable and correctly applied.
 3. Retry CI; if runners remain unavailable, arrange an external/reproducible build environment before any release claim.
 4. Resolve the 50 ms versus <=10/15 ms latency conflict through a measured algorithm redesign or a formally approved range/quality trade-off.
+
+
+### Queue-lag telemetry generation-safety correction
+- Tagged the worker's last-consumed sample position with its analysis generation. Producer-side lag calculation ignores a consumed timestamp from a previous generation, so a transport reset or FIFO overflow cannot contaminate the new stream's backlog measurement.
+- Reset the queue-lag high-water mark on both explicit session reset and overflow-driven generation advance.
+- This is a diagnostic correctness improvement; it does not change audio output or relax stale-pitch rejection.
+- Commits: generation-tagged metric `534f3c37`; overflow reset `3090a21f`.
