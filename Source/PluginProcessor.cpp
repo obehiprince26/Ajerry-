@@ -58,6 +58,9 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
     transportTracker.reset();
+    // Re-prepare can follow a device/sample-rate change. Stop the consumer
+    // before changing its analysis epoch and clearing its SPSC queue.
+    mpmWorker.stop();
     mpmWorker.setSampleRate(activeSampleRate);
     mpmWorker.resetSession();
     mpmWorker.start();
