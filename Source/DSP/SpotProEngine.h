@@ -156,13 +156,18 @@ public:
             -1.0f / static_cast<float>(sampleRate_ * 0.035));
 
         float targetCents = 0.0f;
+        float targetSourcePeriod = sourcePeriod_;
         if (voiced)
         {
             targetCents = computeTargetCents(detectedHz, rootKey, scaleMode);
             const float requestedPeriod = static_cast<float>(sampleRate_) / detectedHz;
             if (std::isfinite(requestedPeriod))
-                sourcePeriod_ += (requestedPeriod - sourcePeriod_) * 0.20f;
+                targetSourcePeriod = requestedPeriod;
         }
+        // Smooth in sample time, not once per host block. A per-block 20%
+        // update makes pitch-period response depend on the DAW block size.
+        const float sourcePeriodCoefficient = 1.0f - std::exp(
+            -1.0f / static_cast<float>(sampleRate_ * 0.010));
         else
         {
             // Invalid/unvoiced frames are never used to create new grains.
@@ -176,7 +181,10 @@ public:
             const float active = activeSmoother_.getNextValue();
 
             if (voiced)
+            {
                 centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
+                sourcePeriod_ += (targetSourcePeriod - sourcePeriod_) * sourcePeriodCoefficient;
+            }
             else
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
 
