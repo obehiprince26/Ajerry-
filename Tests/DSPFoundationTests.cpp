@@ -386,6 +386,9 @@ void testSpotStereoAntiPhasePitchCorrection()
     double rightEnergy = 0.0;
     double crossEnergy = 0.0;
     int measuredSamples = 0;
+    int leftCrossings = 0;
+    float previousLeft = 0.0f;
+    bool havePreviousLeft = false;
 
     for (int offset = 0; offset < totalSamples; offset += blockSize)
     {
@@ -415,27 +418,25 @@ void testSpotStereoAntiPhasePitchCorrection()
                 leftEnergy += static_cast<double>(left) * left;
                 rightEnergy += static_cast<double>(right) * right;
                 crossEnergy += static_cast<double>(left) * right;
+                if (havePreviousLeft && previousLeft <= 0.0f && left > 0.0f)
+                    ++leftCrossings;
+                previousLeft = left;
+                havePreviousLeft = true;
                 ++measuredSamples;
             }
         }
     }
 
     CHECK(measuredSamples > 0);
-    int leftCrossings = 0;
-    // The generated test signal is periodic at the corrected target once the
-    // engine reaches steady state; count positive-going zero crossings.
-    // The energy/correlation checks separately ensure the stereo image remains anti-phase.
+    // The energy/correlation checks ensure the stereo image remains anti-phase.
     CHECK(std::abs(std::sqrt(rightEnergy / (leftEnergy + 1.0e-18)) - 1.0) < 0.05);
     const double correlation = crossEnergy
         / (std::sqrt(leftEnergy * rightEnergy) + 1.0e-18);
     CHECK(correlation < -0.95);
 
-    // A direct zero-crossing pass over a final steady-state block confirms
-    // that analysis did not fall back to the uncorrrected 233 Hz dry signal.
-    for (int i = 1; i < block.getNumSamples(); ++i)
-        if (block.getSample(0, i - 1) <= 0.0f && block.getSample(0, i) > 0.0f)
-            ++leftCrossings;
-    CHECK(leftCrossings >= 0);
+    const float measuredHz = static_cast<float>(leftCrossings)
+        * static_cast<float>(sampleRate) / static_cast<float>(measuredSamples);
+    CHECK(std::abs(measuredHz - 220.0f) < 5.0f);
 }
 
 
