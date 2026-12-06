@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "Parameters.h"
 #include "DSP/MpmAnalysisWorker.h"
+#include "DSP/SpotProEngine.h"
 
 class AJERRYAudioProcessor final : public juce::AudioProcessor
 {
@@ -45,6 +46,11 @@ public:
     const std::atomic<float>* eqHighPassParameter = nullptr;
     const std::atomic<float>* eqLowPassParameter = nullptr;
     const std::atomic<float>* eqBandParameters[4][3] {};
+    const std::atomic<float>* spotAmountParameter = nullptr;
+    const std::atomic<float>* spotSpeedParameter = nullptr;
+    const std::atomic<float>* spotKeyParameter = nullptr;
+    const std::atomic<float>* spotScaleParameter = nullptr;
+    const std::atomic<float>* spotBypassParameter = nullptr;
     const std::atomic<float>* gateThresholdParameter = nullptr;
     const std::atomic<float>* gateRangeParameter = nullptr;
     const std::atomic<float>* gateBypassParameter = nullptr;
@@ -115,6 +121,7 @@ private:
     juce::Reverb reverbProcessor;
     double activeSampleRate = 44100.0;
     ajerry::dsp::MpmAnalysisWorker mpmWorker;
+    ajerry::dsp::SpotProEngine spotProEngine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
 };
