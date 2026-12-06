@@ -2244,3 +2244,20 @@ processing time and the actual published pitch age. If the worker cannot
 sustain real-time throughput, reject stale pitch results and report the
 overload; do not block the audio callback or silently enlarge the freshness
 limit.
+
+
+SPOT LOW-F0 LATENCY REQUIREMENT CONFLICT — RELEASE BLOCKER
+
+The current TD-PSOLA engine deliberately reports a fixed 50 ms latency. Its
+current pitch-mark scheduler waits for source-period look-ahead and searches
+around waveform epochs; at 45 Hz one period is approximately 22.22 ms, so
+the existing two-period grain/look-ahead design cannot honestly be described
+as a <=10 ms algorithm without redesign and measurement. The earlier <=10 ms
+target (15 ms maximum acceptance) is therefore NOT met by the current
+implementation. Do not lower the reported host latency or alter the dry/bypass
+alignment to make the number appear smaller. Keep the measured/implemented
+50 ms latency explicit until a redesigned low-F0 scheduler passes objective
+quality, transient, and host-latency tests at 45 Hz and 44.1/48 kHz. If a
+future low-latency mode cannot preserve the 45 Hz boundary, make that a
+separately specified range/quality trade-off; do not silently narrow the
+supported range.
