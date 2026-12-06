@@ -2099,3 +2099,83 @@ Status: Normative engineering requirements; implementation must be verified.
 
 END OF ADDITIONAL PRODUCTION ENGINEERING IMPROVEMENTS
 ====================================================
+
+AJERRY — LOW-LATENCY LIVE VOCAL TARGET AND ACCEPTANCE REQUIREMENTS
+=================================================================
+
+31. LOW-LATENCY SPOT LIVE-VOCAL TARGET
+--------------------------------------
+
+DESIGN TARGET
+- The previous approximately 50 ms SPOT latency is not the desired
+  professional live-vocal target.
+- Set the engineering target for SPOT plugin algorithmic latency to
+  10 ms or less at both 44.1 kHz and 48 kHz.
+- Set 15 ms as the maximum acceptable measured plugin algorithmic latency
+  for the live-vocal profile. A 5–8 ms result is a stretch goal only if
+  pitch stability, correction quality, formant integrity, transient
+  preservation, and stereo coherence all pass the same acceptance tests.
+- These numbers describe plugin algorithmic latency, not total monitoring
+  round-trip latency. Audio-interface buffers, driver safety buffers,
+  operating-system scheduling, and DAW routing add separate latency.
+
+LATENCY ENGINEERING RULES
+- Measure the actual delay introduced by the complete SPOT processing path.
+  Do not infer latency from the MPM analysis-window length, hop size, or
+  a nominal buffer setting.
+- The 1024-sample MPM analysis window is analysis history; it is not by
+  itself a statement of 1024 samples of algorithmic output delay.
+- Remove unnecessary lookahead, staging buffers, and queued audio blocks.
+  Do not remove buffering that is required for safe bounded processing,
+  stable pitch estimation, or click-free PSOLA grain reconstruction.
+- Optimize MPM scheduling and hop cadence without weakening the required
+  three-frame median pitch decision or causing unstable note selection.
+- Optimize PSOLA grain placement, overlap, and scheduling while retaining
+  continuous waveform reconstruction, bounded memory access, and coherent
+  stereo timing.
+- Do not trade away formant preservation, consonant/plosive clarity,
+  transient response, octave-transition accuracy, or voiced/unvoiced
+  handling merely to reach a smaller latency number.
+- Keep all audio-thread operations bounded, allocation-free, lock-free,
+  and free of I/O and logging.
+- Report the measured algorithmic latency accurately to the VST3 host using
+  the framework's latency-reporting mechanism. The host-reported sample
+  count must match the measured processing delay. Update it correctly when
+  sample rate or processing configuration changes; avoid unstable or
+  unnecessary runtime latency changes.
+
+MEASUREMENT AND RELEASE ACCEPTANCE
+- Measure latency in samples and milliseconds at 44.1 kHz and 48 kHz.
+  Record the exact test method, block size, configuration, and measured
+  result.
+- Test host block sizes of 64, 128, 256, and 512 samples. Latency and
+  pitch-response behaviour must not accidentally depend on callback size.
+- Verify impulse/correlation alignment through the actual plugin path,
+  including dry/wet alignment and bypass transitions. Distinguish fixed
+  algorithmic delay from any frequency-dependent or content-dependent
+  processing behaviour.
+- Verify that reported VST3 latency equals the measured fixed algorithmic
+  delay in samples. Do not report an aspirational target as an achieved
+  result.
+- Run pitch accuracy, octave-transition, vibrato, glissando, transient,
+  consonant, vowel/formant, stereo-phase, CPU, and dropout tests at the
+  target latency.
+- Release acceptance: aim for 10 ms or less; do not exceed 15 ms for the
+  live-vocal profile unless a documented engineering exception is approved.
+  Any exception must state the measured value and the quality or stability
+  reason. A 5–8 ms result may be claimed only after all quality and host
+  verification tests pass.
+- If the target cannot be met without audible quality or stability damage,
+  retain the lowest measured latency that passes all quality tests and
+  document the trade-off. Never falsify the host latency declaration.
+
+SCOPE AND GUI LOCK
+- This is an internal DSP and release-acceptance requirement only.
+- Do not add a latency control, meter, label, panel, or other GUI element.
+  Preserve the exact locked eight-page GUI.
+- This requirement is a target, not evidence that the current implementation
+  already meets it. Verify with source inspection, automated tests, measured
+  impulse/correlation results, CI, and real DAW validation.
+
+END OF LOW-LATENCY LIVE VOCAL REQUIREMENTS
+==========================================
