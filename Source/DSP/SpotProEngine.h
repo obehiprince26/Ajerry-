@@ -51,6 +51,8 @@ public:
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.reset(sampleRate_, 0.010);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
+        voicedSmoother_.reset(sampleRate_, 0.005);
+        voicedSmoother_.setCurrentAndTargetValue(0.0f);
         reset();
     }
 
@@ -76,6 +78,7 @@ public:
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
+        voicedSmoother_.setCurrentAndTargetValue(0.0f);
     }
 
     int getLatencySamples() const noexcept { return latencySamples_; }
@@ -208,6 +211,8 @@ public:
             const std::int64_t delayedInputTime = sampleClock_ - latencySamples_;
             const float delayedVoiced = delayedInputTime >= 0
                 ? voicedDelay_[ringIndex(delayedInputTime, inputRingSize_)] : 0.0f;
+            voicedSmoother_.setTargetValue(delayedVoiced);
+            const float voicedMix = voicedSmoother_.getNextValue();
 
             float wet[kMaxChannels] { 0.0f, 0.0f };
             const size_t outputIndex = ringIndex(sampleClock_, outputRingSize_);
@@ -224,7 +229,7 @@ public:
 
                 if (ch < channels)
                 {
-                    const float mix = hasWet ? amount * active * delayedVoiced : 0.0f;
+                    const float mix = hasWet ? amount * active * voicedMix : 0.0f;
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
                 }
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
@@ -424,6 +429,7 @@ private:
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amountSmoother_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> activeSmoother_;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> voicedSmoother_;
 };
 
 } // namespace ajerry::dsp
