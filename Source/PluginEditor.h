@@ -5,6 +5,7 @@
 #include <memory>
 
 class AJERRYAudioProcessor;
+namespace juce { class FileChooser; }
 
 class AJERRYFlatButtonLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -85,6 +86,8 @@ private:
     juce::TextButton savePresetButton { "[SAVE]" };
     juce::TextButton loadPresetButton { "[LOAD]" };
     juce::ValueTree savedPresetState;
+    std::unique_ptr<juce::FileChooser> presetFileChooser;
+    juce::String currentPresetName { "---" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessorEditor)
