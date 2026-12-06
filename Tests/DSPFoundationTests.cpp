@@ -9,7 +9,7 @@
 
 namespace
 {
-#define CHECK(condition) do { if (!(condition)) { std::cerr << "CHECK failed: " #condition << " at line " << __LINE__ << "\\n"; std::abort(); } } while (false)
+#define CHECK(condition) do { if (!(condition)) { std::cerr << "CHECK failed: " #condition << " at line " << __LINE__ << "\n"; std::abort(); } } while (false)
 
 constexpr double rate441 = 44100.0;
 constexpr double rate48 = 48000.0;
