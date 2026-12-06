@@ -113,6 +113,9 @@ private:
     float doublerLfoPhase = 0.0f;
     double gateListenSumSquares = 0.0;
     float gateListenPeak = 0.0f;
+    // 2 dB fixed histogram used only during the one-minute GATE analysis.
+    // Percentile statistics avoid letting a single transient skew the suggestion.
+    std::array<std::uint64_t, 60> gateListenLevelHistogram {};
     float compressorEnvelopeDb = -120.0f;
     float compressorPeakEnvelopeDb = -120.0f;
     float compressorGain = 1.0f;
