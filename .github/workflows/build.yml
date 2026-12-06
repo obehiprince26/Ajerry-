@@ -18,8 +18,10 @@ jobs:
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 
-      - name: Run DSP foundation tests
-        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Build and run DSP foundation tests
+        run: |
+          cmake --build build --config Release --target AJERRY_DSP_Tests --parallel
+          ctest --test-dir build -C Release --output-on-failure
 
       - name: Build VST3 target
         run: cmake --build build --config Release --target AJERRY_VST3 --parallel
