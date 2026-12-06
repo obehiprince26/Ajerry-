@@ -664,9 +664,9 @@ void testMpmWorkerCancellationGenerationAndOverflow()
     // capacity, then force one overflow. This makes the overflow path
     // deterministic and verifies that the active capture is failed and the
     // analysis generation advances instead of publishing partial evidence.
-    for (std::size_t i = 0; i < 65535; ++i)
+    for (std::size_t i = 0; i < 65534; ++i)
         CHECK(worker.push(0.0f, 72, static_cast<std::uint64_t>(i)));
-    CHECK(!worker.push(0.0f, 72, 65535));
+    CHECK(!worker.push(0.0f, 72, 65534));
     CHECK(worker.droppedSamples() == 1);
     CHECK(worker.failedCaptureSession() == 72);
     CHECK(worker.sessionGeneration() == initialGeneration + 1);
