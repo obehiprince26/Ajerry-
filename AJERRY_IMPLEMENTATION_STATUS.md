@@ -217,3 +217,19 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 1. Add deterministic tests for MPM capture-window sample boundaries and capture cancellation/overflow/stale-session behavior using a testable capture protocol helper.
 2. Continue the worker/session audit; in particular, verify that a failed MPM queue push always invalidates the in-progress capture and cannot leave the GUI waiting on a submitted session.
 3. Continue PSOLA objective quality/latency/stereo verification, then the eight-stage, preset, bypass, automation, telemetry, and locked-GUI audit.
+
+
+## Work session checkpoint — 2026-12-06 19:47 UTC
+
+### SPOT MPM queue-overflow recovery fix
+- Confirmed a failure-path gap: the processor ignored the return value from each MPM FIFO publication. If the bounded queue overflowed during LISTEN, it could continue feeding the failed capture and count the remainder of the block even though the worker had invalidated that generation.
+- Updated processBlock() to stop publishing immediately on the first failed MPM push, abort the active LISTEN capture, clear only the in-progress key candidate, stop LISTEN, and preserve the previous completed BPM/confidence result and lock state.
+- The processor now checks whether the ordered capture-end marker was accepted; it no longer marks a capture as submitted when the marker push fails.
+- Commit: 3c4d1b6aebe5c2c4e922ea247f1cc09f4152602c.
+- No GUI or master-reference change.
+- **Validation NOT VERIFIED:** hosted Actions jobs continue to fail before runner allocation. The new source change has not been compiled or tested yet.
+
+### Next implementation task
+1. Add deterministic tests for the MPM capture sample window and overflow/cancel/session protocol.
+2. Review worker generation changes after overflow and ensure the processor resumes live pitch analysis cleanly on the next block.
+3. Continue the SPOT PSOLA objective latency/formant/transient/stereo audit.
