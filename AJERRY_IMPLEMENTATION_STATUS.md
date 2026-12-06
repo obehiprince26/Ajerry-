@@ -603,3 +603,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 3. Add deterministic tests for MPM capture completion/cancellation and stale session/key candidate rejection.
 4. Measure worker queue age/CPU and SPOT latency at 44.1/48 kHz with 64/128/256/512 host blocks.
 5. Continue PSOLA formant/transient/stereo and all-stage bypass/automation/state/telemetry validation.
+
+
+### Additional lifecycle and capture-accounting review
+- Re-checked the processor lifecycle: `prepareToPlay()` stops both analysis workers before resetting their queues/generations, updates the MPM sample rate, resets the transport tracker and sample clock, then starts fresh worker epochs. `releaseResources()` stops both workers. This is the required safe order for sample-rate/device re-prepare.
+- Re-checked transport discontinuity handling: stop/start, loop-mode changes, seeks, and loss of a previously valid host sample timeline reset the MPM worker generation and the SPOT capture counters/session state. Existing deterministic tracker tests cover contiguous blocks, seeks, loop changes, stop/start, unavailable timing, and hosts without sample positions.
+- Re-checked exact capture limits: GATE uses `captureSamples(sampleRate)` and 10 ms frames (6,000 frames over 60 seconds); SPOT uses `sampleRate * 60`, clips the final host block to the remaining sample count, and submits one ordered end marker after all captured samples. Existing GATE tests assert 2,646,000 samples at 44.1 kHz and 2,880,000 at 48 kHz.
+- These are source-level inspections plus committed helper tests, not runtime proof. Full integration tests across real host stop/start, device sample-rate changes, and worker scheduling remain pending until a build runner works.
