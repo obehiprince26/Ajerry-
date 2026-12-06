@@ -115,6 +115,7 @@ private:
     std::array<float, 4> eqQSmoothed { 0.8f, 0.8f, 0.8f, 0.8f };
     int gateHoldSamplesRemaining = 0;
     float softenEnvelope[2] {};
+    float softenBroadbandEnvelope[2] {};
     float doublerLfoPhase = 0.0f;
     double gateListenSumSquares = 0.0;
     float gateListenPeak = 0.0f;
