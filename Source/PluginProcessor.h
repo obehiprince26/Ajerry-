@@ -108,6 +108,11 @@ public:
 private:
     float gateEnvelope = 0.0f;
     float gateGain = 1.0f;
+    float eqHighPassSmoothed = 80.0f;
+    float eqLowPassSmoothed = 16000.0f;
+    std::array<float, 4> eqGainSmoothed {};
+    std::array<float, 4> eqFrequencySmoothed { 1000.0f, 1000.0f, 1000.0f, 1000.0f };
+    std::array<float, 4> eqQSmoothed { 0.8f, 0.8f, 0.8f, 0.8f };
     int gateHoldSamplesRemaining = 0;
     float softenEnvelope[2] {};
     float doublerLfoPhase = 0.0f;
