@@ -165,3 +165,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 5. Audit all eight stages, parameter smoothing, bypass/automation, preset/state round-trips, and actual telemetry against the locked master specification.
 6. Verify the locked GUI without changing its design.
 
+
+
+## Work session checkpoint — 2026-12-06 18:40 UTC
+
+### Transport discontinuity testability pass
+- Added `Source/DSP/TransportDiscontinuityTracker.h`, a JUCE-independent, allocation-free state machine for transport continuity.
+- Integrated it into `PluginProcessor.cpp` and replaced the scattered transport-state members in `PluginProcessor.h`.
+- The tracker detects play/stop transitions, loop-mode changes, non-contiguous sample positions (seek/loop wrap), and loss of previously valid sample-position timing. Timing loss invalidates once; hosts that never expose sample positions still receive stop/start and loop-state detection.
+- Reset the tracker during `prepareToPlay()` so a re-prepare/sample-rate change cannot compare against a previous audio-device timeline.
+- Added deterministic unit tests for contiguous blocks, seeks, loop-mode changes, stop/start, temporary timing loss, and hosts without sample positions.
+- Commits on `main`: helper `4a59dab`; processor/header integration `bf135a5` / `c690acd`; tests `8392c1b`; prepare reset `f7d8fec`.
+- **Validation status: NOT VERIFIED.** Actions runs triggered by these commits continue to fail before runner allocation (`runner_id: 0`, no steps, no logs). The new tests have not yet executed; no compile success is claimed.
+- The master reference and locked GUI were not changed.
+
+### Next action
+1. Obtain a real hosted runner and execute DSP tests plus the VST3 build; fix only concrete compiler/test failures.
+2. Continue the MPM exact 60-second capture, confidence/median, and octave-transition regression audit.
+3. Continue PSOLA objective latency/formant/transient/stereo tests, then the eight-stage/preset/telemetry audit.
