@@ -1944,3 +1944,158 @@ replace, any earlier master layout, DSP, LISTEN, or release requirements.
 
 END OF ADDITIONAL ENGINEERING QUALITY & ROBUSTNESS REQUIREMENTS
 ==============================================================
+
+=======================================================================
+AJERRY — ADDITIONAL PRODUCTION ENGINEERING IMPROVEMENTS
+Revision: 2026-12-06
+Status: Normative engineering requirements; implementation must be verified.
+=======================================================================
+
+22. STEREO COHERENCE AND IMAGE PRESERVATION
+-------------------------------------------
+- Derive pitch and voiced/unvoiced analysis from a stable linked analysis
+  signal, normally a mono analysis mix, without summing or altering the
+  audible stereo output path.
+- Apply a single coherent pitch decision and synchronized correction timing
+  to the stereo channels. Do not run independent left/right pitch trackers
+  that can produce divergent pitch decisions or unstable stereo movement.
+- Preserve inter-channel timing, polarity, level balance, and stereo image
+  through SPOT processing. Any channel-specific processing must be deliberate,
+  bounded, and validated.
+- Define safe behaviour for mono input, stereo input, and layouts supported
+  by the plugin. Do not assume a fixed channel count without checking the
+  host bus layout.
+- Test correlated and decorrelated stereo vocals, dual-mic recordings, hard
+  panning, mono compatibility, and polarity/phase relationships.
+- Measure inter-channel delay/phase changes and stereo-image stability before
+  claiming transparent stereo preservation.
+
+23. TRANSIENT AND CONSONANT PROTECTION
+-------------------------------------
+- Preserve vocal attacks, plosives, consonants, and other fast transients
+  during pitch correction. Avoid smearing attacks through inappropriate grain
+  placement, overlap, or excessive smoothing.
+- Coordinate voiced/unvoiced classification with transient handling so that
+  sibilants, breaths, and consonants are not treated as stable periodic pitch.
+- Use bounded transient detection or validated epoch/grain safeguards where
+  required; do not introduce an unbounded detector or extra audio-thread work.
+- Ensure transient protection does not create abrupt holes, clicks, or
+  unintended dry/wet level jumps. Transitions must be time-aligned and smooth.
+- Test plosives, T/K/P attacks, S/SH sounds, breath onsets, fast syllables,
+  and sustained vowels with correction at demanding settings.
+- Do not claim transient transparency until listening and repeatable tests
+  demonstrate it.
+
+24. PITCH-TRANSITION STABILITY
+-----------------------------
+- Prevent unstable target-note switching around note boundaries and scale
+  decision thresholds. Use documented hysteresis, confidence validation,
+  and bounded transition logic where appropriate.
+- Preserve legitimate fast note changes, slides, vibrato, and portamento;
+  stability logic must not pin the voice to an old note or suppress valid
+  melodic movement.
+- Separate pitch-estimation stability from correction slew. SPOT SPEED keeps
+  its specified role as the correction transition/slew control and must not
+  be repurposed as a generic parameter smoother.
+- Reject or safely hold invalid estimates according to the existing clarity
+  and octave-error requirements, then fade correction back in without clicks.
+- Test chromatic runs, semitone boundaries, octave jumps, vibrato, glissandi,
+  fast legato, and abrupt but intentional note changes. Record false-switch
+  and missed-transition rates.
+
+25. PSOLA GRAIN CONTINUITY AND FAILURE RECOVERY
+-----------------------------------------------
+- Validate source epochs, period estimates, grain read positions, overlap
+  windows, and gain normalisation before scheduling or rendering a grain.
+- Define deterministic bounded fallback behaviour for missing, ambiguous,
+  duplicated, or inconsistent epochs. Invalid data must not cause out-of-range
+  access, runaway scheduling, unbounded loops, or stale-grain reuse.
+- Keep stereo grain scheduling coherent and ensure overlap/crossfade behaviour
+  does not introduce inter-channel drift.
+- Handle pitch-range extremes and rapid F0 changes without buffer overruns,
+  clicks, excessive modulation, or unbounded latency changes.
+- Keep all required buffers preallocated and all audio-thread operations
+  bounded. Recovery must not allocate, lock, log, throw, or wait.
+- Test epoch loss, octave transitions, silence-to-voice recovery, voice-to-
+  silence transitions, rapid pitch movement, and long-duration processing.
+
+26. BYPASS, LATENCY, AND AUTOMATION CONTINUITY
+----------------------------------------------
+- Stage bypass must affect only its own stage; SPOT BYPASS disables pitch
+  correction only. Preserve the existing stage routing and bypass semantics.
+- Make bypass transitions click-safe while keeping dry and processed paths
+  sample-aligned. Do not silently change host-reported latency when toggling
+  bypass unless the documented architecture and host contract explicitly
+  require it.
+- Keep reported latency equal to the actual algorithmic delay. Test bypass
+  with sustained notes, transients, automation, host stop/start, and preset
+  restoration.
+- Parameter automation and rapid GUI/host changes must not expose partially
+  updated multi-parameter state to processBlock().
+- Do not reset unrelated DSP stages, LISTEN capture, or user settings when
+  an individual stage is bypassed.
+
+27. PARAMETER SNAPSHOTS AND STATE CONSISTENCY
+---------------------------------------------
+- Use the framework's real-time-safe parameter access mechanisms or a
+  documented bounded atomic/snapshot handoff for audio-thread parameters.
+- Ensure multi-field settings are consumed as a coherent snapshot; avoid
+  data races and partially applied combinations during automation, preset
+  loading, host state restore, or GUI interaction.
+- Validate incoming parameter/state values and safely handle missing,
+  malformed, out-of-range, and older-version state data.
+- Keep state migration deterministic and preserve every existing parameter,
+  bypass state, KEY/SCALE state, and preset-name behaviour required by the
+  master preset specification.
+- Never introduce mutexes, heap allocation, blocking, file I/O, or exceptions
+  into the real-time audio callback to solve parameter consistency.
+
+28. DSP RECOVERY AND TRANSPORT HYGIENE
+--------------------------------------
+- Recover safely from silence, sudden level changes, invalid pitch estimates,
+  dropped analysis frames, playback stop/start, seek, loop, pause/resume,
+  sample-rate changes, and transport discontinuities.
+- Invalidate stale F0, epoch, grain, and worker-analysis state according to
+  the existing session-generation and reset rules. Results from an old
+  generation must never overwrite a newer session.
+- Ensure silence-to-voice and voice-to-silence transitions are smooth and
+  bounded. Do not retain an obsolete correction target indefinitely.
+- Test repeated transport changes, rapid LISTEN restarts, sample-rate changes,
+  long silence, noisy input, and abrupt vocal entrances/exits.
+- Recovery must remain nonblocking, allocation-free, bounded, and click-safe.
+
+29. OBJECTIVE QUALITY AND REGRESSION ACCEPTANCE
+----------------------------------------------
+- Extend the repeatable test corpus to include stereo vocals, dual-mic
+  material, plosives, fast consonants, transient-heavy phrases, chromatic
+  runs, semitone-boundary movement, glissandi, vibrato, and intentional
+  octave jumps.
+- Measure stereo inter-channel timing/phase changes, transient preservation,
+  false target-note switching, missed legitimate transitions, recovery time,
+  pitch error, octave-error rate, CPU cost, and actual latency.
+- Define numeric acceptance thresholds before release and retain test
+  outputs with the build/release evidence. A test that has not been run is
+  not passed; a metric that has not been measured must not be claimed.
+- Run regression tests after every DSP change so that improvements to stereo,
+  transients, pitch transitions, or recovery do not break existing LISTEN,
+  SPOT, preset, bypass, or locked-GUI requirements.
+- Verify the built C++20 VST3 in a compatible DAW with real vocal material.
+  Compilation alone does not establish audio quality or release readiness.
+
+30. LOCKED GUI AND ARCHITECTURE SCOPE
+-------------------------------------
+- These additions are internal DSP, architecture, and verification
+  requirements only. They do not authorise GUI changes, extra controls,
+  indicators, meters, pages, panels, or layout changes.
+- Preserve the exact locked master GUI across all eight pages/tabs.
+- Preserve LISTEN as a read-only, non-destructive sidechain analysis path.
+  LISTEN must not modify the main audio chain or automatically change KEY,
+  SCALE, HP, LP, THRESHOLD, or any other user setting.
+- Preserve all existing explicit user actions, including applying a
+  suggestion and LOCK THIS KEY. Do not introduce automatic setting changes.
+- These are required acceptance criteria, not proof of implementation.
+  Verify source code, automated tests, measured results, CI build, and actual
+  host behaviour before marking any requirement complete.
+
+END OF ADDITIONAL PRODUCTION ENGINEERING IMPROVEMENTS
+====================================================
