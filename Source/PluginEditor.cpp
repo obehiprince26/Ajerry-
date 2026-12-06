@@ -560,7 +560,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 const auto file = chooser.getResult();
                 if (!file.existsAsFile()) return;
                 const auto xml = juce::XmlDocument::parse(file);
-                if (xml == nullptr || !xml->hasTagName(audioProcessor.parameters.state.getType()))
+                if (xml == nullptr || !xml->hasTagName(audioProcessor.parameters.state.getType().toString()))
                     return;
                 auto state = juce::ValueTree::fromXml(*xml);
                 if (!state.isValid()) return;
@@ -579,6 +579,8 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
 
 AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
 {
+    // Cancel any outstanding native file chooser before the editor is destroyed.
+    presetFileChooser.reset();
     for (auto& button : tabButtons)
         if (button != nullptr)
             button->setLookAndFeel(nullptr);
