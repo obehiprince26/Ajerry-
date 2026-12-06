@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "DSP/PitchFrameFreshness.h"
+#include "DSP/StereoAnalysis.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     activeSampleRate = juce::jmax(1.0, sampleRate);
     transportTracker.reset();
     mpmAudioSamplePosition = 0;
+    mpmStereoPolarity = 1;
     // Re-prepare can follow a device/sample-rate change. Stop the consumer
     // before changing its analysis epoch and clearing its SPSC queue.
     mpmWorker.stop();
@@ -246,6 +248,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         mpmWorker.resetSession();
         mpmAudioSamplePosition = 0;
+        mpmStereoPolarity = 1;
         spotListenEnabled.store(false, std::memory_order_release);
         spotAnalysisResetRequested.store(false, std::memory_order_release);
         spotSamplesCaptured = 0;
@@ -314,6 +317,26 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 data[sample] = 0.0f;
         }
         inputPeak = juce::jmax(inputPeak, buffer.getMagnitude(channel, 0, samples));
+    }
+
+    // Phase-align the stereo analysis fold-down without changing either
+    // audio channel. This prevents equal-level anti-phase vocals from
+    // cancelling before MPM and the PSOLA local-periodicity check.
+    if (inputChannels >= 2 && samples > 0)
+    {
+        double leftEnergy = 0.0;
+        double rightEnergy = 0.0;
+        double crossEnergy = 0.0;
+        const auto* left = buffer.getReadPointer(0);
+        const auto* right = buffer.getReadPointer(1);
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            leftEnergy += static_cast<double>(left[sample]) * left[sample];
+            rightEnergy += static_cast<double>(right[sample]) * right[sample];
+            crossEnergy += static_cast<double>(left[sample]) * right[sample];
+        }
+        mpmStereoPolarity = ajerry::dsp::updateStereoAnalysisPolarity(
+            crossEnergy, leftEnergy, rightEnergy, mpmStereoPolarity);
     }
 
     // Analyse the untouched input before any processing so the learning meter
@@ -538,13 +561,14 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         for (int sample = 0; sample < samples; ++sample)
         {
-            float mono = 0.0f;
-            for (int channel = 0; channel < inputChannels; ++channel)
-                mono += buffer.getReadPointer(channel)[sample];
+            float mono = buffer.getReadPointer(0)[sample];
+            if (inputChannels >= 2)
+                mono = 0.5f * (mono + static_cast<float>(mpmStereoPolarity)
+                                      * buffer.getReadPointer(1)[sample]);
             const std::uint32_t captureTag = spotCaptureActive && sample < spotSamplesThisBlock
                 ? spotCaptureSession : 0u;
             const auto samplePosition = mpmBlockStartPosition + static_cast<std::uint64_t>(sample);
-            if (!mpmWorker.push(mono / static_cast<float>(inputChannels), captureTag, samplePosition))
+            if (!mpmWorker.push(mono, captureTag, samplePosition))
             {
                 // One failed publication invalidates this analysis epoch. Stop
                 // feeding this block immediately instead of repeatedly pushing
@@ -720,7 +744,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const bool spotBypassed = spotBypassParameter != nullptr
         && spotBypassParameter->load(std::memory_order_relaxed) > 0.5f;
     spotProEngine.processBlock(buffer, spotHz, spotClarity, spotPitchValid,
-                               spotAmount, spotSpeed, spotKey, spotScale, spotBypassed);
+                               spotAmount, spotSpeed, spotKey, spotScale, spotBypassed,
+                               mpmStereoPolarity);
     // EQ filter stage: HP and LP controls now shape the live signal.
     // Coefficients are calculated once per block; the audio loop performs no allocation.
     const auto* hpParameter = eqHighPassParameter;
