@@ -291,6 +291,108 @@ void testSpotFixedLatency()
 }
 
 
+
+template <double sampleRate>
+void testSpotPsolaFormantEnvelope()
+{
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 233.0819f;
+    constexpr int harmonicCount = 12;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
+    using Engine = ajerry::dsp::SpotProEngine;
+
+    std::array<float, harmonicCount + 1> harmonicAmplitudes {};
+    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
+    {
+        const float frequency = inputHz * static_cast<float>(harmonic);
+        const auto gaussian = [](float f, float centre, float width)
+        {
+            const float normalized = (f - centre) / width;
+            return std::exp(-0.5f * normalized * normalized);
+        };
+        harmonicAmplitudes[static_cast<std::size_t>(harmonic)] =
+            0.04f + 0.55f * gaussian(frequency, 700.0f, 170.0f)
+                  + 0.48f * gaussian(frequency, 1400.0f, 230.0f)
+                  + 0.32f * gaussian(frequency, 2500.0f, 320.0f);
+    }
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
+    double phase = 0.0;
+    int written = 0;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            double value = 0.0;
+            for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
+                value += harmonicAmplitudes[static_cast<std::size_t>(harmonic)]
+                       * std::sin(phase * harmonic + 0.13 * harmonic);
+            block.setSample(0, i, static_cast<float>(0.22 * value));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < count; ++i)
+            output[static_cast<std::size_t>(written++)] = block.getSample(0, i);
+    }
+
+    const float targetHz = inputHz * std::pow(2.0f,
+        Engine::computeTargetCents(inputHz, 0, 0) / 1200.0f);
+    const int begin = static_cast<int>(sampleRate * 2.0);
+    const int count = static_cast<int>(sampleRate);
+    std::array<double, harmonicCount + 1> measuredAmplitudes {};
+
+    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
+    {
+        double cosine = 0.0;
+        double sine = 0.0;
+        const double angularStep = 2.0 * 3.14159265358979323846
+                                 * targetHz * harmonic / sampleRate;
+        for (int i = 0; i < count; ++i)
+        {
+            const double angle = angularStep * i;
+            const double value = output[static_cast<std::size_t>(begin + i)];
+            cosine += value * std::cos(angle);
+            sine += value * std::sin(angle);
+        }
+        measuredAmplitudes[static_cast<std::size_t>(harmonic)] =
+            2.0 * std::hypot(cosine, sine) / count;
+    }
+
+    double sourceLow = 0.0, sourceMid = 0.0, sourceHigh = 0.0;
+    double outputLow = 0.0, outputMid = 0.0, outputHigh = 0.0;
+    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
+    {
+        const double sourceEnergy = harmonicAmplitudes[static_cast<std::size_t>(harmonic)]
+                                  * harmonicAmplitudes[static_cast<std::size_t>(harmonic)];
+        const double outputEnergy = measuredAmplitudes[static_cast<std::size_t>(harmonic)]
+                                  * measuredAmplitudes[static_cast<std::size_t>(harmonic)];
+        if (harmonic <= 3) { sourceLow += sourceEnergy; outputLow += outputEnergy; }
+        else if (harmonic <= 7) { sourceMid += sourceEnergy; outputMid += outputEnergy; }
+        else { sourceHigh += sourceEnergy; outputHigh += outputEnergy; }
+    }
+
+    const double sourceMidLow = std::sqrt(sourceMid / std::max(1.0e-12, sourceLow));
+    const double sourceHighLow = std::sqrt(sourceHigh / std::max(1.0e-12, sourceLow));
+    const double outputMidLow = std::sqrt(outputMid / std::max(1.0e-12, outputLow));
+    const double outputHighLow = std::sqrt(outputHigh / std::max(1.0e-12, outputLow));
+
+    // Broad band ratios tolerate phase/OLA ripple while catching gross
+    // spectral-envelope collapse or a large pitch-dependent timbre shift.
+    CHECK(std::abs(outputMidLow - sourceMidLow) / sourceMidLow < 0.45);
+    CHECK(std::abs(outputHighLow - sourceHighLow) / sourceHighLow < 0.45);
+    for (int i = begin; i < begin + count; ++i)
+        CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
+}
+
 void testSpotTransientPassesThroughWithValidPitchTelemetry()
 {
     constexpr double sampleRate = 48000.0;
@@ -998,6 +1100,8 @@ int main()
     testSpotPsolaLowF0Boundary<rate48>();
     testSpotFixedLatency<rate441>();
     testSpotFixedLatency<rate48>();
+    testSpotPsolaFormantEnvelope<rate441>();
+    testSpotPsolaFormantEnvelope<rate48>();
     testSpotTransientPassesThroughWithValidPitchTelemetry();
     testSpotDryAndBypassRemainFinite();
     testSpotResetFlushesPreDiscontinuityAudio();
