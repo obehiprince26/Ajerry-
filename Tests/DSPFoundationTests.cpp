@@ -286,6 +286,45 @@ void testSpotFixedLatency()
     CHECK(observedRight == expectedLatency);
 }
 
+
+void testSpotTransientPassesThroughWithValidPitchTelemetry()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    const int latency = engine.getLatencySamples();
+    const int totalSamples = latency + blockSize * 3;
+    int observedAt = -1;
+    int absolutePosition = 0;
+
+    while (absolutePosition < totalSamples)
+    {
+        block.clear();
+        if (absolutePosition == 0)
+            block.setSample(0, 0, 0.8f);
+
+        engine.processBlock(block, 220.0f, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float value = block.getSample(0, i);
+            const int current = absolutePosition + i;
+            if (std::abs(value) > 1.0e-6f)
+            {
+                CHECK(observedAt == -1);
+                observedAt = current;
+                CHECK(std::abs(value - 0.8f) < 1.0e-6f);
+            }
+        }
+        absolutePosition += blockSize;
+    }
+
+    // Valid pitch telemetry alone must not make an isolated transient voiced.
+    CHECK(observedAt == latency);
+}
+
 void testSpotResetFlushesPreDiscontinuityAudio()
 {
     constexpr double sampleRate = 48000.0;
@@ -843,6 +882,7 @@ int main()
     testSpotPsolaLowF0Boundary<rate48>();
     testSpotFixedLatency<rate441>();
     testSpotFixedLatency<rate48>();
+    testSpotTransientPassesThroughWithValidPitchTelemetry();
     testSpotDryAndBypassRemainFinite();
     testSpotResetFlushesPreDiscontinuityAudio();
     testSpotStereoLinkAndInvalidTelemetry();
