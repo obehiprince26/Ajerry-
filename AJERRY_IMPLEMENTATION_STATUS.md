@@ -640,3 +640,20 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Audited all eight stage bypass parameter bindings in `PluginProcessor.cpp`: GATE, SPOT, EQ, COMP, SOFTEN, DOUBLER, DELAY, and REVERB are all retrieved from APVTS and referenced in their processing paths. This is a source-level presence audit, not a dynamic automation/bypass test.
 - State serialization is implemented through APVTS `copyState`/XML and a version-aware `setStateInformation` restore path with defaulting, unknown-ID rejection, finite-value validation, and normalized-value clamping. It still needs a processor-level round-trip test.
 - The next engineering batch remains PSOLA spectral-envelope/transient regression tests and processor-level parameter-state/bypass automation tests. Actual CPU/latency/host measurements still require a working build and host environment.
+
+
+## Work session checkpoint — 2026-12-06 (MPM queue-lag instrumentation)
+
+- Added atomic `lastConsumedSamplePosition()` and `maximumQueueLagSamples()` telemetry to `MpmAnalysisWorker`.
+- The audio-thread producer updates the high-water mark only after successful bounded FIFO pushes; it uses an atomic compare/exchange loop and performs no allocation, lock, wait, or I/O.
+- The worker publishes the most recently consumed source sample position. Stream-generation reset clears both metrics.
+- Extended the deterministic FIFO-overflow test to assert a substantial observed backlog and the ordered-completion test to verify the consumer reaches the final tagged source position.
+- Added the measurement protocol to the master reference: collect maximum lag at 44.1/48 kHz and 64/128/256/512 block sizes, during ordinary pitch tracking and LISTEN, then compare sample lag with wall-clock time and pitch age.
+- Commits: worker instrumentation `bf59e501`; telemetry regression assertions `76bedfcf`; master amendment committed in this batch.
+- **Validation NOT VERIFIED:** these changes are committed but not compiled or executed. The metric is instrumentation only; no real-time performance measurement is claimed.
+
+### Next ordered work
+1. Inspect PSOLA low-F0 operation at the 45 Hz boundary and add a regression test that measures the actual corrected output frequency at 44.1/48 kHz.
+2. Add objective transient preservation checks and formant-envelope comparison using deterministic harmonic-rich input.
+3. Add processor-level APVTS round-trip and eight-stage bypass/automation tests.
+4. Run CI on a functioning runner, then capture actual CPU, queue lag, pitch age, and end-to-end latency at all target block sizes.
