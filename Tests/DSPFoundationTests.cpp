@@ -19,12 +19,105 @@
 #include <limits>
 #include <vector>
 
+namespace ajerry::dsp
+{
+struct SpotProEngineTestAccess
+{
+    using Engine = SpotProEngine;
+
+    static std::int64_t sampleClock(const Engine& e) noexcept { return e.sampleClock_; }
+    static std::int64_t outputClock(const Engine& e) noexcept { return e.outputClock_; }
+    static std::int64_t oldestInputSample(const Engine& e) noexcept
+    {
+        return e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1;
+    }
+    static std::int64_t inputRingSize(const Engine& e) noexcept { return e.inputRingSize_; }
+    static std::int64_t outputRingSize(const Engine& e) noexcept { return e.outputRingSize_; }
+    static int validate(const Engine& e, double sourceStart, double sourceEnd,
+                        std::int64_t outputStart, std::int64_t outputEnd) noexcept
+    {
+        return static_cast<int>(e.validateGrain(sourceStart, sourceEnd, outputStart, outputEnd));
+    }
+    static constexpr int accepted = static_cast<int>(Engine::GrainDecision::Accepted);
+    static constexpr int notReady = static_cast<int>(Engine::GrainDecision::NotReady);
+    static constexpr int tooLate = static_cast<int>(Engine::GrainDecision::TooLate);
+    static constexpr int outOfRange = static_cast<int>(Engine::GrainDecision::OutOfRange);
+};
+} // namespace ajerry::dsp
+
 namespace
 {
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "CHECK failed: " #condition << " at line " << __LINE__ << "\n"; std::abort(); } } while (false)
 
 constexpr double rate441 = 44100.0;
 constexpr double rate48 = 48000.0;
+
+void testSpotGrainValidator()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    juce::AudioBuffer<float> block(1, 128);
+
+    // Advance both absolute clocks beyond one complete input-ring capacity.
+    // Invalid telemetry prevents grain scheduling while still exercising the
+    // real input/output clock progression in processBlock().
+    for (int n = 0; n < 100; ++n)
+    {
+        block.clear();
+        engine.processBlock(block, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    const auto sampleClock = Access::sampleClock(engine);
+    const auto outputClock = Access::outputClock(engine);
+    const auto oldestInput = Access::oldestInputSample(engine);
+    const auto outputCapacity = Access::outputRingSize(engine);
+
+    CHECK(sampleClock > Access::inputRingSize(engine));
+    CHECK(outputClock > 0);
+    CHECK(oldestInput > 0);
+
+    // Future source: interpolation's +1 sample has not arrived.
+    CHECK(Access::validate(engine, static_cast<double>(sampleClock - 2),
+                           static_cast<double>(sampleClock),
+                           outputClock, outputClock + 1) == Access::notReady);
+
+    // The oldest retained sample is valid; one sample before it has expired.
+    CHECK(Access::validate(engine, static_cast<double>(oldestInput),
+                           static_cast<double>(oldestInput),
+                           outputClock, outputClock + 1) == Access::accepted);
+    CHECK(Access::validate(engine, static_cast<double>(oldestInput - 1),
+                           static_cast<double>(oldestInput - 1),
+                           outputClock, outputClock + 1) == Access::outOfRange);
+
+    const double validSourceStart = static_cast<double>(sampleClock - 8);
+    const double validSourceEnd = static_cast<double>(sampleClock - 4);
+
+    // A grain that begins before the next output sample is already too late.
+    CHECK(Access::validate(engine, validSourceStart, validSourceEnd,
+                           outputClock - 1, outputClock + 1) == Access::tooLate);
+
+    // Empty and reversed output intervals are invalid.
+    CHECK(Access::validate(engine, validSourceStart, validSourceEnd,
+                           outputClock + 1, outputClock + 1) == Access::outOfRange);
+    CHECK(Access::validate(engine, validSourceStart, validSourceEnd,
+                           outputClock + 2, outputClock + 1) == Access::outOfRange);
+
+    // The exact future-ring boundary is valid; one sample beyond is not.
+    CHECK(Access::validate(engine, validSourceStart, validSourceEnd,
+                           outputClock, outputClock + outputCapacity) == Access::accepted);
+    CHECK(Access::validate(engine, validSourceStart, validSourceEnd,
+                           outputClock, outputClock + outputCapacity + 1) == Access::outOfRange);
+
+    // Malformed floating-point source spans must never fall through as valid.
+    CHECK(Access::validate(engine, std::numeric_limits<double>::quiet_NaN(),
+                           validSourceEnd, outputClock, outputClock + 1) == Access::outOfRange);
+    CHECK(Access::validate(engine, validSourceEnd, validSourceStart,
+                           outputClock, outputClock + 1) == Access::outOfRange);
+}
 
 template <double SampleRate>
 void testTone(float hz)
@@ -1094,6 +1187,7 @@ int main()
     testThreeFrameMedianAndLegitimateOctaveTransitions();
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
+    testSpotGrainValidator();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
     testSpotPsolaPitchCorrection<512>();
