@@ -1395,3 +1395,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - No additional GUI source change was justified by this audit; existing
   corrective commits remain on `main`. The high-risk predictive PSOLA redesign
   remains deferred to the final engineering/build stage as requested.
+
+
+## Work-session update — 2026-12-07 (EQ LISTEN release-result cleanup)
+
+- The release lifecycle audit found that `releaseResources()` stopped and reset the EQ analysis worker and cleared capture counters, but did not clear `eqAnalysisComplete` or restore the published HP/LP suggestions.
+- This could leave the editor's APPLY SUGGESTION control enabled with results from an audio session whose resources had already been released.
+- Fixed release cleanup to clear the completion flag and restore the neutral 80 Hz / 16 kHz suggestion defaults after stopping and resetting the worker. No audio processing, parameter values, control layout, or normal EQ capture behavior changed.
+- Added `testEqListenReleaseClearsStaleSuggestion()` covering the completion flag, LISTEN/reset flags, capture count, telemetry state, and suggestion defaults after release.
+- Main commits: processor cleanup `32abb42`; regression test `91d0b45`.
+- Validation remains pending: source and regression test are committed, but the hosted Actions jobs have repeatedly failed before runner allocation. Do not claim compile or CTest success until a runner executes them.
+- The coordinated eight-page GUI source audit remains the completed GUI checkpoint: all eight page bypass attachments, LISTEN/telemetry paths, mode choice synchronization, SPOT lock gating, live meters, state round-trip, and page-transition cancellation were source-audited without changing the locked layout. A visual JUCE-host pass is still pending.
+- Predictive low-latency PSOLA remains intentionally deferred to the final engineering/build stage; keep the current reported latency unchanged until the complete causal scheduling design and tests pass.
