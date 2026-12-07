@@ -241,10 +241,9 @@ void testSpotPsolaLowF0Boundary()
         CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
 }
 
-template <double sampleRate>
+template <double sampleRate, int blockSize>
 void testSpotFixedLatency()
 {
-    constexpr int blockSize = 128;
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
     const int expectedLatency = static_cast<int>(std::ceil(sampleRate * 0.050));
@@ -1098,8 +1097,14 @@ int main()
     testSpotPsolaPitchCorrection<512>();
     testSpotPsolaLowF0Boundary<rate441>();
     testSpotPsolaLowF0Boundary<rate48>();
-    testSpotFixedLatency<rate441>();
-    testSpotFixedLatency<rate48>();
+    testSpotFixedLatency<rate441, 64>();
+    testSpotFixedLatency<rate441, 128>();
+    testSpotFixedLatency<rate441, 256>();
+    testSpotFixedLatency<rate441, 512>();
+    testSpotFixedLatency<rate48, 64>();
+    testSpotFixedLatency<rate48, 128>();
+    testSpotFixedLatency<rate48, 256>();
+    testSpotFixedLatency<rate48, 512>();
     testSpotPsolaFormantEnvelope<rate441>();
     testSpotPsolaFormantEnvelope<rate48>();
     testSpotTransientPassesThroughWithValidPitchTelemetry();
