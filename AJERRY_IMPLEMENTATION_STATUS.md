@@ -1113,3 +1113,14 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 ### Next task — EQ LISTEN
 - Continue the previously identified EQ LISTEN gap: measurement-only sidechain analysis on a worker thread, bounded communication, advisory suggestions only, and parameter changes only through the existing APPLY SUGGESTION action.
 - Keep the eight-tab GUI and its layout locked. LISTEN must not alter the audible main signal path.
+
+
+## SPOT grain scheduling safety correction — 2026-12-07
+
+- Updated `Source/DSP/SpotProEngine.h::scheduleGrain()` to validate the complete source span, interpolation look-ahead sample, and complete destination span before writing to either overlap-add buffer.
+- A grain is now all-or-reject: no per-sample skipping can leave a partial grain or partial normalization weights.
+- Source availability is checked against the actual retained input-ring interval. Destination availability is checked against the current sample-synchronous output-emission cursor (`sampleClock_`), because the existing `processBlock()` reads/clears that same absolute output index later in the current sample iteration.
+- This change deliberately does not invent a separate `outputClock_` or `pipelineDepth_`; those members do not exist in the current engine. A future dual-clock redesign must migrate scheduling and emission together.
+- The fixed 50 ms host report and delayed dry alignment remain unchanged. This is a scheduling-safety correction, **not** a measured latency reduction.
+- Validation remains blocked: no successful C++ build, CTest, impulse/loopback measurement, or host validation is available because Actions jobs have failed before runner allocation. The new path must be compiled and tested before it is marked verified.
+- Next: obtain a working build runner, add direct regression coverage for late/old/future source and output spans plus ring wrap, then implement the causal low-F0 predictor and measure 44.1/48 kHz latency and vocal quality. Do not lower the reported latency until measured acceptance passes.
