@@ -135,12 +135,12 @@ public:
         return accepted;
     }
 
-    float frequencyHz() const noexcept { return frequencyHz_.load(std::memory_order_relaxed); }
-    float clarity() const noexcept { return clarity_.load(std::memory_order_relaxed); }
-    bool hasPitch() const noexcept { return hasPitch_.load(std::memory_order_acquire); }
+    float frequencyHz() const noexcept { return frequencyHz_.load(std::memory_order_seq_cst); }
+    float clarity() const noexcept { return clarity_.load(std::memory_order_seq_cst); }
+    bool hasPitch() const noexcept { return hasPitch_.load(std::memory_order_seq_cst); }
     std::uint64_t pitchSamplePosition() const noexcept
     {
-        return pitchSamplePosition_.load(std::memory_order_acquire);
+        return pitchSamplePosition_.load(std::memory_order_seq_cst);
     }
     std::uint32_t sessionGeneration() const noexcept
     {
