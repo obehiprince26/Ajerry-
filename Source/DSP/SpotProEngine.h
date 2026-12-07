@@ -17,9 +17,10 @@ namespace ajerry::dsp
 //
 // MPM supplies F0 and clarity. This class independently finds waveform
 // epochs, extracts causal 1.5-period Hann-windowed grains, and overlap-adds
-// them at the corrected synthesis period. The waveform inside each grain is
-// resampled, which is the basis of the formant-envelope preservation approach.
-// The result still requires objective vocal/formant testing before any product
+// them at the corrected synthesis period. Grain samples are copied without
+// time-resampling; pitch changes come from synthesis-epoch spacing (PSOLA), which
+// helps preserve the source spectral envelope. Objective vocal/formant testing
+// is still required before any product claim is made.
 // claim is made.
 //
 // All storage is allocated in prepare(). processBlock() is bounded and does
