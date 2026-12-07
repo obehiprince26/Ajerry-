@@ -41,7 +41,9 @@ public:
         // interpolation/rounding margin at the 45 Hz lower boundary.
         const double minimumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz);
         const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
-        latencySamples_ = static_cast<int>(std::ceil(minimumPeriod
+        // A 1.5-period past-only grain preserves 50% overlap at a one-period
+        // synthesis hop. Include the complete epoch-search uncertainty.
+        latencySamples_ = static_cast<int>(std::ceil(1.5 * minimumPeriod
             + 2.0 * maximumSearchRadius + 4.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
@@ -392,9 +394,9 @@ private:
             haveAnalysisMark_ = true;
         }
 
-        // The epoch search is the only look-ahead: the grain itself is taken
-        // entirely from the past. Wait until the full search interval and one
-        // interpolation guard sample have arrived.
+        // The epoch search is the only look-ahead: the 1.5-period grain itself
+        // is taken entirely from the past. Wait until the full search interval
+        // and one interpolation guard sample have arrived.
         const double requiredTime = expectedAnalysisMark_ + radius + 1.0;
         if (static_cast<double>(sampleClock_) < requiredTime)
             return;
@@ -446,7 +448,11 @@ private:
                 nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
                 ++skipped;
             }
-            if (skipped < 4 || nextSynthesisSourceTime_ + latencySamples_ >= outputClock_)
+            const auto finalCentre = static_cast<std::int64_t>(std::llround(
+                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
+                - std::ceil(static_cast<double>(period) * 0.75)));
+            const int finalHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
+            if (finalCentre - finalHalf >= outputClock_)
                 scheduleGrain(selectedSourceMark, period,
                               nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
             nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
@@ -502,11 +508,12 @@ private:
 
     void scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
     {
-        const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.5f)), 8,
+        const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
                                           static_cast<int>(inputRingSize_ / 3));
-        // A causal one-period grain spans [epoch - P, epoch]. Its centre is
-        // half a period behind the detected epoch; the synthesis window is
-        // translated by the same amount, preserving the local waveform shape.
+        // A causal 1.5-period grain spans [epoch - 1.5P, epoch]. With
+        // synthesis hops near one period, adjacent grains overlap by 0.5P;
+        // OLA weight normalization maintains the overlap level without any
+        // future-source read.
         const double sourceCentre = sourceMark - static_cast<double>(halfLength);
         const auto outputCentre = static_cast<std::int64_t>(std::llround(
             synthesisCentre - static_cast<double>(halfLength)));
