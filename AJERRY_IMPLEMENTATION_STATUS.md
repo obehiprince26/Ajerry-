@@ -1296,3 +1296,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Commits on `main`: processor fix `61e6371`; regression test `87b3963`.
 - Re-fetched both changed files from `main` and verified the implementation and test are present.
 - Validation is pending: the hosted VST3 workflow must run the C++ test. The latest workflow failures have `runner_id: 0` and no steps, so they provide no compiler or CTest result. Do not mark this fix build-verified until a runner executes it.
+
+
+## Work-session update — 2026-12-07 (SOFTEN / DOUBLER choice controls)
+
+- GUI source audit found that SOFTEN and DOUBLER mode highlighting read `getRawParameterValue()` and cast the normalized [0, 1] parameter value directly to an integer. That collapses most choices to index 0 and makes the highlighted mode wrong after host automation or preset restore.
+- Corrected both initial page layout synchronization and the 30 Hz editor timer to read the discrete `AudioParameterChoice::getIndex()`. The timer now also refreshes the selected button state and palette when the host changes either mode.
+- No controls, labels, bounds, page order, parameter IDs, or visual design were changed.
+- Main commit: `d146e86` (`Source/PluginEditor.cpp`).
+- Source has been committed directly to `main`; build/GUI verification is still pending because the current hosted jobs fail before runner allocation (`runner_id: 0`, empty step lists). No compile or visual-host pass is claimed.
