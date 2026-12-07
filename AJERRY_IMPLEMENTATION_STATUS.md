@@ -1153,9 +1153,9 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 
 ## SPOT causal-grain latency redesign — 2026-12-07
 
-- Replaced the symmetric two-period, future-looking source grain with a one-period past-only grain: source interval is [epoch - P, epoch], and the Hann window is translated without resampling the waveform.
+- Replaced the symmetric two-period, future-looking source grain with a 1.5-period past-only grain: source interval is [epoch - 1.5P, epoch], and the Hann window is translated without resampling the waveform.
 - Reduced epoch acquisition wait from a full additional period plus search radius to the completed epoch-search interval plus one interpolation guard sample.
-- Derived the new fixed host latency from the 45 Hz worst case: one maximum source period + twice the 12% epoch-search radius + four samples of rounding/interpolation margin. This is approximately 27.65 ms at 48 kHz and 27.66 ms at 44.1 kHz, rather than 50 ms.
+- Derived the new fixed host latency from the 45 Hz worst case: 1.5 maximum source periods + twice the 12% epoch-search radius + four samples of rounding/interpolation margin. The 1.5-period window retains 0.5-period overlap at a one-period synthesis hop and uses OLA weight normalization. This is approximately 38.7 ms at both 48 kHz and 44.1 kHz, rather than 50 ms.
 - Added bounded stale-synthesis-epoch catch-up so the scheduler skips an epoch that can no longer be emitted, instead of attempting to write behind the output cursor.
 - Updated the fixed-delay test expectation to the derived latency formula. Existing pitch, low-F0, formant-envelope, transient, stereo, and block-size tests remain the required regression suite.
 - This is an implementation advance, not a verified release claim: the repository's hosted runner has previously failed before build steps. The new algorithm must pass a real compile/CTest run and measured wet-path latency, low-F0 pitch, formant, transient, stereo, and dropout tests before release acceptance. If a regression appears, retain the safe scheduler and fix the cause; do not reduce the latency report independently.
