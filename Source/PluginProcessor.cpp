@@ -207,6 +207,19 @@ void AJERRYAudioProcessor::releaseResources()
 {
     mpmWorker.stop();
     gateWorker.stop();
+    // releaseResources is called after the host has stopped audio processing.
+    // Invalidate GATE's queued generation and clear its visible capture state so
+    // a released/reloaded processor cannot retain a stale LISTEN session.
+    gateWorker.resetSession();
+    gateListenEnabled.store(false, std::memory_order_release);
+    gateListenResetRequested.store(false, std::memory_order_release);
+    gateAnalysisComplete.store(false, std::memory_order_release);
+    gateListenSamplesCaptured.store(0, std::memory_order_release);
+    gateCaptureInProgress = false;
+    gateCaptureSubmitted = false;
+    gateListenFrameSumSquares = 0.0;
+    gateListenFramePeak = 0.0f;
+    gateListenFrameSamples = 0;
     eqListenWorker.stop();
     eqListenWorker.resetSession();
     eqListenEnabled.store(false, std::memory_order_release);
