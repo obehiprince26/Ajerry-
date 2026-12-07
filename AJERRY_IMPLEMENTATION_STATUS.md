@@ -1019,3 +1019,25 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Their three jobs again report `runner_id: 0`, blank runner names, and zero executed steps. No build or test diagnostics were generated.
 - The checkpoint was saved on `main` as `392de623fbb6edc363f06da35f1f5dafaf0d75c7`. This is a documentation/progress commit only, not a DSP implementation fix.
 - Immediate next engineering gate remains a functioning runner or reproducible local build environment. Runtime DSP edits cannot responsibly be called fixed or verified while the project cannot be compiled and its tests cannot execute.
+
+
+## Latency audit — 2026-12-07
+
+### Confirmed source finding
+- `Source/DSP/SpotProEngine.h` sets `latencySamples_` to `ceil(sampleRate * 0.050)`: 2,205 samples at 44.1 kHz and 2,400 samples at 48 kHz.
+- `Source/PluginProcessor.cpp::prepareToPlay()` reports this value through JUCE `setLatencySamples()`.
+- The PSOLA engine schedules overlap-add grains ahead of the output clock and reads a latency-matched delayed dry path. The same declared delay is used for voiced gating and wet/dry alignment.
+- Therefore the existing 50 ms is a configured scheduling delay and host report, not a measured end-to-end latency result. The current source does not contain a verified impulse/loopback measurement proving that 50 ms is the minimum safe delay.
+- Reducing the constant without deriving the earliest safe grain-scheduling horizon and testing low-frequency vocals could cause late/missing grains, discontinuities, or wet/dry misalignment. No arbitrary reduction is made.
+
+### Required latency correction and acceptance
+1. Derive the minimum safe scheduling delay from the actual epoch-search radius, maximum supported period (45 Hz floor), grain half-length, and output scheduling rules. Keep the 1024-sample MPM window duration distinct from audio-path latency.
+2. Add deterministic impulse/known-signal tests that measure sample-accurate dry-path delay and verify that every scheduled PSOLA grain is written before its output sample is emitted, including block-boundary and ring-wrap cases.
+3. Measure the corrected implementation at 44.1 kHz and 48 kHz; verify host-reported `getLatencySamples()` against measured algorithmic delay and perform compatible-host/loopback validation.
+4. Preserve phase/time-aligned bypass transitions, stereo coherence, formant/transient quality, and continuous SPOT correction while LISTEN runs.
+5. Do not claim latency is fixed or lower until the tests and host measurements pass.
+
+### Validation blocker
+- The latest recorded GitHub Actions attempts failed before a runner started (`runner_id: 0`, no executed steps/logs). This prevents claiming a successful C++ build or DSP test run.
+- This audit is a source inspection checkpoint only. It does not claim a latency code fix, measured latency improvement, passing tests, VST3 artifact, or release acceptance.
+- Next: implement the derived scheduling bound and latency tests as a bounded DSP-only change; preserve the locked GUI, master reference, and existing CMake configuration.
