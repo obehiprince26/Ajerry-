@@ -439,9 +439,17 @@ private:
                                  std::int64_t outputStart,
                                  std::int64_t outputEnd) const noexcept
     {
+        // Reject non-finite or inverted source spans before any conversion to
+        // integer sample positions. NaN comparisons alone would otherwise
+        // fall through and incorrectly classify a malformed grain as accepted.
+        if (!std::isfinite(sourceStart) || !std::isfinite(sourceEnd)
+            || sourceEnd < sourceStart)
+            return GrainDecision::OutOfRange;
+
         // processBlock writes the current input sample before scheduling. The
-        // interpolator also reads floor(sourcePosition) + 1, so that sample
-        // must already be present in the input history.
+        // interpolator also reads floor(sourcePosition) + 1, so the conservative
+        // causal bound below guarantees that its extra sample is already in
+        // the input history.
         if (sourceEnd + 1.0 > static_cast<double>(sampleClock_))
             return GrainDecision::NotReady;
 
@@ -455,9 +463,11 @@ private:
             return GrainDecision::OutOfRange;
 
         // outputClock_ is the next OLA sample consumed below. The fixed 50 ms
-        // pipeline delay is already included in synthesisCentre; do not subtract
-        // it from this emission cursor a second time.
-        if (outputStart < outputClock_ || outputEnd <= outputStart)
+        // scheduling offset is already included in synthesisCentre; do not
+        // subtract it from this emission cursor a second time.
+        if (outputEnd <= outputStart)
+            return GrainDecision::OutOfRange;
+        if (outputStart < outputClock_)
             return GrainDecision::TooLate;
 
         // outputEnd is exclusive. The final written sample must remain inside
