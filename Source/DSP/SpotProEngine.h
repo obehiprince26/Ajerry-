@@ -43,7 +43,11 @@ public:
         const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
         // A 1.5-period past-only grain preserves 50% overlap at a one-period
         // synthesis hop. Include the complete epoch-search uncertainty.
-        latencySamples_ = static_cast<int>(std::ceil(1.5 * minimumPeriod
+        // At first detection the expected epoch is one period plus one search
+        // radius behind the current sample. The search can select another radius
+        // earlier; the 1.5-period output window adds its full span before its
+        // first sample can be emitted. Keep the reported delay causal and aligned.
+        latencySamples_ = static_cast<int>(std::ceil(2.5 * minimumPeriod
             + 2.0 * maximumSearchRadius + 4.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
