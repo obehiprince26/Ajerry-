@@ -1387,70 +1387,76 @@ void testEqListenWorkerUsesMeasuredSpectrum()
 {
     using ajerry::dsp::EqListenWorker;
     constexpr double sampleRate = 48000.0;
-    constexpr std::uint32_t session = 91;
-
     EqListenWorker worker;
     worker.setSampleRate(sampleRate);
     worker.start();
-    CHECK(worker.beginCapture(session));
 
-    // A clean 1 kHz tone contains neither sub-80 Hz rumble nor >16 kHz hiss.
-    // The result must therefore differ from the old fixed 80 Hz / 16 kHz values.
-    for (std::uint64_t sample = 0; sample < static_cast<std::uint64_t>(sampleRate * 4.0); ++sample)
+    const auto capture = [&](std::uint32_t session, auto makeSample)
     {
-        const float value = 0.25f * std::sin(2.0 * 3.14159265358979323846
-            * 1000.0 * static_cast<double>(sample) / sampleRate);
-        CHECK(worker.pushSample(session, value));
-        if ((sample & 511u) == 511u)
-            juce::Thread::sleep(10);
-    }
-    CHECK(worker.finishCapture(session, true));
-
-    bool completed = false;
-    for (int attempt = 0; attempt < 10000; ++attempt)
-    {
-        if (worker.completedSession() == session)
+        CHECK(worker.beginCapture(session));
+        for (std::uint64_t sample = 0; sample < static_cast<std::uint64_t>(sampleRate * 4.0); ++sample)
         {
-            completed = true;
-            break;
+            CHECK(worker.pushSample(session, makeSample(sample)));
+            if ((sample & 511u) == 511u)
+                juce::Thread::sleep(10);
         }
-        if (worker.failedSession() == session)
-            break;
-        juce::Thread::sleep(1);
-    }
-    CHECK(completed);
-    CHECK(worker.suggestedHighPassHz() >= 34.0f
-          && worker.suggestedHighPassHz() < 50.0f);
-    CHECK(worker.suggestedLowPassHz() > 18000.0f
-          && worker.suggestedLowPassHz() <= 20000.0f);
-
-    // A narrow 50 Hz musical fundamental is not broadband room rumble and
-    // must not trigger an aggressive high-pass recommendation.
-    constexpr std::uint32_t bassSession = 92;
-    CHECK(worker.beginCapture(bassSession));
-    for (std::uint64_t sample = 0; sample < static_cast<std::uint64_t>(sampleRate * 4.0); ++sample)
-    {
-        const float value = 0.25f * std::sin(2.0 * 3.14159265358979323846
-            * 50.0 * static_cast<double>(sample) / sampleRate);
-        CHECK(worker.pushSample(bassSession, value));
-        if ((sample & 511u) == 511u)
-            juce::Thread::sleep(10);
-    }
-    CHECK(worker.finishCapture(bassSession, true));
-    completed = false;
-    for (int attempt = 0; attempt < 10000; ++attempt)
-    {
-        if (worker.completedSession() == bassSession)
+        CHECK(worker.finishCapture(session, true));
+        for (int attempt = 0; attempt < 10000; ++attempt)
         {
-            completed = true;
-            break;
+            if (worker.completedSession() == session)
+                return true;
+            if (worker.failedSession() == session)
+                return false;
+            juce::Thread::sleep(1);
         }
-        if (worker.failedSession() == bassSession)
-            break;
-        juce::Thread::sleep(1);
-    }
-    CHECK(completed);
+        return false;
+    };
+
+    // A clean mid-band tone should not trigger either filter suggestion.
+    CHECK(capture(91, [&](std::uint64_t n)
+    {
+        return 0.25f * std::sin(2.0 * 3.14159265358979323846
+            * 1000.0 * static_cast<double>(n) / sampleRate);
+    }));
+    CHECK(worker.suggestedHighPassHz() >= 34.0f && worker.suggestedHighPassHz() < 50.0f);
+    CHECK(worker.suggestedLowPassHz() > 18000.0f && worker.suggestedLowPassHz() <= 20000.0f);
+    CHECK(worker.measuredHarshnessRatio() < 0.10f);
+
+    // A narrow 50 Hz musical fundamental is not broadband room rumble.
+    CHECK(capture(92, [&](std::uint64_t n)
+    {
+        return 0.25f * std::sin(2.0 * 3.14159265358979323846
+            * 50.0 * static_cast<double>(n) / sampleRate);
+    }));
     CHECK(worker.suggestedHighPassHz() < 50.0f);
+
+    // Broad energy below 80 Hz and above 16 kHz should affect only the
+    // corresponding HP/LP candidates.
+    CHECK(capture(93, [&](std::uint64_t n)
+    {
+        const double t = static_cast<double>(n) / sampleRate;
+        float value = 0.0f;
+        for (const double frequency : { 23.4375, 35.15625, 46.875, 58.59375, 70.3125,
+                                        16406.25, 16875.0, 17343.75, 17812.5,
+                                        18281.25, 18750.0, 19218.75 })
+            value += 0.025f * std::sin(2.0 * 3.14159265358979323846 * frequency * t);
+        return value;
+    }));
+    CHECK(worker.suggestedHighPassHz() > 80.0f);
+    CHECK(worker.suggestedLowPassHz() < 16000.0f);
+
+    // Energy concentrated in the documented 2-5 kHz harshness region is
+    // measured internally, but must not create an HP/LP recommendation.
+    CHECK(capture(94, [&](std::uint64_t n)
+    {
+        const double t = static_cast<double>(n) / sampleRate;
+        return 0.08f * (std::sin(2.0 * 3.14159265358979323846 * 2200.0 * t)
+            + std::sin(2.0 * 3.14159265358979323846 * 3100.0 * t)
+            + std::sin(2.0 * 3.14159265358979323846 * 4400.0 * t));
+    }));
+    CHECK(worker.measuredHarshnessRatio() > 0.70f);
+    CHECK(worker.suggestedHighPassHz() < 50.0f);
+    CHECK(worker.suggestedLowPassHz() > 18000.0f);
     worker.stop();
 }
 
