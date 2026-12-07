@@ -1305,3 +1305,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - No controls, labels, bounds, page order, parameter IDs, or visual design were changed.
 - Main commit: `d146e86` (`Source/PluginEditor.cpp`).
 - Source has been committed directly to `main`; build/GUI verification is still pending because the current hosted jobs fail before runner allocation (`runner_id: 0`, empty step lists). No compile or visual-host pass is claimed.
+
+
+## Combined checkpoint — GATE lifecycle and eight-page GUI control audit
+
+- Re-fetched the GATE release fix, its processor regression test, and the SOFTEN/DOUBLER mode-control correction from `main`; all expected code markers are present.
+- The GATE release test is committed but not executed yet.
+- The SOFTEN/DOUBLER GUI correction is source-audited; a real plugin-host automation/rendering check is still required.
+- Current `main` head at this checkpoint: `fb00ca0b2f54e3d416d0823cdb33322e75878008` (`Record SOFTEN and DOUBLER choice display fix`).
+- The VST3 and locked-GUI workflows for the preceding checkpoint both failed before runner allocation (`runner_id: 0`, no steps). The latest source therefore remains uncompiled/unverified by CI. Do not treat source inspection as a passing build.
