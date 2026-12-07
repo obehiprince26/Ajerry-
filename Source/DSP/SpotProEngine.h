@@ -36,7 +36,13 @@ public:
         sampleRate_ = std::isfinite(sampleRate) ? std::max(8000.0, sampleRate) : 44100.0;
         inputRingSize_ = std::max(2048, static_cast<int>(std::ceil(sampleRate_ * 0.12)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.20)));
-        latencySamples_ = std::max(1, static_cast<int>(std::ceil(sampleRate_ * 0.050)));
+        // One-period, past-only grains need one period plus the full +/- epoch-search
+        // uncertainty before their output window can begin safely. Keep a small
+        // interpolation/rounding margin at the 45 Hz lower boundary.
+        const double minimumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz);
+        const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
+        latencySamples_ = static_cast<int>(std::ceil(minimumPeriod
+            + 2.0 * maximumSearchRadius + 4.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
         {
@@ -386,10 +392,10 @@ private:
             haveAnalysisMark_ = true;
         }
 
-        // Wait until the right side of the two-period source grain is in the
-        // input history before extracting it. The fixed 50 ms latency leaves
-        // room for this look-ahead at the supported low-F0 boundary.
-        const double requiredTime = expectedAnalysisMark_ + period + radius;
+        // The epoch search is the only look-ahead: the grain itself is taken
+        // entirely from the past. Wait until the full search interval and one
+        // interpolation guard sample have arrived.
+        const double requiredTime = expectedAnalysisMark_ + radius + 1.0;
         if (static_cast<double>(sampleClock_) < requiredTime)
             return;
 
@@ -425,8 +431,24 @@ private:
             const double selectedSourceMark = distanceToPrevious <= distanceToLatest
                 ? previousSourceMark_ : latestSourceMark_;
 
-            scheduleGrain(selectedSourceMark, period,
-                          nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+            // If a correction jump makes a synthesis epoch too old to emit, skip
+            // that epoch rather than writing into already-consumed OLA memory.
+            // The bounded catch-up keeps processBlock deterministic.
+            int skipped = 0;
+            while (skipped < 4)
+            {
+                const auto candidateCentre = static_cast<std::int64_t>(std::llround(
+                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
+                    - std::ceil(static_cast<double>(period) * 0.5)));
+                const int candidateHalf = std::max(8, static_cast<int>(std::ceil(period * 0.5f)));
+                if (candidateCentre - candidateHalf >= outputClock_)
+                    break;
+                nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
+                ++skipped;
+            }
+            if (skipped < 4 || nextSynthesisSourceTime_ + latencySamples_ >= outputClock_)
+                scheduleGrain(selectedSourceMark, period,
+                              nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
             nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
             ++scheduled;
         }
@@ -462,8 +484,8 @@ private:
             || sourceStart < static_cast<double>(oldestInputSample))
             return GrainDecision::OutOfRange;
 
-        // outputClock_ is the next OLA sample consumed below. The fixed 50 ms
-        // scheduling offset is already included in synthesisCentre; do not
+        // outputClock_ is the next OLA sample consumed below. The scheduling
+        // offset is already included in synthesisCentre; do not
         // subtract it from this emission cursor a second time.
         if (outputEnd <= outputStart)
             return GrainDecision::OutOfRange;
@@ -480,14 +502,19 @@ private:
 
     void scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
     {
-        const int halfLength = std::clamp(static_cast<int>(std::ceil(period)), 16,
+        const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.5f)), 8,
                                           static_cast<int>(inputRingSize_ / 3));
-        const auto outputCentre = static_cast<std::int64_t>(std::llround(synthesisCentre));
+        // A causal one-period grain spans [epoch - P, epoch]. Its centre is
+        // half a period behind the detected epoch; the synthesis window is
+        // translated by the same amount, preserving the local waveform shape.
+        const double sourceCentre = sourceMark - static_cast<double>(halfLength);
+        const auto outputCentre = static_cast<std::int64_t>(std::llround(
+            synthesisCentre - static_cast<double>(halfLength)));
 
         // Use the same authoritative validator as the scheduler contract.
-        // outputEnd is exclusive; the Hann loop below writes through +halfLength.
-        const double sourceStart = sourceMark - static_cast<double>(halfLength);
-        const double sourceEnd = sourceMark + static_cast<double>(halfLength);
+        // outputEnd is exclusive; the Hann loop writes through +halfLength.
+        const double sourceStart = sourceMark - 2.0 * static_cast<double>(halfLength);
+        const double sourceEnd = sourceMark;
         const auto outputStart = outputCentre - halfLength;
         const auto outputEnd = outputCentre + halfLength + 1;
 
@@ -507,7 +534,7 @@ private:
             outputWeight_[outputIndex] += window;
             for (int ch = 0; ch < kMaxChannels; ++ch)
             {
-                const float source = readInputLinear(ch, sourceMark + static_cast<double>(offset));
+                const float source = readInputLinear(ch, sourceCentre + static_cast<double>(offset));
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] += source * window;
             }
         }
