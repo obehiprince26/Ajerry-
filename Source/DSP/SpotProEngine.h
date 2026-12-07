@@ -66,6 +66,7 @@ public:
         std::fill(voicedDelay_.begin(), voicedDelay_.end(), 0.0f);
 
         sampleClock_ = 0;
+        outputClock_ = 0;
         centsSmoothed_ = 0.0f;
         sourcePeriod_ = sampleRate_ / 220.0f;
         expectedAnalysisMark_ = 0.0;
@@ -228,7 +229,7 @@ public:
             const float voicedMix = voicedSmoother_.getNextValue();
 
             float wet[kMaxChannels] { 0.0f, 0.0f };
-            const size_t outputIndex = ringIndex(sampleClock_, outputRingSize_);
+            const size_t outputIndex = ringIndex(outputClock_, outputRingSize_);
             const float weight = outputWeight_[outputIndex];
             const bool hasWet = weight > 1.0e-5f;
 
@@ -251,11 +252,20 @@ public:
 
             inputWritePosition_ = (inputWritePosition_ + 1) % inputRingSize_;
             ++sampleClock_;
+            ++outputClock_;
         }
     }
 
 private:
     static constexpr int kMaxChannels = 2;
+
+    enum class GrainDecision
+    {
+        Accepted,
+        NotReady,
+        TooLate,
+        OutOfRange
+    };
 
     static size_t ringIndex(std::int64_t absoluteSample, int size) noexcept
     {
@@ -424,11 +434,56 @@ private:
         expectedAnalysisMark_ = detectedEpoch + period;
     }
 
+    GrainDecision validateGrain(double sourceStart,
+                                 double sourceEnd,
+                                 std::int64_t outputStart,
+                                 std::int64_t outputEnd) const noexcept
+    {
+        // processBlock writes the current input sample before scheduling. The
+        // interpolator also reads floor(sourcePosition) + 1, so that sample
+        // must already be present in the input history.
+        if (sourceEnd + 1.0 > static_cast<double>(sampleClock_))
+            return GrainDecision::NotReady;
+
+        // sampleClock_ is the newest input sample written during this
+        // iteration. The oldest sample still resident in the ring is therefore
+        // sampleClock_ - inputRingSize_ + 1.
+        const auto oldestInputSample = sampleClock_
+                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
+        if (sourceStart < 0.0
+            || sourceStart < static_cast<double>(oldestInputSample))
+            return GrainDecision::OutOfRange;
+
+        // outputClock_ is the next OLA sample consumed below. The fixed 50 ms
+        // pipeline delay is already included in synthesisCentre; do not subtract
+        // it from this emission cursor a second time.
+        if (outputStart < outputClock_ || outputEnd <= outputStart)
+            return GrainDecision::TooLate;
+
+        // outputEnd is exclusive. The final written sample must remain inside
+        // the output ring's currently addressable future window.
+        if (outputEnd > outputClock_ + static_cast<std::int64_t>(outputRingSize_))
+            return GrainDecision::OutOfRange;
+
+        return GrainDecision::Accepted;
+    }
+
     void scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
     {
         const int halfLength = std::clamp(static_cast<int>(std::ceil(period)), 16,
                                           static_cast<int>(inputRingSize_ / 3));
         const auto outputCentre = static_cast<std::int64_t>(std::llround(synthesisCentre));
+        const auto outputStart = outputCentre - halfLength;
+        const auto outputEnd = outputCentre + halfLength + 1; // exclusive
+        const double sourceStart = sourceMark - static_cast<double>(halfLength);
+        const double sourceEnd = sourceMark + static_cast<double>(halfLength);
+
+        // Validate the entire source and destination spans before touching
+        // either overlap-add buffer. A rejected grain contributes no audio and
+        // no normalization weight; partial grains are never scheduled.
+        if (validateGrain(sourceStart, sourceEnd, outputStart, outputEnd)
+            != GrainDecision::Accepted)
+            return;
 
         for (int offset = -halfLength; offset <= halfLength; ++offset)
         {
@@ -438,12 +493,6 @@ private:
                 continue;
 
             const std::int64_t outputSample = outputCentre + offset;
-            // Never write into an output sample already emitted. The prepare()
-            // latency is chosen so valid grains are scheduled strictly ahead.
-            if (outputSample <= sampleClock_
-                || outputSample >= sampleClock_ + outputRingSize_ - 1)
-                continue;
-
             const size_t outputIndex = ringIndex(outputSample, outputRingSize_);
             outputWeight_[outputIndex] += window;
             for (int ch = 0; ch < kMaxChannels; ++ch)
@@ -459,7 +508,8 @@ private:
     int outputRingSize_ = 0;
     int latencySamples_ = 0;
     int inputWritePosition_ = 0;
-    std::int64_t sampleClock_ = 0;
+    std::int64_t sampleClock_ = 0; // newest input sample written in current iteration
+    std::int64_t outputClock_ = 0; // next OLA output sample to be emitted
 
     std::array<std::vector<float>, kMaxChannels> inputRing_;
     std::array<std::vector<float>, kMaxChannels> outputAccum_;
