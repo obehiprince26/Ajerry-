@@ -1168,3 +1168,15 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Updated the host/dry/voiced alignment delay and the deterministic fixed-delay test formula accordingly. This gives approximately 61.0 ms at 44.1 and 48 kHz. It is a safety correction, not a latency reduction.
 - The earlier 38.7 ms claim is withdrawn: it was based on an incomplete scheduling-age calculation. The causal 1.5P source grain remains a code experiment pending compile, CTest, and wet-path validation.
 - A real 10–15 ms result requires a different predictive short-grain architecture that predicts phase before the next epoch and maintains continuous overlap; merely changing the delay or current grain length is not sufficient. Do not claim this target is achieved.
+
+
+## SPOT waveform validation, OLA lifecycle and grain-boundary fixes — 2026-12-07
+
+- SPOT now validates each candidate telemetry period against recent waveform periodicity before allowing it to steer source-period smoothing, pitch-correction smoothing, voiced delay, or grain scheduling. This rejects the 220 Hz waveform / 440 Hz telemetry octave-up case instead of retuning the PSOLA source clock.
+- Added per-output-slot OLA generation tags. Leaving active scheduling because of unvoiced input, bypass, or zero Amount invalidates all not-yet-emitted contributions in O(1); stale slots are ignored and lazily cleared before reuse. This avoids an O(output-ring-size) clear on the audio callback.
+- Added regression coverage for five blocks of octave-outlier telemetry, deterministic unvoiced noise after OLA priming, and bypass invalidation. The noise test compares against the fixed-latency dry reference after the 5 ms transition has settled.
+- Corrected grain validation to check the actual linear-interpolation taps. A fractional source position below the newest written sample is accepted when both floor(x) and floor(x)+1 are resident; a position at the newest sample is correctly NotReady. Added exact boundary coverage.
+- Corrected the stale 50 ms comment in PluginProcessor.cpp and updated the master reference: current fixed delay is 2690 samples (~61.0 ms) at 44.1 kHz and 2927 samples (~61.0 ms) at 48 kHz, from the implemented 2.5P + 2R + 4 formula. The 10–15 ms target remains unmet; do not lower host latency without redesign and measurement.
+- GUI and parameter semantics were not changed.
+- Main commits: engine waveform/OLA ff7bca3; octave/noise tests 3e8212e; master latency correction 19ce41d; exact interpolation validator b1bf16b; validator boundary test 4b05d41; processor comment db5de9a; bypass OLA invalidation 765a66c; bypass regression 4359b6a; master OLA/validator contract updated after these changes.
+- **Validation status: NOT RUN / NOT VERIFIED.** No GitHub Actions workflow run is available for the latest commits, and this session has no configured local JUCE build environment. The source and tests are committed, but compilation and CTest must pass before treating this fix as verified.
