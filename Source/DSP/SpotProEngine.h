@@ -57,6 +57,8 @@ public:
         }
 
         outputWeight_.assign(static_cast<size_t>(outputRingSize_), 0.0f);
+        outputGeneration_.assign(static_cast<size_t>(outputRingSize_), 0u);
+        olaGeneration_ = 1u;
         voicedDelay_.assign(static_cast<size_t>(inputRingSize_), 0.0f);
 
         amountSmoother_.reset(sampleRate_, 0.015);
@@ -79,6 +81,8 @@ public:
         for (auto& channel : outputAccum_)
             std::fill(channel.begin(), channel.end(), 0.0f);
         std::fill(outputWeight_.begin(), outputWeight_.end(), 0.0f);
+        std::fill(outputGeneration_.begin(), outputGeneration_.end(), 0u);
+        olaGeneration_ = 1u;
         std::fill(voicedDelay_.begin(), voicedDelay_.end(), 0.0f);
         lastWetOutput_.fill(0.0f);
 
@@ -92,6 +96,7 @@ public:
         nextSynthesisSourceTime_ = 0.0;
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
+        wasLocallyVoiced_ = false;
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
@@ -206,18 +211,6 @@ public:
             const float amount = amountSmoother_.getNextValue();
             const float active = activeSmoother_.getNextValue();
 
-            if (voiced)
-            {
-                centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
-                sourcePeriod_ += (targetSourcePeriod - sourcePeriod_) * sourcePeriodCoefficient;
-            }
-            else
-                centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
-
-            const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
-                                                         -1200.0f, 1200.0f) / 1200.0f);
-            const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
-
             float mono = 0.0f;
             for (int ch = 0; ch < kMaxChannels; ++ch)
             {
@@ -230,16 +223,35 @@ public:
                     mono += static_cast<float>(stereoAnalysisPolarity_) * safeInput;
             }
             mono /= static_cast<float>(channels);
-            const bool locallyVoiced = voiced && hasLocalPeriodicity();
+            // Validate the telemetry period against the waveform itself before
+            // allowing it to steer either the pitch correction or PSOLA clock.
+            // A half-period octave error on a sine wave has negative correlation
+            // at the proposed lag and is rejected instead of poisoning sourcePeriod_.
+            const bool locallyVoiced = voiced && hasLocalPeriodicityAtPeriod(targetSourcePeriod);
             voicedDelay_[static_cast<size_t>(inputWritePosition_)] = locallyVoiced ? 1.0f : 0.0f;
 
-            if (locallyVoiced && !bypass && amountTarget > 0.0001f)
-                updatePitchMarksAndSchedule(mono, synthesisPeriod);
-            else if (!locallyVoiced)
+            if (locallyVoiced)
             {
+                wasLocallyVoiced_ = true;
+                centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
+                sourcePeriod_ += (targetSourcePeriod - sourcePeriod_) * sourcePeriodCoefficient;
+            }
+            else
+            {
+                centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
+                if (wasLocallyVoiced_)
+                    invalidatePendingOla();
+                wasLocallyVoiced_ = false;
                 haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
             }
+
+            const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
+                                                         -1200.0f, 1200.0f) / 1200.0f);
+            const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
+
+            if (locallyVoiced && !bypass && amountTarget > 0.0001f)
+                updatePitchMarksAndSchedule(mono, synthesisPeriod);
 
             // Read the fixed-latency dry path and the already scheduled OLA
             // output at the same output time. This keeps bypass transitions
@@ -253,7 +265,8 @@ public:
             float wet[kMaxChannels] { 0.0f, 0.0f };
             const size_t outputIndex = ringIndex(outputClock_, outputRingSize_);
             const float weight = outputWeight_[outputIndex];
-            const bool hasWet = weight > 1.0e-5f;
+            const bool hasWet = outputGeneration_[outputIndex] == olaGeneration_
+                             && weight > 1.0e-5f;
 
             // A skipped/late grain can leave an OLA hole. Crossfade the wet
             // contribution back to the latency-matched dry path instead of
@@ -289,6 +302,7 @@ public:
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
             }
             outputWeight_[outputIndex] = 0.0f;
+            outputGeneration_[outputIndex] = 0u;
 
             inputWritePosition_ = (inputWritePosition_ + 1) % inputRingSize_;
             ++sampleClock_;
@@ -342,10 +356,12 @@ private:
         const float right = inputRing_[1][index];
         return 0.5f * (left + static_cast<float>(stereoAnalysisPolarity_) * right);
     }
-    bool hasLocalPeriodicity() const noexcept
+    bool hasLocalPeriodicityAtPeriod(float candidatePeriod) const noexcept
     {
         constexpr int windowSize = 24;
-        const int lag = static_cast<int>(std::lround(sourcePeriod_));
+        if (!std::isfinite(candidatePeriod))
+            return false;
+        const int lag = static_cast<int>(std::lround(candidatePeriod));
         if (lag < 8 || sampleClock_ < static_cast<std::int64_t>(lag + windowSize))
             return false;
 
@@ -411,6 +427,19 @@ private:
         fractional = std::clamp(fractional, -0.5f, 0.5f);
         epoch = static_cast<double>(bestIndex) + fractional;
         return true;
+    }
+
+    void invalidatePendingOla() noexcept
+    {
+        // Generation tagging invalidates all future OLA contributions in O(1)
+        // on the audio thread. Old ring contents are ignored and lazily cleared
+        // when a new grain next writes to each slot.
+        ++olaGeneration_;
+        if (olaGeneration_ == 0u)
+        {
+            std::fill(outputGeneration_.begin(), outputGeneration_.end(), 0u);
+            olaGeneration_ = 1u;
+        }
     }
 
     static double selectSourceMarkForSynthesisEpoch(double synthesisTime,
@@ -598,6 +627,13 @@ private:
 
             const auto outputSample = outputCentre + offset;
             const size_t outputIndex = ringIndex(outputSample, outputRingSize_);
+            if (outputGeneration_[outputIndex] != olaGeneration_)
+            {
+                outputWeight_[outputIndex] = 0.0f;
+                for (int ch = 0; ch < kMaxChannels; ++ch)
+                    outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
+                outputGeneration_[outputIndex] = olaGeneration_;
+            }
             outputWeight_[outputIndex] += window;
             for (int ch = 0; ch < kMaxChannels; ++ch)
             {
@@ -618,6 +654,8 @@ private:
     std::array<std::vector<float>, kMaxChannels> inputRing_;
     std::array<std::vector<float>, kMaxChannels> outputAccum_;
     std::vector<float> outputWeight_;
+    std::vector<std::uint32_t> outputGeneration_;
+    std::uint32_t olaGeneration_ = 1u;
     std::vector<float> voicedDelay_;
     std::array<float, kMaxChannels> lastWetOutput_ {};
 
@@ -629,6 +667,7 @@ private:
     double nextSynthesisSourceTime_ = 0.0;
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
+    bool wasLocallyVoiced_ = false;
     int activeChannels_ = 2;
     int stereoAnalysisPolarity_ = 1;
 
