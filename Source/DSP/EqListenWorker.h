@@ -22,7 +22,6 @@ public:
     static constexpr int fftSize = 4096;
     static constexpr int hopSize = fftSize / 2;
     static constexpr std::uint64_t captureSeconds = 4;
-    static constexpr std::uint64_t maximumCaptureFrames = 48000u * captureSeconds;
 
     EqListenWorker() : juce::Thread("AJERRY EQ spectrum analysis")
     {
