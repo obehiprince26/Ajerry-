@@ -2354,3 +2354,20 @@ and validity are cleared. Keep the 2048-sample freshness bound, 1536/512 MPM
 configuration, three-frame median, and all locked GUI/parameter semantics
 unchanged. This amendment is an implementation hardening requirement; it is
 not evidence of measured queue throughput or successful host validation.
+
+
+MPM LIVE TRANSPORT INVALIDATION AMENDMENT — 2026-12-07
+
+A transport discontinuity is detected on the audio thread while the MPM
+analysis worker is still running. The producer must not call the stopped-worker
+reset routine or write the worker-owned pitch-result tuple. Use a dedicated
+live invalidation operation that advances the stream generation, invalidates
+capture/queue telemetry, and clears producer-owned key-candidate state only.
+The next accepted sample in the new generation causes the worker to reset its
+tracker/history and publish the cleared pitch tuple under the existing odd/even
+sequence protocol. Until that publication occurs, the audio thread rejects the
+old tuple because its published generation does not match the active generation.
+The full resetSession() operation remains restricted to periods after the
+worker has stopped. Test that live invalidation leaves the pitch sequence
+untouched on the producer, then verify the worker publishes the reset after
+receiving a sample from the new generation.
