@@ -1514,7 +1514,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
         AjerryParameters::reverbAmount
     };
     const std::array<float, 19> stageParameterValues {
-        0.42f, 0.63f, 0.71f, 0.75f, 0.50f, 0.44f, 0.82f,
+        0.42f, 0.63f, 0.71f, 8.0f / 11.0f, 0.50f, 0.44f, 0.82f,
         0.57f, 0.31f, 0.68f, 0.38f, 0.69f, 0.57f, 0.50f,
         0.66f, 0.75f, 0.31f, 0.84f, 0.62f
     };
