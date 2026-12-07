@@ -1276,3 +1276,13 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - EQ LISTEN now also invalidates its worker session and clears the active capture state when audio resources are released.
 - Commits: release cleanup `50705f6`; non-destructive LISTEN test `c29e62e`; all-stage state round-trip `6e6ff91`, `44971f8`, `5ea9a23`; discrete Reverb choice expectation `36fb8c5`.
 - Current validation remains NOT VERIFIED. Latest VST3 job `47909232925` reports `runner_id: 0` and an empty steps array; no compiler or CTest log is available. The new regression tests are committed but have not run.
+
+
+## User-directed execution order — 2026-12-07
+
+- Keep `main` as the sole working branch; do not create feature branches.
+- Continue the remaining non-PSOLA engineering fixes first. Make each source change with focused regression coverage, then save the completed checkpoint directly to `main` before moving to the next item.
+- After the non-PSOLA engineering pass, perform the remaining GUI work as one coordinated eight-page pass. Preserve the locked master layout, labels, control identities, parameter ranges, and existing user-facing semantics; do not add controls or visual diagnostics. The coordinated pass must cover LISTEN actions, real analysis/telemetry, all stage bypass attachments, live meters, preset/state round-trip, and page-transition/session cancellation.
+- Defer the high-risk predictive low-latency PSOLA redesign until the final engineering/build stage. Do not lower the current approximately 61 ms host latency or claim predictive scheduling is complete before its causal source/output residency proof and regression tests pass.
+- Validation gate: the latest VST3 jobs for commit `046492f0959e57ad4700be92f6139edee5081b75` terminate before runner allocation (`runner_id: 0`, no steps); job-log retrieval returns 404 because no runner log artifact exists. This is not a C++ diagnostic. Build and CTest remain NOT VERIFIED. Do not represent the source as build-passing until a runner executes the jobs.
+- This entry records the requested order and validation boundary only; it is not a claim that a new DSP or GUI source fix was made in this checkpoint.
