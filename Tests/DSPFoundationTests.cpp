@@ -26,6 +26,12 @@ struct SpotProEngineTestAccess
     using Engine = SpotProEngine;
 
     static std::int64_t sampleClock(const Engine& e) noexcept { return e.sampleClock_; }
+    static double selectSourceMark(double synthesisTime, double previousMark,
+                                    double latestMark) noexcept
+    {
+        return Engine::selectSourceMarkForSynthesisEpoch(
+            synthesisTime, previousMark, latestMark);
+    }
     static std::int64_t outputClock(const Engine& e) noexcept { return e.outputClock_; }
     static std::int64_t oldestInputSample(const Engine& e) noexcept
     {
@@ -51,6 +57,19 @@ namespace
 
 constexpr double rate441 = 44100.0;
 constexpr double rate48 = 48000.0;
+
+void testSpotCatchUpSelectsSourceMarkAfterSkipping()
+{
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    // Before catch-up, epoch 101 is nearest to mark 100. After the scheduler
+    // skips late epochs and advances to 115, mark 120 is now nearest.
+    CHECK(Access::selectSourceMark(101.0, 100.0, 120.0) == 100.0);
+    CHECK(Access::selectSourceMark(115.0, 100.0, 120.0) == 120.0);
+
+    // The midpoint tie is deterministic and retains the previous source mark.
+    CHECK(Access::selectSourceMark(110.0, 100.0, 120.0) == 100.0);
+}
 
 void testSpotGrainValidator()
 {
@@ -1188,6 +1207,7 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
     testSpotPsolaPitchCorrection<512>();
