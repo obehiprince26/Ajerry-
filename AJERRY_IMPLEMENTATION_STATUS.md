@@ -1087,3 +1087,16 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Preserve the locked eight-tab GUI, existing control positions, master reference, and the rule that LISTEN never alters the main audio path.
 
 **This is a source-audit/progress checkpoint only. No DSP source fix, successful build, passing test, VST3 artifact, or release acceptance is claimed.**
+
+
+## SPOT grain clock and whole-grain validation — 2026-12-07
+
+- Updated `Source/DSP/SpotProEngine.h` to make the OLA emission cursor explicit as `outputClock_`. In the current sample-by-sample engine it advances in lockstep with `sampleClock_`: input and output are consumed one sample per iteration. The 50 ms scheduling offset is already applied when synthesis grain centres are scheduled; subtracting a second pipeline depth from the output cursor would be incorrect.
+- Documented the actual in-loop input semantics: `sampleClock_` identifies the newest input sample already written during the current iteration (not the next unwritten input index). The input-ring oldest resident sample is therefore `sampleClock_ - inputRingSize_ + 1`.
+- Added `GrainDecision` and `validateGrain()` with distinct input-availability, input-history-range, output-emission, and output-ring-range checks. Linear interpolation's extra `base + 1` sample is included in the causal availability check.
+- Changed `scheduleGrain()` to validate the complete source and output spans before writing either OLA buffer. A rejected grain now contributes neither audio nor window weight; the previous per-sample partial-grain skip is removed.
+- Kept the existing symmetric Hann grain, pitch-mark selection, 50 ms latency declaration, delayed dry path, and locked GUI unchanged. This is a clock/bounds safety correction, not yet the proposed predictive/asymmetric low-F0 redesign. The 3-period history, fallback crossfade, rejection telemetry, impulse/formant/stereo tests, and latency reduction remain unimplemented.
+- Commit: `57409d7ab1b53374fe16a4f0f99c8c515da19250`.
+- Validation: GitHub Actions run `47776016551` failed before useful job steps/logs were available; locked-GUI run `47776016697` also failed. No successful compiler, CTest, VST3, or GUI verification is claimed.
+
+**This checkpoint records a source-level safety fix only. The full SPOT latency redesign and measured acceptance gates remain open.**
