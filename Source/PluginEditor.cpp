@@ -234,7 +234,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     analysisListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
     analysisListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     analysisListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    analysisListenButton.setTooltip("LISTEN - GATE measures room noise for 60 seconds; EQ analyses the incoming spectrum for 4 seconds");
+    analysisListenButton.setTooltip("LISTEN - GATE measures room noise; EQ analyses the spectrum; other pages reveal their existing live analysis");
     analysisListenButton.onClick = [this]
     {
         const bool listening = analysisListenButton.getToggleState();
@@ -249,6 +249,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             audioProcessor.eqListenEnabled.store(listening, std::memory_order_release);
             if (listening)
                 audioProcessor.eqListenResetRequested.store(true, std::memory_order_release);
+        }
+        else if (activeTab >= 3 && activeTab <= 7)
+        {
+            // Other modules expose only their existing live waveform/quality
+            // telemetry here; LISTEN never invents additional suggestions.
+            audioProcessor.analysisTelemetryEnabled.store(listening, std::memory_order_release);
         }
         else
         {
@@ -684,7 +690,9 @@ void AJERRYAudioProcessorEditor::timerCallback()
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool gateListening = audioProcessor.gateListenEnabled.load(std::memory_order_relaxed);
     const bool eqListening = audioProcessor.eqListenEnabled.load(std::memory_order_relaxed);
-    const bool pageListening = activeTab == 0 ? gateListening : activeTab == 2 ? eqListening : false;
+    const bool telemetryListening = audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed);
+    const bool pageListening = activeTab == 0 ? gateListening
+        : activeTab == 2 ? eqListening : activeTab >= 3 ? telemetryListening : false;
     if (analysisListenButton.getToggleState() != pageListening)
         analysisListenButton.setToggleState(pageListening, juce::dontSendNotification);
     applyEqSuggestionButton.setEnabled(
@@ -723,8 +731,13 @@ void AJERRYAudioProcessorEditor::setActiveTab(int index)
     }
     if (previousTab == 2 && activeTab != 2)
         audioProcessor.eqListenEnabled.store(false, std::memory_order_release);
+    if (previousTab >= 3 && previousTab <= 7 && activeTab != previousTab)
+        audioProcessor.analysisTelemetryEnabled.store(false, std::memory_order_release);
     if (activeTab != 0 && activeTab != 2)
+    {
         analysisListenButton.setToggleState(false, juce::dontSendNotification);
+        audioProcessor.analysisTelemetryEnabled.store(false, std::memory_order_release);
+    }
     else if (activeTab == 2)
         analysisListenButton.setToggleState(
             audioProcessor.eqListenEnabled.load(std::memory_order_acquire),
@@ -1407,6 +1420,7 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
     g.drawFittedText("Stage 1  GENTLE LA-2A\nSoft, smooth, catches gently first\n\nStage 2  CATCHER 1176\nFaster, catches peaks\n\nBoth stages share the work for natural control.",
                      355, 410, 265, 210, juce::Justification::centred, 8);
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 230, 275, 300 });
     drawFooter(g, "Step 4 of 8 - AJERRY COMP PRO - THRESHOLD decides when - RATIO decides how hard - GAIN NORMAL puts volume back");
 }
@@ -1419,6 +1433,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     drawPanel(g, { 338, 135, 300, 470 }, "AMOUNT");
     // Live APVTS-attached rotary component supplies the SOFTEN amount.
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - SOFTENING QUALITY");
     const float softenLearningPosition = audioProcessor.softenLearningPosition.load(std::memory_order_relaxed);
@@ -1433,6 +1448,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     drawPanel(g, { 338, 135, 300, 470 }, "MIX");
     // Live APVTS-attached rotary component supplies the DOUBLER mix.
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - DOUBLER WIDTH QUALITY");
     const float doublerLearningPosition = audioProcessor.doublerLearningPosition.load(std::memory_order_relaxed);
