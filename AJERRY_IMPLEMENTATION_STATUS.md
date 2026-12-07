@@ -36,15 +36,13 @@ Baseline commit: `aeda38215e60ca9b3ab532620330074562f11fc9`
 - `Tests/DSPFoundationTests.cpp`: covers MPM tones, silence/DC/non-finite rejection, median reset, SPOT pitch correction, stereo level ratio, and FIFO order/full/empty. It does not yet test the full one-minute LISTEN lifecycle, worker overload/session resets, GATE percentile correctness, or transport discontinuities.
 
 ## Ordered implementation queue
-1. Resolve GitHub Actions startup failure and obtain an actual runner log; do not alter DSP code to guess at an infrastructure failure.
-2. Move GATE LISTEN frame accumulation and percentile statistics to the analysis worker. Use 10 ms RMS frames and the master-specified 10th percentile. Keep the callback bounded and allocation-free.
-3. Add deterministic tests for GATE frame boundaries, exact 60-second counts at 44.1/48 kHz, percentile selection, cancellation, overflow, and stale-session rejection.
-4. Audit sample-rate changes, stop/start, seek/loop discontinuities, and generation handshakes across MPM, BPM, key, and GATE capture. Reset only with a safe producer/consumer protocol.
-5. Verify MPM hop/median behaviour, pitch confidence gating, octave-transition handling, and continuous SPOT operation during LISTEN.
-6. Verify SPOT PSOLA latency, formant/transient preservation, stereo coherence, safe fallback, and real host-reported latency with signal tests.
-7. Audit all eight existing stages, parameter smoothing, bypass/automation, state/preset round-trips, and actual IN/OUT/GR/learning telemetry against the master reference.
-8. Verify the locked GUI against the layout master and check every existing control is functional without changing its design.
-9. Run DSP tests, Windows VST3 build, and host-level validation; only then mark release acceptance complete.
+
+1. Keep all work directly on `main`; do not create feature branches.
+2. Complete remaining non-PSOLA engineering audits and make only concrete, bounded fixes with focused regression coverage. Recent completed items include GATE worker-side 10 ms RMS/10th-percentile analysis, GATE/SPOT/EQ release cleanup, MPM live transport-generation invalidation, EQ non-destructive LISTEN, parameter/state round-trip, and the EQ stale-result release fix.
+3. Complete the coordinated eight-page GUI pass against `AJERRY_LAYOUT_MASTER_2026-12-03.txt`. Source-level checks cover all page controls, LISTEN/telemetry paths, stage BYPASS attachments, meters, mode synchronization, state/preset handling, and page/session cancellation. The preset-name row is now clickable in its existing location and opens the existing LOAD workflow. Do not add visible controls or alter the locked layout.
+4. Defer predictive low-latency PSOLA until the final engineering/build stage. Keep the approximately 61 ms host latency truthful; do not implement or claim the 10–15 ms target until source-tap residency, output deadlines, MPM observation handling, transition recovery, unvoiced invalidation, and OLA coverage are proven and tested.
+5. Obtain a real GitHub Actions runner, then run Linux DSP tests/CTest, Windows VST3 build, locked-GUI verification, and the required host-level checks. The latest jobs still report `runner_id: 0`, empty runner names, and zero steps; this is an infrastructure/runner-startup failure, not a compiler diagnostic. Compilation and CTest remain NOT VERIFIED.
+6. Only after those checks pass, complete final PSOLA implementation/validation and record release acceptance.
 
 ## Save discipline
 For each implementation task: inspect current `main`, make one bounded change, add/adjust tests, run available checks, commit to `main`, then re-fetch and verify the committed content before proceeding. Never mark a task complete solely because a commit was created.
