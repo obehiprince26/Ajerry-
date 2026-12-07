@@ -294,8 +294,10 @@ private:
             : 0.0;
         // Spectral flatness prevents a strong musical fundamental or narrow
         // high note from being mistaken for broadband rumble or hiss.
-        const double lowEvidence = lowRatio * lowFlatness;
-        const double highEvidence = highRatio * highFlatness;
+        const double lowFlatnessGate = std::clamp((lowFlatness - 0.25) / 0.75, 0.0, 1.0);
+        const double highFlatnessGate = std::clamp((highFlatness - 0.25) / 0.75, 0.0, 1.0);
+        const double lowEvidence = lowRatio * lowFlatnessGate;
+        const double highEvidence = highRatio * highFlatnessGate;
         // Harshness energy is measured in the documented 2-5 kHz region, but
         // this LISTEN control publishes HP/LP suggestions only.
         const double harshnessRatio = harsh / total;
