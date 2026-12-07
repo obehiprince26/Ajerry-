@@ -108,7 +108,8 @@ void testSpotOlaHoleCrossfade()
     double phase = 0.0;
     int processed = 0;
     float previous = 0.0f;
-    const int warmupSamples = static_cast<int>(sampleRate * 0.75);
+    const int warmupSamples =
+        (static_cast<int>(sampleRate * 0.75) / blockSize) * blockSize;
 
     while (processed < warmupSamples)
     {
