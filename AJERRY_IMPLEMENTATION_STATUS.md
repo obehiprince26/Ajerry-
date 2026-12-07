@@ -1041,3 +1041,27 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The latest recorded GitHub Actions attempts failed before a runner started (`runner_id: 0`, no executed steps/logs). This prevents claiming a successful C++ build or DSP test run.
 - This audit is a source inspection checkpoint only. It does not claim a latency code fix, measured latency improvement, passing tests, VST3 artifact, or release acceptance.
 - Next: implement the derived scheduling bound and latency tests as a bounded DSP-only change; preserve the locked GUI, master reference, and existing CMake configuration.
+
+
+
+## SPOT 10–15 ms latency target — engineering decision (2026-12-07)
+
+### Source-derived timing budget
+- The current SPOT PSOLA implementation is not a 10–15 ms design. It declares 50 ms and uses that value for the host report, delayed dry path, voiced-state alignment, and synthesis-grain placement.
+- At the supported 45 Hz floor, one pitch period is approximately 980 samples at 44.1 kHz and 1,067 samples at 48 kHz.
+- The current epoch search radius is 12% of a period (approximately 118 / 128 samples). The current symmetric grain half-length is one full period (approximately 980 / 1,067 samples).
+- The scheduler waits for approximately one period plus the epoch-search radius before confirming an epoch, then needs the grain's left edge to remain ahead of the output clock. The corresponding conservative scheduling budget is approximately period + radius + grain half-length: 2,078 samples (47.12 ms) at 44.1 kHz and 2,262 samples (47.13 ms) at 48 kHz, before implementation margin.
+- This explains why the existing implementation uses 50 ms. It is a source-derived scheduling budget, not a measured end-to-end host/loopback latency result.
+
+### Required redesign — do not falsify the latency report
+- A 10–15 ms target cannot be reached by changing only latencySamples_, JUCE setLatencySamples(), the MPM window, or the host block size. Doing so would let the current symmetric PSOLA scheduler write grains after their output samples have already been emitted or would misalign the delayed dry path.
+- Preserve the 45 Hz supported floor and the MPM analysis-history requirement. Do not shorten the MPM window blindly or remove the three-valid-frame median.
+- The runtime redesign must replace the current full-period symmetric look-ahead grain scheduler with a genuinely causal/predictive low-F0 correction architecture. It must establish phase/epoch prediction from prior samples, use a bounded causal or asymmetric synthesis window, and guarantee that every output contribution is ready before its output sample is emitted.
+- Keep pitch/formant behavior, transient/unvoiced pass-through, stereo polarity/coherence, bypass transitions, and wet/dry alignment intact. Any predictive scheduling error must fail safe to aligned dry audio rather than emit a late or partial grain.
+- The implementation must be tested at 45 Hz and representative higher fundamentals, both 44.1 and 48 kHz, and 64/128/256/512-sample host blocks. Add sample-accurate impulse/known-signal tests for actual dry delay and assertions that no scheduled grain targets an already-emitted sample or overruns the ring.
+- Only after those tests execute and pass may prepareToPlay() report the measured delay through setLatencySamples(). Verify the reported count against measured processor and host/loopback latency.
+
+### Validation and next ordered work
+- The latest recorded Actions jobs have repeatedly failed before runner allocation (runner_id 0, no executed steps). No compiler or CTest evidence is available; do not claim the current source builds or passes.
+- This checkpoint records the concrete source-derived timing constraint and the required redesign boundary. It is not a DSP runtime fix and does not claim a 10–15 ms result.
+- Next: restore a functioning build/test runner, then implement and test the causal low-F0 scheduler as an isolated DSP change. Continue the outstanding MPM/GATE lifecycle, eight-stage state/telemetry, VST3, and locked-GUI checks without changing the locked GUI or normative master reference.
