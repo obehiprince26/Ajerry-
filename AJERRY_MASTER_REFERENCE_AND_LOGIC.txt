@@ -2282,14 +2282,22 @@ pitch-correction smoothing, and grain scheduling so an invalid candidate
 cannot continue feeding the wet path. Preserve legitimate pitch transitions
 when the new candidate period is supported by the waveform.
 
-On a transition from locally voiced to unvoiced, invalidate every not-yet-
-emitted OLA contribution immediately. Do not clear the full OLA ring in the
-audio callback. Use a bounded generation tag per output-ring slot: increment
-the active generation in O(1), ignore slots tagged with an older generation,
-and lazily clear a slot before a new-generation grain writes into it. Handle
-generation wrap by clearing tags and restarting at a nonzero generation.
-The existing 5 ms voiced/wet smoothers then return the latency-aligned dry
-signal without allowing stale grains to reopen the wet path.
+On a transition out of active scheduling (unvoiced input, bypass, or zero
+amount), invalidate every not-yet-emitted OLA contribution immediately. Do not
+clear the full OLA ring in the audio callback. Use a bounded generation tag per
+output-ring slot: increment the active generation in O(1), ignore slots tagged
+with an older generation, and lazily clear a slot before a new-generation grain
+writes into it. Handle generation wrap by clearing tags and restarting at a
+nonzero generation. The existing 5 ms voiced/wet smoothers then return the
+latency-aligned dry signal without allowing stale grains to reopen the wet path.
+
+Grain validation must check the actual linear-interpolation taps. The input
+clock denotes the newest sample already written. For a source position x, the
+required resident taps are floor(x) and floor(x)+1; therefore a fractional
+position in (sampleClock-1, sampleClock) is valid, while a position at
+sampleClock is not. Reject non-finite/reversed spans before integer conversion,
+then reject future second taps, expired first taps, late output spans, and
+output spans beyond the output ring's future capacity.
 
 Regression coverage must include a five-block 220-to-440 Hz telemetry outlier
 while the actual waveform remains 220 Hz, a subsequent return to valid 220 Hz,
