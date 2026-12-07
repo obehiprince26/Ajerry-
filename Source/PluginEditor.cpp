@@ -162,6 +162,11 @@ void AJERRYFlatButtonLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::
         g.setColour(juce::Colour(0xffffd700));
         g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
     }
+    else if (button.getProperties().getWithDefault(juce::Identifier("ajerryPresetLabel"), false))
+    {
+        // This is the existing preset-name line, now clickable without adding
+        // a border, fill, or any new visible element to the locked layout.
+    }
     else
     {
         g.setColour(background);
@@ -188,12 +193,15 @@ void AJERRYFlatButtonLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextBu
         juce::Identifier("ajerryFooterButton"), false);
     const bool bypassButton = button.getProperties().getWithDefault(
         juce::Identifier("ajerryBypassButton"), false);
+    const bool presetLabel = button.getProperties().getWithDefault(
+        juce::Identifier("ajerryPresetLabel"), false);
     // Master GUI typography: navigation 14 px, LISTEN 10 px,
     // BYPASS / preset-row controls 11 px, standard controls 12 px.
     g.setFont(uiFont(tabButton ? 14.0f : (listenButton ? 10.0f
-        : ((compactFooterButton || bypassButton) ? 11.0f : 12.0f))));
+        : ((compactFooterButton || bypassButton || presetLabel) ? 11.0f : 12.0f))));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4),
-                     juce::Justification::centred, 1);
+                     presetLabel ? juce::Justification::centredRight
+                                 : juce::Justification::centred, 1);
 }
 
 AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& processor)
@@ -593,6 +601,16 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     };
     addAndMakeVisible(applyEqSuggestionButton);
 
+    presetSelectButton.setLookAndFeel(&flatButtonLookAndFeel);
+    presetSelectButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
+    presetSelectButton.getProperties().set(juce::Identifier("ajerryPresetLabel"), true);
+    presetSelectButton.setClickingTogglesState(false);
+    presetSelectButton.setColour(juce::TextButton::buttonColourId, black);
+    presetSelectButton.setColour(juce::TextButton::textColourOffId, gold);
+    presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");
+    presetSelectButton.setTooltip("Choose a saved AJERRY preset to load");
+    presetSelectButton.onClick = [this] { loadPresetButton.triggerClick(); };
+
     savePresetButton.setLookAndFeel(&flatButtonLookAndFeel);
     loadPresetButton.setLookAndFeel(&flatButtonLookAndFeel);
     savePresetButton.getProperties().set(juce::Identifier("ajerryFooterButton"), true);
@@ -620,6 +638,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 if (const auto xml = state.createXml(); xml != nullptr && file.replaceWithText(xml->toString()))
                 {
                     currentPresetName = file.getFileNameWithoutExtension();
+                    presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");
                     repaint();
                 }
             });
@@ -645,10 +664,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 if (!state.isValid()) return;
                 audioProcessor.parameters.replaceState(state);
                 currentPresetName = state.getProperty("presetName", file.getFileNameWithoutExtension()).toString();
+                presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");
                 repaint();
             });
     };
     loadPresetButton.setEnabled(true);
+    addAndMakeVisible(presetSelectButton);
     addAndMakeVisible(savePresetButton);
     addAndMakeVisible(loadPresetButton);
 
@@ -667,6 +688,7 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
     analysisListenButton.setLookAndFeel(nullptr);
     applyEqSuggestionButton.setLookAndFeel(nullptr);
     spotLockButton.setLookAndFeel(nullptr);
+    presetSelectButton.setLookAndFeel(nullptr);
     savePresetButton.setLookAndFeel(nullptr);
     loadPresetButton.setLookAndFeel(nullptr);
     for (auto& knob : eqKnobs)
@@ -812,6 +834,7 @@ void AJERRYAudioProcessorEditor::resized()
     bypassButton.setVisible(true);
     applyEqSuggestionButton.setBounds(65, 352, 165, 30);
     applyEqSuggestionButton.setVisible(activeTab == 2);
+    presetSelectButton.setBounds(300, 783, 290, 20);
     savePresetButton.setBounds(610, 784, 62, 20);
     loadPresetButton.setBounds(680, 784, 62, 20);
     const juce::Rectangle<int> gateBounds[] {
@@ -955,10 +978,6 @@ void AJERRYAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(gold);
     g.drawLine(1.0f, 778.0f, 999.0f, 778.0f, 1.0f);
-    g.setFont(uiFont(11));
-    g.setColour(gold);
-    g.drawText("[PRESET 1: " + currentPresetName + "]", 300, 783, 290, 20,
-               juce::Justification::centredRight);
 }
 
 void AJERRYAudioProcessorEditor::drawHeader(juce::Graphics& g)
