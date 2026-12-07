@@ -1267,3 +1267,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 
 ### Latest CI check
 - For the current source, the VST3, locked-GUI, and AAX workflows still fail before any runner is allocated. The latest VST3 job payload reports `runner_id: 0`, an empty `steps` array, and no logs. This is infrastructure/runner evidence, not a compiler diagnostic. Compilation and CTest remain NOT VERIFIED.
+
+
+### Follow-up regression coverage — 2026-12-07
+- Added a processor-level non-destructive EQ LISTEN test: with EQ LISTEN enabled, the processed stereo output must match a control processor receiving the same input.
+- Expanded state/automation regression coverage to round-trip all eight stage bypass parameters plus representative parameters from every stage, including EQ bands and discrete choice parameters.
+- Corrected the Reverb Room choice assertion to account for JUCE's discrete normalized index (Studio is index 1 of 4, normalized value 1/3).
+- EQ LISTEN now also invalidates its worker session and clears the active capture state when audio resources are released.
+- Commits: release cleanup `50705f6`; non-destructive LISTEN test `c29e62e`; all-stage state round-trip `6e6ff91`, `44971f8`, `5ea9a23`; discrete Reverb choice expectation `36fb8c5`.
+- Current validation remains NOT VERIFIED. Latest VST3 job `47909232925` reports `runner_id: 0` and an empty steps array; no compiler or CTest log is available. The new regression tests are committed but have not run.
