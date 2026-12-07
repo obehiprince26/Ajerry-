@@ -603,6 +603,24 @@ void testSpotDryAndBypassRemainFinite()
     for (int ch = 0; ch < block.getNumChannels(); ++ch)
         for (int i = 0; i < block.getNumSamples(); ++i)
             CHECK(std::isfinite(block.getSample(ch, i)));
+
+    // NaN/Inf controls must not poison JUCE smoothers or the output stream.
+    ajerry::dsp::SpotProEngine invalidControlsEngine;
+    invalidControlsEngine.prepare(sampleRate, blockSize);
+    block.clear();
+    for (int i = 0; i < blockSize; ++i)
+    {
+        const float value = 0.2f * std::sin(2.0f * juce::MathConstants<float>::pi
+                                            * 220.0f * static_cast<float>(i) / 48000.0f);
+        block.setSample(0, i, value);
+        block.setSample(1, i, value);
+    }
+    invalidControlsEngine.processBlock(block, 220.0f, 0.99f, true,
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(), 0, 0, false);
+    for (int ch = 0; ch < block.getNumChannels(); ++ch)
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            CHECK(std::isfinite(block.getSample(ch, i)));
 }
 
 void testFifoFullEmptyAndOrder()
