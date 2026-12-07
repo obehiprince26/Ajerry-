@@ -845,3 +845,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 5. Complete VST3 host and locked-GUI checks. Run AAX validation only when the licensed SDK and validator are available.
 
 **Validation remains NOT VERIFIED. No DSP, VST3, locked-GUI, or AAX release acceptance is claimed.**
+
+
+### Follow-up result for the 2026-12-07 CI retry
+- Both re-run workflows `47696854437` (VST3) and `47696854430` (locked GUI) have now completed with failure.
+- Their job records contain no step list and no downloadable job logs. No compiler, linker, CTest, artifact, or GUI output was produced.
+- The retry therefore did not reach checkout/build/test and does not identify a source-code defect. CI remains blocked before runner execution.
+- The resume checkpoint itself is saved in commit `28dc176fb148fdac2d2ff44c078c585179864e74`. No DSP runtime source or GUI/master-reference file was changed.
+- Continue with the next bounded DSP engineering task only when a reproducible build/test environment is available; do not change the latency declaration or real-time processing blindly.
