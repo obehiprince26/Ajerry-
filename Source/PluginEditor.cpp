@@ -699,6 +699,14 @@ void AJERRYAudioProcessorEditor::timerCallback()
         audioProcessor.eqAnalysisComplete.load(std::memory_order_acquire));
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
+
+    // KEY LOCK is actionable only while the worker has published a valid
+    // candidate for the current capture generation. Keep the visible control
+    // state synchronized with asynchronous analysis and session cancellation.
+    const bool validKeyCandidate = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
+    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
+    spotLockButton.setEnabled(validKeyCandidate && candidateKey >= 0 && candidateKey < 12);
+
     // The master reference keeps the LISTEN label and red circular control unchanged.
     // A completed capture is indicated in the detector status, not by changing the button.
     spotListenButton.setButtonText("LISTEN");
