@@ -1483,3 +1483,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - CI for this exact main head was checked: VST3 run `47920696258` and locked-GUI run `47920696294` both failed before runner allocation. Their jobs report `runner_id: 0`, empty runner names, and zero steps. There are no compiler, CTest, packaging, or GUI-render logs. This is a runner-startup blocker, not evidence of a C++ compilation failure.
 - User-directed order reaffirmed: continue concrete non-PSOLA engineering fixes first; complete any remaining coordinated GUI corrections without changing the locked layout; defer predictive low-latency PSOLA to the final engineering/build stage. Keep the approximately 61 ms host latency truthful until a complete scheduler design and tests pass.
 - No DSP or GUI source file was changed in this checkpoint because the current audit found no confirmed defect to patch. Build, CTest, visual GUI, and host acceptance remain NOT VERIFIED. Continue committing only concrete fixes directly to `main`, re-fetching each saved change before moving on.
+
+## Consolidated small-fix pass — 2026-12-07
+
+- A targeted compile-readiness audit found six stale reset assignments in `Source/PluginProcessor.cpp` that referenced the removed `transportStateKnown` / `previousTransport*` members after transport handling had been consolidated into `TransportDiscontinuityTracker`.
+- Removed those obsolete assignments. `transportTracker.reset()` remains the single reset path in `prepareToPlay()`; transport observation continues through the tracker in `processBlock()`.
+- Committed directly to `main`: `b2e6722007f77ad573cc1e80a2f2fba6e89314fc` (`Remove obsolete transport tracker reset members`).
+- Re-fetched the source from `main`; the six removed identifiers no longer occur in `PluginProcessor.cpp`. The change is a compile-readiness correction with no intended runtime behavior change.
+- The current GitHub Actions jobs still fail before runner allocation (`runner_id: 0`, zero steps). This fix has not yet been compiled or tested in CI; do not mark build/CTest as passed.
+- Remaining small-task source audit: worker/queue lifecycle, sample-rate and transport reset, parameter/state round-trip, and eight-page GUI source wiring remain represented by the existing code and tests. Visual JUCE-host GUI verification remains pending. Predictive PSOLA remains deferred as the final engineering task; retain the current approximately 61 ms reported latency until the complete predictive scheduler is validated.
