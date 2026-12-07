@@ -71,6 +71,7 @@ public:
     std::atomic<std::uint64_t> eqListenSamplesCaptured { 0 };
     std::atomic<float> eqSuggestedHighPassHz { 80.0f };
     std::atomic<float> eqSuggestedLowPassHz { 16000.0f };
+    std::atomic<bool> analysisTelemetryEnabled { false };
     const std::atomic<float>* eqBypassParameter = nullptr;
     const std::atomic<float>* compThresholdParameter = nullptr;
     const std::atomic<float>* compRatioParameter = nullptr;
