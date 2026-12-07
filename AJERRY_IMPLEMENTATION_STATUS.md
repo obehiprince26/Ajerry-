@@ -1213,3 +1213,14 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Before changing the scheduler, produce a complete causal design against the current source proving source-tap residency, output deadlines/ring capacity, distinct MPM observation handling, 220-to-440 outlier rejection, true pitch-transition recovery, unvoiced invalidation, and one truthful host latency across all states.
 - Keep the current measured/derived host delay unchanged until the complete design passes tests. The master records approximately 61 ms at 44.1/48 kHz for the present 45 Hz reactive scheduler; the 10–15 ms live target is not achieved.
 - Do not edit GUI files. Do not mark predictive PSOLA complete based on pseudocode or a design document alone.
+
+
+## Work-session sequencing update — 2026-12-07
+
+- Corrected README status so it no longer claims SPOT pitch correction is wholly unimplemented. It now accurately describes the current waveform-validated reactive PSOLA implementation, the approximately 61 ms fixed delay, the unfinished predictive redesign, outstanding coordinated GUI work, and the need for a successful build/CTest run.
+- README correction committed to `main`: `b8e251e74bf48df7188d8c71fa2d6a72a7075487`.
+- Re-checked branch inventory: `main` is the only branch. No feature branch is required or retained.
+- Retried the latest VST3 Actions run (run `47902766928`). It returned to queued state, but no jobs have been assigned yet. The previous attempt had runner ID 0, no steps, and no downloadable job logs; therefore no source-level build failure has been established.
+- No DSP or GUI source was changed in this documentation/CI-triage pass. Do not report a DSP fix or test pass from it.
+- Agreed implementation order: finish tractable non-GUI engineering fixes and verify them first; defer the high-risk predictive low-latency PSOLA redesign until the final engineering/build stage; then perform the GUI work as one coordinated pass, preserving the master reference and parameter semantics.
+- Current latency remains approximately 61 ms at 44.1/48 kHz. The 10–15 ms target remains unmet. Do not lower host-reported latency without a complete causal design and passing regression/host tests.
