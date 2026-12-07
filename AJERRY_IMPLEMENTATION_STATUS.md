@@ -1352,3 +1352,46 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Updated the transport-discontinuity path to use live invalidation; prepare/release continue to use the full stopped-worker reset.
 - Added `testMpmLiveDiscontinuityInvalidation()` to assert that producer invalidation leaves the pitch sequence unchanged and that the worker publishes the reset after consuming a new-generation sample.
 - **Validation: source change committed; build/CTest pending.** Hosted Actions jobs have repeatedly failed before runner allocation, so no compiler or test result is claimed.
+
+
+## Coordinated eight-page GUI source audit — 2026-12-07
+
+The requested GUI pass was reviewed as one eight-page system against
+`AJERRY_LAYOUT_MASTER_2026-12-03.txt` and the normative master reference.
+
+### Source-level checks completed
+- The editor retains the locked 1000 × 820 surface, all eight tabs in their
+  specified order, the existing palette and typography, and the existing
+  control identities. No new GUI controls or layout changes were introduced.
+- One APVTS-attached BYPASS component is rebound to the active stage parameter
+  on tab changes. EQ places it inside FILTERS; the other seven pages use the
+  shared footer position. The eight parameter IDs are explicitly mapped.
+- LISTEN actions are page-specific: GATE starts its 60-second room-noise
+  capture; SPOT runs its independent 60-second BPM/key capture while live pitch
+  correction continues; EQ starts its four-second measured-spectrum capture;
+  COMP/SOFTEN/DOUBLER/DELAY/REVERB expose only their existing live audio-history
+  telemetry. Leaving a page cancels that page's unfinished capture/telemetry.
+- EQ suggestions are withheld until the worker publishes measured candidates;
+  APPLY SUGGESTION validates the values and writes only the existing HP/LP
+  parameters after explicit user action.
+- SOFTEN and DOUBLER mode controls use discrete choice indices and synchronize
+  with host automation/restored state. SPOT key lock is enabled only for a
+  valid in-range candidate.
+- IN/OUT meters read live processor peak telemetry; COMP gain reduction reads
+  the compressor's actual reduction value; EQ/SOFTEN/DOUBLER learning meters
+  read their corresponding analysis values. Waveform panels use real bounded
+  input/output level history rather than a generated decorative sine.
+- Existing regression coverage includes non-destructive EQ LISTEN, all-stage
+  parameter/state round-trip, and the GATE/SPOT capture release lifecycle.
+
+### GUI validation boundary
+- This is a source-level audit only. A real JUCE editor render, interaction pass,
+  host automation pass, and preset-dialog pass still require a successful
+  plugin build and host execution.
+- The current VST3 and locked-GUI workflow jobs for the latest source still
+  fail before runner allocation (`runner_id: 0`, zero steps). No compiler,
+  CTest, or visual-host result is available. Do not mark GUI/release acceptance
+  fully verified until those checks actually run.
+- No additional GUI source change was justified by this audit; existing
+  corrective commits remain on `main`. The high-risk predictive PSOLA redesign
+  remains deferred to the final engineering/build stage as requested.
