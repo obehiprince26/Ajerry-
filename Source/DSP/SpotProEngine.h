@@ -484,29 +484,15 @@ private:
                                           static_cast<int>(inputRingSize_ / 3));
         const auto outputCentre = static_cast<std::int64_t>(std::llround(synthesisCentre));
 
-        // Validate complete source/destination spans before touching either
-        // OLA buffer. In this sample-synchronous engine sampleClock_ is the
-        // next input-write and output-emission cursor. The current input sample
-        // has already been written when this scheduler is called.
+        // Use the same authoritative validator as the scheduler contract.
+        // outputEnd is exclusive; the Hann loop below writes through +halfLength.
         const double sourceStart = sourceMark - static_cast<double>(halfLength);
         const double sourceEnd = sourceMark + static_cast<double>(halfLength);
         const auto outputStart = outputCentre - halfLength;
-        const auto outputEnd = outputCentre + halfLength; // inclusive
+        const auto outputEnd = outputCentre + halfLength + 1;
 
-        const auto oldestAvailable = sampleClock_
-            - static_cast<std::int64_t>(inputRingSize_) + 1;
-        if (!std::isfinite(sourceStart) || !std::isfinite(sourceEnd)
-            || sourceStart < 0.0
-            || sourceStart < static_cast<double>(oldestAvailable)
-            || sourceEnd + 1.0 > static_cast<double>(sampleClock_))
-            return;
-
-        // The current output sample is emitted later in this same iteration.
-        // Reject the whole grain if any sample is late or outside the ring's
-        // unconsumed horizon; never leave a partially accumulated grain.
-        if (outputEnd < outputStart || outputStart <= sampleClock_)
-            return;
-        if (outputEnd >= sampleClock_ + static_cast<std::int64_t>(outputRingSize_))
+        if (validateGrain(sourceStart, sourceEnd, outputStart, outputEnd)
+            != GrainDecision::Accepted)
             return;
 
         for (int offset = -halfLength; offset <= halfLength; ++offset)
