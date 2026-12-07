@@ -394,6 +394,13 @@ private:
         return distanceToPrevious <= distanceToLatest ? previousMark : latestMark;
     }
 
+    static bool hasAvailableSourceEpoch(double synthesisTime,
+                                        double latestSourceMark) noexcept
+    {
+        return std::isfinite(synthesisTime) && std::isfinite(latestSourceMark)
+            && synthesisTime <= latestSourceMark;
+    }
+
     void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
     {
         const float period = std::clamp(sourcePeriod_,
@@ -463,7 +470,7 @@ private:
             // outer while condition was evaluated before skipping, so recheck
             // here instead of scheduling a grain from an epoch that does not
             // yet exist in the source stream.
-            if (nextSynthesisSourceTime_ > latestSourceMark_)
+            if (!hasAvailableSourceEpoch(nextSynthesisSourceTime_, latestSourceMark_))
                 break;
 
             const auto finalCentre = static_cast<std::int64_t>(std::llround(
