@@ -712,7 +712,8 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     // SPOT PRO is the second stage. MPM supplies F0/clarity telemetry only;
     // the separate preallocated TD-PSOLA engine performs the actual correction.
-    // Its 50 ms latency is retained in dry, bypass and wet states.
+    // Its sample-accurate fixed latency is reported by prepareToPlay and retained
+    // identically in dry, bypass and wet states.
     // Read the worker's pitch as one generation-consistent snapshot. A worker
     // may finish an old MPM frame just as an overflow/transport reset advances
     // the epoch; such a result must never drive the live pitch shifter.
