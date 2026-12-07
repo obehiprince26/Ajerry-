@@ -83,6 +83,7 @@ private:
     juce::TextButton spotLockButton { "LOCK THIS KEY" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> spotLockAttachment;
     juce::TextButton applyEqSuggestionButton { "APPLY SUGGESTION" };
+    juce::TextButton presetSelectButton { "[PRESET 1: ---]" };
     juce::TextButton savePresetButton { "[SAVE]" };
     juce::TextButton loadPresetButton { "[LOAD]" };
     juce::ValueTree savedPresetState;
