@@ -733,7 +733,7 @@ void AJERRYAudioProcessorEditor::setActiveTab(int index)
         audioProcessor.eqListenEnabled.store(false, std::memory_order_release);
     if (previousTab >= 3 && previousTab <= 7 && activeTab != previousTab)
         audioProcessor.analysisTelemetryEnabled.store(false, std::memory_order_release);
-    if (activeTab != 0 && activeTab != 2)
+    if (activeTab != 0 && activeTab != 2 && previousTab != activeTab)
     {
         analysisListenButton.setToggleState(false, juce::dontSendNotification);
         audioProcessor.analysisTelemetryEnabled.store(false, std::memory_order_release);
@@ -1434,6 +1434,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     // Live APVTS-attached rotary component supplies the SOFTEN amount.
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - SOFTENING QUALITY");
     const float softenLearningPosition = audioProcessor.softenLearningPosition.load(std::memory_order_relaxed);
@@ -1463,6 +1464,7 @@ void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
     // TIME and DELAY are live APVTS-attached rotary controls.
     drawPanel(g, { 338, 135, 300, 545 }, "DELAY / ECHO");
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount");
 }
@@ -1475,6 +1477,7 @@ void AJERRYAudioProcessorEditor::drawReverb(juce::Graphics& g)
     drawPanel(g, { 338, 135, 300, 545 }, "REVERB / ROOM");
     // Reverb amount is a live APVTS-attached rotary control.
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS - DECAY TAIL");
+    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
     drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear");
 }
