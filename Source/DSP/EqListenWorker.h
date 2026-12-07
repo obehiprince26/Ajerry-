@@ -153,19 +153,14 @@ private:
         samplesSeen_ = 0;
         validFrames_ = 0;
         clippedFrames_ = 0;
-        frameClipped_ = false;
-        frameEnergy_ = 0.0;
+        clippedWindow_.fill(false);
+        clippedCount_ = 0;
     }
 
     void analyseWindow() noexcept
     {
-        if (frameClipped_)
-        {
-            ++clippedFrames_;
-            frameClipped_ = false;
-            frameEnergy_ = 0.0;
+        if (clippedCount_ > 0)
             return;
-        }
 
         double energy = 0.0;
         for (int i = 0; i < fftSize; ++i)
@@ -239,7 +234,6 @@ private:
             ++validFrames_;
         else
             ++clippedFrames_; // Silence is not evidence for a filter suggestion.
-        frameEnergy_ = 0.0;
     }
 
     void publishSuggestions(std::uint32_t session) noexcept
@@ -279,9 +273,10 @@ private:
         const double highRatio = high / total;
         const float hp = static_cast<float>(std::clamp(
             35.0 + std::max(0.0, lowRatio - 0.01) * 900.0, 35.0, 140.0));
-        const float nyquistSafe = static_cast<float>(std::min(20000.0, sampleRate * 0.45));
+        const float nyquistSafe = static_cast<float>(std::max(20.0, std::min(20000.0, sampleRate * 0.45)));
+        const float lpMinimum = std::min(12000.0f, nyquistSafe);
         const float lp = std::clamp(static_cast<float>(
-            19500.0 - std::max(0.0, highRatio - 0.005) * 50000.0), 12000.0f, nyquistSafe);
+            19500.0 - std::max(0.0, highRatio - 0.005) * 50000.0), lpMinimum, nyquistSafe);
         suggestedHighPassHz_.store(hp, std::memory_order_relaxed);
         suggestedLowPassHz_.store(lp, std::memory_order_relaxed);
         completedSession_.store(session, std::memory_order_release);
@@ -310,9 +305,14 @@ private:
                 continue;
             if (event.type == EventType::sample)
             {
-                inputWindow_[static_cast<std::size_t>(windowWrite_)] = event.sample;
-                frameEnergy_ += static_cast<double>(event.sample) * event.sample;
-                frameClipped_ = frameClipped_ || std::abs(event.sample) >= 0.999f;
+                const auto writeIndex = static_cast<std::size_t>(windowWrite_);
+                if (clippedWindow_[writeIndex] && clippedCount_ > 0)
+                    --clippedCount_;
+                const bool clipped = std::abs(event.sample) >= 0.999f;
+                clippedWindow_[writeIndex] = clipped;
+                if (clipped)
+                    ++clippedCount_;
+                inputWindow_[writeIndex] = event.sample;
                 windowWrite_ = (windowWrite_ + 1) % fftSize;
                 ++samplesSeen_;
                 if (samplesSeen_ >= fftSize
@@ -339,6 +339,7 @@ private:
     std::atomic<double> sampleRate_ { 44100.0 };
     std::array<float, fftSize> window_ {};
     std::array<float, fftSize> inputWindow_ {};
+    std::array<bool, fftSize> clippedWindow_ {};
     std::array<float, fftSize> real_ {};
     std::array<float, fftSize> imaginary_ {};
     std::array<double, fftSize / 2 + 1> powerSum_ {};
@@ -346,9 +347,7 @@ private:
     std::uint64_t samplesSeen_ = 0;
     std::uint32_t workerSession_ = 0;
     std::uint32_t validFrames_ = 0;
-    std::uint32_t clippedFrames_ = 0;
-    bool frameClipped_ = false;
-    double frameEnergy_ = 0.0;
+    std::uint32_t clippedCount_ = 0;
 };
 
 } // namespace ajerry::dsp
