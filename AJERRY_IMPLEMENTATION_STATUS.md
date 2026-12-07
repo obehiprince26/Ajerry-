@@ -927,3 +927,22 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 4. Run sustained MPM/GATE queue and 60-second LISTEN lifecycle tests, then complete VST3 and locked-GUI host validation.
 
 **This checkpoint records the retry and source-review evidence only. No DSP test, VST3 build, GUI verification, or release acceptance is claimed.**
+
+
+## Work session checkpoint — 2026-12-07 08:11 UTC
+
+### Current-main CI verification
+- Current main head before this checkpoint: `eb8ddac43c30c8f5bc790a5eae240e63a00f2df3`.
+- Build workflow run `47771787290` (run 543) completed as failure. Both the Windows build job and Linux DSP/VST3 validation job report `runner_id: 0`, no runner name, and empty step lists.
+- Locked-GUI verification run `47771787188` (run 279) also completed as failure before runner allocation, with no steps.
+- These results provide no compiler diagnostics, no CTest output, no VST3 artifact, and no GUI verification. They are runner-allocation failures, not evidence of a C++ source failure or success.
+- The current implementation queue and all release gates remain open until real build/test/host evidence exists.
+
+### Next action and constraints
+1. Restore a functioning GitHub Actions runner or use a reproducible local JUCE build environment before asserting compilation or test results.
+2. Continue the SPOT low-F0 scheduler redesign only with measured host latency and pitch/formant/transient/stereo/CPU evidence. Keep the current 50 ms latency declaration honest; the <=10 ms target (15 ms maximum) is not met.
+3. Continue the GATE/MPM lifecycle and eight-stage/state/telemetry audits with deterministic tests.
+4. Preserve `AJERRY_MASTER_REFERENCE_AND_LOGIC.txt` as normative and keep the existing GUI locked.
+5. Do not mark any release gate complete based on a commit or a workflow that never starts a runner.
+
+**This is a factual progress checkpoint only. No DSP implementation change, successful build, passing test, VST3 artifact, or release acceptance is claimed.**
