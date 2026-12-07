@@ -32,6 +32,11 @@ struct SpotProEngineTestAccess
         return Engine::selectSourceMarkForSynthesisEpoch(
             synthesisTime, previousMark, latestMark);
     }
+    static bool hasAvailableSourceEpoch(double synthesisTime,
+                                         double latestSourceMark) noexcept
+    {
+        return Engine::hasAvailableSourceEpoch(synthesisTime, latestSourceMark);
+    }
     static std::int64_t outputClock(const Engine& e) noexcept { return e.outputClock_; }
     static std::int64_t oldestInputSample(const Engine& e) noexcept
     {
@@ -69,6 +74,13 @@ void testSpotCatchUpSelectsSourceMarkAfterSkipping()
 
     // The midpoint tie is deterministic and retains the previous source mark.
     CHECK(Access::selectSourceMark(110.0, 100.0, 120.0) == 100.0);
+
+    // A catch-up skip must never schedule beyond the newest detected source
+    // epoch, even when the outer scheduling loop was entered before skipping.
+    CHECK(Access::hasAvailableSourceEpoch(120.0, 120.0));
+    CHECK(!Access::hasAvailableSourceEpoch(120.5, 120.0));
+    CHECK(!Access::hasAvailableSourceEpoch(
+        std::numeric_limits<double>::quiet_NaN(), 120.0));
 }
 
 void testSpotGrainValidator()
