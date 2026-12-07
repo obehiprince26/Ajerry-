@@ -483,16 +483,30 @@ private:
         const int halfLength = std::clamp(static_cast<int>(std::ceil(period)), 16,
                                           static_cast<int>(inputRingSize_ / 3));
         const auto outputCentre = static_cast<std::int64_t>(std::llround(synthesisCentre));
-        const auto outputStart = outputCentre - halfLength;
-        const auto outputEnd = outputCentre + halfLength + 1; // exclusive
+
+        // Validate complete source/destination spans before touching either
+        // OLA buffer. In this sample-synchronous engine sampleClock_ is the
+        // next input-write and output-emission cursor. The current input sample
+        // has already been written when this scheduler is called.
         const double sourceStart = sourceMark - static_cast<double>(halfLength);
         const double sourceEnd = sourceMark + static_cast<double>(halfLength);
+        const auto outputStart = outputCentre - halfLength;
+        const auto outputEnd = outputCentre + halfLength; // inclusive
 
-        // Validate the entire source and destination spans before touching
-        // either overlap-add buffer. A rejected grain contributes no audio and
-        // no normalization weight; partial grains are never scheduled.
-        if (validateGrain(sourceStart, sourceEnd, outputStart, outputEnd)
-            != GrainDecision::Accepted)
+        const auto oldestAvailable = sampleClock_
+            - static_cast<std::int64_t>(inputRingSize_) + 1;
+        if (!std::isfinite(sourceStart) || !std::isfinite(sourceEnd)
+            || sourceStart < 0.0
+            || sourceStart < static_cast<double>(oldestAvailable)
+            || sourceEnd + 1.0 > static_cast<double>(sampleClock_))
+            return;
+
+        // The current output sample is emitted later in this same iteration.
+        // Reject the whole grain if any sample is late or outside the ring's
+        // unconsumed horizon; never leave a partially accumulated grain.
+        if (outputEnd < outputStart || outputStart <= sampleClock_)
+            return;
+        if (outputEnd >= sampleClock_ + static_cast<std::int64_t>(outputRingSize_))
             return;
 
         for (int offset = -halfLength; offset <= halfLength; ++offset)
@@ -502,7 +516,7 @@ private:
             if (window <= 0.0f)
                 continue;
 
-            const std::int64_t outputSample = outputCentre + offset;
+            const auto outputSample = outputCentre + offset;
             const size_t outputIndex = ringIndex(outputSample, outputRingSize_);
             outputWeight_[outputIndex] += window;
             for (int ch = 0; ch < kMaxChannels; ++ch)
