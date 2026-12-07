@@ -1012,3 +1012,10 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Next: inspect the accepted retry results; if a runner starts, fix concrete compiler/test failures and continue the full regression matrix. If it fails before runner allocation again, the immediate blocker is external CI infrastructure; obtain a functioning runner/build environment before safely proceeding with runtime DSP modifications.
 
 **This checkpoint records the current retry action only. It does not claim a DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance.**
+
+
+### Resume retry outcome — 2026-12-07
+- The accepted retries for VST3 run `47772919868` and locked-GUI run `47772919900` both completed as failures (attempt 2).
+- Their three jobs again report `runner_id: 0`, blank runner names, and zero executed steps. No build or test diagnostics were generated.
+- The checkpoint was saved on `main` as `392de623fbb6edc363f06da35f1f5dafaf0d75c7`. This is a documentation/progress commit only, not a DSP implementation fix.
+- Immediate next engineering gate remains a functioning runner or reproducible local build environment. Runtime DSP edits cannot responsibly be called fixed or verified while the project cannot be compiled and its tests cannot execute.
