@@ -158,11 +158,15 @@ public:
             && std::isfinite(clarity) && clarity >= minimumClarity
             && detectedHz >= minimumFrequencyHz && detectedHz <= maximumFrequencyHz;
 
-        const float amountTarget = std::clamp(amountPercent * 0.01f, 0.0f, 1.0f);
+        // Parameter automation/state restoration can supply non-finite values.
+        // std::clamp does not sanitize NaN, so validate before smoothing.
+        const float amountTarget = std::isfinite(amountPercent)
+            ? std::clamp(amountPercent * 0.01f, 0.0f, 1.0f) : 0.0f;
         amountSmoother_.setTargetValue(amountTarget);
         activeSmoother_.setTargetValue(bypass ? 0.0f : 1.0f);
 
-        const float speed = std::clamp(speedPercent * 0.01f, 0.0f, 1.0f);
+        const float speed = std::isfinite(speedPercent)
+            ? std::clamp(speedPercent * 0.01f, 0.0f, 1.0f) : 0.0f;
         // Master semantics: 0% is slow/transparent, 100% is fast correction.
         const float responseSeconds = 0.004f + (1.0f - speed) * (1.0f - speed) * 0.346f;
         const float correctionCoefficient = 1.0f - std::exp(
