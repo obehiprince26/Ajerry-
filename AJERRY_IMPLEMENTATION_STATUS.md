@@ -1332,3 +1332,14 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Their job records report `runner_id: 0`, empty runner names, and zero workflow steps. No checkout, CMake configure, compiler, CTest, VST3 packaging, or GUI validation ran.
 - The workflow definitions use the standard GitHub-hosted `windows-latest` and `ubuntu-latest` labels; the available job records still do not expose a diagnostic explaining the allocation failure. Do not infer a source-code compile failure or guess at an infrastructure cause.
 - Both release-lifecycle regression tests and the GUI choice-control correction remain committed but unexecuted. Build and host verification remain open.
+
+
+## Work-session update — 2026-12-07 (eight-page GUI control-state audit)
+
+- Re-audited the current eight-page editor, parameter attachments, page transitions, LISTEN actions, mode choices, EQ suggestion action, preset save/load path, and per-page bypass attachment.
+- Found one remaining actionable-state defect: SPOT's **LOCK THIS KEY** button remained enabled when no valid worker-published key candidate existed. Its click handler silently returned, making the visible control appear actionable when it could not perform its action.
+- Fixed the 30 Hz editor synchronization to enable the lock control only when the current candidate-valid flag is set and the candidate key is within the 12-note range. The existing button, label, position, styling, parameter IDs, and lock semantics are unchanged.
+- Main commit: `bcd5857` (`Enable SPOT key lock only for valid analysis candidates`). Re-fetched `Source/PluginEditor.cpp` from `main` and verified the new guard is present.
+- The source audit confirms the GATE, SPOT, EQ, COMP, SOFTEN, DOUBLER, DELAY, and REVERB bypass controls are attached to their corresponding parameters; EQ suggestion application validates its measured bounds; preset loading rebuilds state against the current parameter layout; and page changes stop page-specific LISTEN sessions.
+- This is a source-level GUI audit, not a visual host test. The latest hosted locked-GUI job still failed before runner allocation (`runner_id: 0`, no steps). Compilation, CTest, and GUI rendering remain NOT VERIFIED.
+- Predictive PSOLA remains deferred to the final engineering/build stage as requested; no latency claim or scheduling redesign is made by this GUI checkpoint.
