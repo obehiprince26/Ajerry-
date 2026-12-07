@@ -1238,3 +1238,21 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Do not disguise either defect by making a button toggle without a real analysis action or by inventing suggestion values. Implement the required bounded, worker-based analysis and expose only the outputs defined by the master. Preserve the exact locked eight-page GUI and existing parameter semantics.
 - Remaining GUI acceptance work includes verifying all eight stage bypass mappings, automation and preset round-trip, live IN/OUT meters, the real Learning Meters and COMP gain-reduction meter, and the exact locked layout. No GUI source was changed in this audit.
 - Predictive PSOLA remains deliberately deferred to the final high-risk engineering/build stage. Current SPOT latency remains approximately 61 ms; the 10–15 ms live target is not achieved.
+
+
+## Work-session update — 2026-12-07 (EQ LISTEN and locked-page analysis controls)
+
+### Changes committed to main
+- Added `Source/DSP/EqListenWorker.h`: a bounded SPSC handoff from the audio callback to a dedicated worker, with a 2048-point Hann FFT and 50% overlap. The worker averages four seconds of untouched incoming audio, excludes clipped windows, and derives advisory HP/LP candidates from measured sub-80 Hz and above-16 kHz spectral energy.
+- Integrated the EQ capture into `PluginProcessor`. The audio callback only copies a mono analysis sample into the bounded queue; FFT, spectrum accumulation, and suggestion decisions remain on the worker. Page changes, transport discontinuities, queue overflow, and re-prepare invalidate the capture safely.
+- Replaced the fixed 80 Hz / 16 kHz APPLY SUGGESTION values. EQ now displays no suggestion until a capture completes; APPLY SUGGESTION is enabled only for a valid published result and is the only path that writes the existing HP/LP parameters.
+- Connected the existing shared LISTEN button: GATE retains its 60-second room-noise capture; EQ now starts the four-second spectrum capture; COMP/SOFTEN/DOUBLER/DELAY/REVERB LISTEN toggles reveal only their already-existing live waveform telemetry. No new controls, panels, suggestions, or parameter writes were added, and the locked layout was not moved.
+- Added `testEqListenWorkerUsesMeasuredSpectrum` to verify a clean 1 kHz capture produces measured suggestions rather than the old fixed example values.
+- Main commits: EQ worker `c079691`; processor wiring `c7da46b`; EQ capture integration `bc5cac9`; EQ UI/apply integration `5c24763`; clipping/sample-rate hardening `84f4195`; worker regression `9431f73`; remaining-page LISTEN telemetry `f63ceba`; final worker frame-validation correction `30987e5`.
+
+### Validation status — NOT VERIFIED
+- The source and test changes are committed and were re-fetched from `main`.
+- GitHub Actions created VST3, locked-GUI, and AAX runs for `30987e5`: `47907821498`, `47907821679`, and `47907821666`. Each job failed before exposing any steps or downloadable logs. This is not evidence of a C++ compile or test failure, but it also does not prove compilation or CTest passed.
+- The new EQ worker regression test has not yet run. Do not mark EQ LISTEN as build-verified until a runner completes the VST3 compile and CTest.
+- The high-risk predictive PSOLA redesign remains deferred to the final engineering/build stage. Keep the current approximately 61 ms causal latency unchanged until that redesign and its tests pass.
+- Remaining GUI acceptance audit: verify every page's live telemetry in a real host; all eight bypass/automation mappings; preset/state round-trip; IN/OUT, GATE, COMP gain-reduction, and Learning Meter behaviour; and exact locked-layout rendering. No claim of full GUI or release acceptance is made yet.
