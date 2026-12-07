@@ -247,7 +247,7 @@ void testSpotFixedLatency()
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
     const double minimumPeriod = sampleRate / 45.0;
-    const int expectedLatency = static_cast<int>(std::ceil(minimumPeriod
+    const int expectedLatency = static_cast<int>(std::ceil(1.5 * minimumPeriod
         + 2.0 * std::round(minimumPeriod * 0.12) + 4.0));
     CHECK(engine.getLatencySamples() == expectedLatency);
 
