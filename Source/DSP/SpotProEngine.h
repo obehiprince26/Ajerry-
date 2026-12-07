@@ -269,6 +269,8 @@ public:
     }
 
 private:
+    friend struct SpotProEngineTestAccess;
+
     static constexpr int kMaxChannels = 2;
 
     enum class GrainDecision
