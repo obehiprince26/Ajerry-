@@ -208,6 +208,13 @@ void AJERRYAudioProcessor::releaseResources()
     mpmWorker.stop();
     gateWorker.stop();
     eqListenWorker.stop();
+    eqListenWorker.resetSession();
+    eqListenEnabled.store(false, std::memory_order_release);
+    eqListenResetRequested.store(false, std::memory_order_release);
+    eqListenSamplesCaptured.store(0, std::memory_order_release);
+    analysisTelemetryEnabled.store(false, std::memory_order_release);
+    eqCaptureInProgress = false;
+    eqCaptureSubmitted = false;
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
