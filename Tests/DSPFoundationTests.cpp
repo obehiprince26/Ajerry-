@@ -1537,6 +1537,34 @@ void testEqListenIsNonDestructive()
     listeningProcessor.releaseResources();
 }
 
+void testEqListenReleaseClearsStaleSuggestion()
+{
+    AJERRYAudioProcessor processor;
+    processor.prepareToPlay(rate48, 128);
+
+    // Model a completed EQ capture whose result is still visible when the
+    // host releases the audio resources.
+    processor.eqListenEnabled.store(true, std::memory_order_release);
+    processor.eqListenResetRequested.store(true, std::memory_order_release);
+    processor.eqAnalysisComplete.store(true, std::memory_order_release);
+    processor.eqListenSamplesCaptured.store(192000, std::memory_order_release);
+    processor.eqSuggestedHighPassHz.store(145.0f, std::memory_order_release);
+    processor.eqSuggestedLowPassHz.store(12500.0f, std::memory_order_release);
+    processor.analysisTelemetryEnabled.store(true, std::memory_order_release);
+
+    processor.releaseResources();
+
+    CHECK(!processor.eqListenEnabled.load(std::memory_order_acquire));
+    CHECK(!processor.eqListenResetRequested.load(std::memory_order_acquire));
+    CHECK(!processor.eqAnalysisComplete.load(std::memory_order_acquire));
+    CHECK(processor.eqListenSamplesCaptured.load(std::memory_order_acquire) == 0);
+    CHECK(std::abs(processor.eqSuggestedHighPassHz.load(std::memory_order_acquire)
+                   - 80.0f) < 0.001f);
+    CHECK(std::abs(processor.eqSuggestedLowPassHz.load(std::memory_order_acquire)
+                   - 16000.0f) < 0.001f);
+    CHECK(!processor.analysisTelemetryEnabled.load(std::memory_order_acquire));
+}
+
 void testGateListenReleaseCancelsCapture()
 {
     AJERRYAudioProcessor processor;
@@ -1788,6 +1816,7 @@ int main()
     testGateListenWorkerEventProtocol();
     testEqListenWorkerUsesMeasuredSpectrum();
     testEqListenIsNonDestructive();
+    testEqListenReleaseClearsStaleSuggestion();
     testGateListenReleaseCancelsCapture();
     testSpotListenReleaseCancelsCapture();
     testMpmLiveDiscontinuityInvalidation();
