@@ -234,7 +234,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     analysisListenButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8b0000));
     analysisListenButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     analysisListenButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    analysisListenButton.setTooltip("LISTEN - GATE captures room noise for 60 seconds; other pages use their page-specific analysis");
+    analysisListenButton.setTooltip("LISTEN - GATE measures room noise for 60 seconds; EQ analyses the incoming spectrum for 4 seconds");
     analysisListenButton.onClick = [this]
     {
         const bool listening = analysisListenButton.getToggleState();
@@ -244,10 +244,14 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
             if (listening)
                 audioProcessor.gateListenResetRequested.store(true, std::memory_order_release);
         }
+        else if (activeTab == 2)
+        {
+            audioProcessor.eqListenEnabled.store(listening, std::memory_order_release);
+            if (listening)
+                audioProcessor.eqListenResetRequested.store(true, std::memory_order_release);
+        }
         else
         {
-            // The shared LISTEN control has defined capture logic only on GATE.
-            // Do not leave an inert toggle appearing to run an analysis on other pages.
             analysisListenButton.setToggleState(false, juce::dontSendNotification);
         }
         repaint();
@@ -559,17 +563,27 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     bypassButton.setClickingTogglesState(true);
     addChildComponent(bypassButton);
 
-    // EQ suggestion is a real control: apply the master-reference HP/LP starting points.
+    // EQ suggestions are populated only by a completed worker-thread capture.
     applyEqSuggestionButton.setLookAndFeel(&flatButtonLookAndFeel);
     applyEqSuggestionButton.setColour(juce::TextButton::buttonColourId, blue);
     applyEqSuggestionButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    applyEqSuggestionButton.setTooltip("Apply the suggested 80 Hz high-pass and 16 kHz low-pass");
+    applyEqSuggestionButton.setTooltip("Apply the measured HP / LP suggestions from the latest EQ LISTEN capture");
+    applyEqSuggestionButton.setEnabled(false);
     applyEqSuggestionButton.onClick = [this]
     {
+        if (!audioProcessor.eqAnalysisComplete.load(std::memory_order_acquire))
+            return;
+        const float suggestedHp = audioProcessor.eqSuggestedHighPassHz.load(std::memory_order_relaxed);
+        const float suggestedLp = audioProcessor.eqSuggestedLowPassHz.load(std::memory_order_relaxed);
+        if (!std::isfinite(suggestedHp) || !std::isfinite(suggestedLp)
+            || suggestedHp < 20.0f || suggestedHp > 20000.0f
+            || suggestedLp < 20.0f || suggestedLp > 20000.0f
+            || suggestedHp >= suggestedLp)
+            return;
         if (auto* hp = audioProcessor.parameters.getParameter(AjerryParameters::eqHighPass))
-            hp->setValueNotifyingHost(hp->getNormalisableRange().convertTo0to1(80.0f));
+            hp->setValueNotifyingHost(hp->getNormalisableRange().convertTo0to1(suggestedHp));
         if (auto* lp = audioProcessor.parameters.getParameter(AjerryParameters::eqLowPass))
-            lp->setValueNotifyingHost(lp->getNormalisableRange().convertTo0to1(16000.0f));
+            lp->setValueNotifyingHost(lp->getNormalisableRange().convertTo0to1(suggestedLp));
     };
     addAndMakeVisible(applyEqSuggestionButton);
 
@@ -669,11 +683,12 @@ void AJERRYAudioProcessorEditor::timerCallback()
 {
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
     const bool gateListening = audioProcessor.gateListenEnabled.load(std::memory_order_relaxed);
-    // The shared control is reused across tabs. Only mirror the GATE capture
-    // state while GATE is selected; otherwise the timer used to force every
-    // non-GATE LISTEN toggle back off on the next 30 Hz refresh.
-    if (activeTab == 0 && analysisListenButton.getToggleState() != gateListening)
-        analysisListenButton.setToggleState(gateListening, juce::dontSendNotification);
+    const bool eqListening = audioProcessor.eqListenEnabled.load(std::memory_order_relaxed);
+    const bool pageListening = activeTab == 0 ? gateListening : activeTab == 2 ? eqListening : false;
+    if (analysisListenButton.getToggleState() != pageListening)
+        analysisListenButton.setToggleState(pageListening, juce::dontSendNotification);
+    applyEqSuggestionButton.setEnabled(
+        audioProcessor.eqAnalysisComplete.load(std::memory_order_acquire));
     if (spotListenButton.getToggleState() != listening)
         spotListenButton.setToggleState(listening, juce::dontSendNotification);
     // The master reference keeps the LISTEN label and red circular control unchanged.
@@ -706,8 +721,14 @@ void AJERRYAudioProcessorEditor::setActiveTab(int index)
         audioProcessor.spotListenEnabled.store(false, std::memory_order_release);
         spotListenButton.setToggleState(false, juce::dontSendNotification);
     }
-    if (activeTab != 0)
+    if (previousTab == 2 && activeTab != 2)
+        audioProcessor.eqListenEnabled.store(false, std::memory_order_release);
+    if (activeTab != 0 && activeTab != 2)
         analysisListenButton.setToggleState(false, juce::dontSendNotification);
+    else if (activeTab == 2)
+        analysisListenButton.setToggleState(
+            audioProcessor.eqListenEnabled.load(std::memory_order_acquire),
+            juce::dontSendNotification);
     bypassAttachment.reset();
     const char* bypassIds[] {
         AjerryParameters::gateBypass, AjerryParameters::spotBypass, AjerryParameters::eqBypass,
@@ -1240,7 +1261,19 @@ void AJERRYAudioProcessorEditor::drawEq(juce::Graphics& g)
     g.drawText("HP / LP SUGGESTION", 35, 275, 224, 22, juce::Justification::centred);
     g.setFont(uiFont(10));
     g.setColour(juce::Colours::white);
-    g.drawFittedText("HP: 80 Hz\nLP: 16 kHz", 48, 300, 198, 44,
+    const bool suggestionReady = audioProcessor.eqAnalysisComplete.load(std::memory_order_acquire);
+    const bool suggestionRunning = audioProcessor.eqListenEnabled.load(std::memory_order_relaxed);
+    juce::String suggestionText = "HP: ---\nLP: ---";
+    if (suggestionReady)
+    {
+        const float suggestedHp = audioProcessor.eqSuggestedHighPassHz.load(std::memory_order_relaxed);
+        const float suggestedLp = audioProcessor.eqSuggestedLowPassHz.load(std::memory_order_relaxed);
+        suggestionText = "HP: " + juce::String(juce::roundToInt(suggestedHp)) + " Hz\nLP: "
+            + juce::String(juce::roundToInt(suggestedLp)) + " Hz";
+    }
+    else if (suggestionRunning)
+        suggestionText = "ANALYSING...\nPLEASE WAIT";
+    g.drawFittedText(suggestionText, 48, 300, 198, 44,
                      juce::Justification::centred, 2);
     // APPLY SUGGESTION is a live button component positioned in this panel.
 
