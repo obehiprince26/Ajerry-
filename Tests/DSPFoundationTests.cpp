@@ -107,6 +107,7 @@ void testSpotOlaHoleCrossfade()
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
     int processed = 0;
+    float previous = 0.0f;
     const int warmupSamples = static_cast<int>(sampleRate * 0.75);
 
     while (processed < warmupSamples)
@@ -123,10 +124,9 @@ void testSpotOlaHoleCrossfade()
             block.clear(0, count, blockSize - count);
         engine.processBlock(block, inputHz, 0.99f, true,
                             100.0f, 100.0f, 0, 0, false);
+        previous = block.getSample(0, count - 1);
         processed += count;
     }
-
-    const float previous = block.getSample(0, blockSize - 1);
     CHECK(Access::nextOutputHasWet(engine));
     Access::clearNextOutputSample(engine);
 
