@@ -1337,6 +1337,9 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     CHECK(worker.completedCaptureSession() == 0);
     CHECK(worker.failedCaptureSession() == 0);
     CHECK(!worker.hasPitch());
+    CHECK((worker.pitchSequence() & 1u) == 0u);
+    CHECK(worker.pitchGeneration() == worker.sessionGeneration());
+    CHECK(worker.pitchSamplePosition() == 0u);
     worker.start();
     juce::Thread::sleep(20);
     CHECK(!worker.hasPitch());
