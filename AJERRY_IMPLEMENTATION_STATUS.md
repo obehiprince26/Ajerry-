@@ -1286,3 +1286,13 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Defer the high-risk predictive low-latency PSOLA redesign until the final engineering/build stage. Do not lower the current approximately 61 ms host latency or claim predictive scheduling is complete before its causal source/output residency proof and regression tests pass.
 - Validation gate: the latest VST3 jobs for commit `046492f0959e57ad4700be92f6139edee5081b75` terminate before runner allocation (`runner_id: 0`, no steps); job-log retrieval returns 404 because no runner log artifact exists. This is not a C++ diagnostic. Build and CTest remain NOT VERIFIED. Do not represent the source as build-passing until a runner executes the jobs.
 - This entry records the requested order and validation boundary only; it is not a claim that a new DSP or GUI source fix was made in this checkpoint.
+
+
+## Work-session update — 2026-12-07 (GATE release lifecycle)
+
+- Found a concrete lifecycle gap in `AJERRYAudioProcessor::releaseResources()`: the GATE worker was stopped, but its session generation, LISTEN flags, captured-sample count, and partial 10 ms frame accumulators were not invalidated. A released processor could therefore retain stale GATE capture UI state until the next prepare cycle.
+- Fixed release cleanup: stop the worker, invalidate its generation, clear LISTEN/reset/completion flags and captured count, and discard partial-frame state. This does not alter the audio path, capture algorithm, parameters, or GUI layout.
+- Added `testGateListenReleaseCancelsCapture()`: starts a real processor capture, verifies samples were accepted, releases resources, and asserts that the visible capture state is cleared.
+- Commits on `main`: processor fix `61e6371`; regression test `87b3963`.
+- Re-fetched both changed files from `main` and verified the implementation and test are present.
+- Validation is pending: the hosted VST3 workflow must run the C++ test. The latest workflow failures have `runner_id: 0` and no steps, so they provide no compiler or CTest result. Do not mark this fix build-verified until a runner executes it.
