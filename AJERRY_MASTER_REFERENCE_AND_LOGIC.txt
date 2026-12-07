@@ -2308,3 +2308,25 @@ dry reference after the 5 ms transition settles. These are waveform-level
 DSP safeguards, not proof of a complete predictive PSOLA scheduler or of the
 10 ms latency target. Keep all work allocation-free in processBlock(); do not
 change the locked GUI or parameter semantics.
+
+
+MPM PITCH-RESULT SNAPSHOT CONSISTENCY AMENDMENT
+Revision: 2026-12-07
+
+Frequency, clarity, validity, source-sample timestamp, and analysis generation
+form one logical MPM result. Publish them under a monotonically changing
+64-bit sequence: odd while a writer is updating the tuple, even after the
+complete tuple is visible. The audio thread reads the sequence before and
+after the tuple and accepts it only when both sequence reads match and are
+even, in addition to the existing stream-generation and source-age checks.
+Use ordered atomic accesses for the sequence and tuple fields. Do not spin or
+retry on the audio thread; an overlapping publication simply makes that
+block's pitch telemetry invalid and the SPOT path releases to dry.
+
+The worker is the sole live publisher of pitch-result fields. On FIFO overflow,
+the audio-thread producer advances the analysis generation so the old result
+is rejected, but must not concurrently clear or overwrite frequency/clarity/
+timestamp fields. Session reset may clear the tuple only after the worker has
+been stopped. Validate sequence stability, overflow invalidation, and reset
+behavior. This protects result coherence; it does not replace the 2048-sample
+freshness bound or generation check and does not change GUI or parameters.
