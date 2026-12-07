@@ -717,6 +717,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // Read the worker's pitch as one generation-consistent snapshot. A worker
     // may finish an old MPM frame just as an overflow/transport reset advances
     // the epoch; such a result must never drive the live pitch shifter.
+    const auto pitchSequenceBefore = mpmWorker.pitchSequence();
     const auto pitchGenerationBefore = mpmWorker.sessionGeneration();
     const auto publishedPitchGeneration = mpmWorker.pitchGeneration();
     const float spotHz = mpmWorker.frequencyHz();
@@ -724,8 +725,12 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const bool workerHasPitch = mpmWorker.hasPitch();
     const auto pitchSamplePosition = mpmWorker.pitchSamplePosition();
     const auto pitchGenerationAfter = mpmWorker.sessionGeneration();
-    const bool pitchGenerationCurrent = ajerry::dsp::isAnalysisGenerationCurrent(
-        pitchGenerationBefore, publishedPitchGeneration, pitchGenerationAfter);
+    const auto pitchSequenceAfter = mpmWorker.pitchSequence();
+    const bool pitchSnapshotStable = (pitchSequenceBefore == pitchSequenceAfter)
+                                  && ((pitchSequenceBefore & 1u) == 0u);
+    const bool pitchGenerationCurrent = pitchSnapshotStable
+        && ajerry::dsp::isAnalysisGenerationCurrent(
+            pitchGenerationBefore, publishedPitchGeneration, pitchGenerationAfter);
     constexpr std::uint64_t maximumPitchAgeSamples =
         ajerry::dsp::MpmPitchTracker::windowSize + ajerry::dsp::MpmAnalysisWorker::hopSize;
     const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
