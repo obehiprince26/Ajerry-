@@ -1100,3 +1100,16 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Validation: GitHub Actions run `47776016551` failed before useful job steps/logs were available; locked-GUI run `47776016697` also failed. No successful compiler, CTest, VST3, or GUI verification is claimed.
 
 **This checkpoint records a source-level safety fix only. The full SPOT latency redesign and measured acceptance gates remain open.**
+
+
+## SPOT grain validation hardening — 2026-12-07
+
+- Hardened the existing `validateGrain()` path against non-finite source positions and inverted source ranges. This prevents NaN comparisons from falling through to `Accepted` and avoids malformed spans reaching ring-index conversion or interpolation.
+- Split malformed/empty output ranges (`OutOfRange`) from genuinely late output ranges (`TooLate`). The output cursor remains `outputClock_`; the input history remains governed by `sampleClock_`. Both currently advance once per sample because the engine emits one delayed output sample for each input sample; the 50 ms scheduling offset is applied to grain centres, not subtracted again from the emission cursor.
+- Preserved whole-grain validation, both OLA buffers, the existing symmetric Hann window, the delayed dry path, 50 ms host latency, and the locked GUI. No predictive history or asymmetric window was introduced without a working test environment.
+- Source commit: `7fc9f92fe53d48343f9ab5d0c68a030fb4983944`.
+- Validation: source-level inspection only. GitHub Actions has repeatedly failed before runner allocation, so no successful compile, CTest, VST3 build, or host latency measurement is claimed.
+
+### Next task — EQ LISTEN
+- Continue the previously identified EQ LISTEN gap: measurement-only sidechain analysis on a worker thread, bounded communication, advisory suggestions only, and parameter changes only through the existing APPLY SUGGESTION action.
+- Keep the eight-tab GUI and its layout locked. LISTEN must not alter the audible main signal path.
