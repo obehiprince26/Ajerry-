@@ -328,6 +328,15 @@ void testSpotPendingOlaInvalidatedOnBypass()
     }
     CHECK(Access::hasPendingCurrentOla(engine));
 
+    // Keep the input genuinely voiced so this specifically exercises the
+    // bypass transition rather than an incidental periodicity failure.
+    for (int i = 0; i < blockSize; ++i)
+    {
+        block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+    }
     engine.processBlock(block, 220.0f, 0.99f, true,
                         100.0f, 100.0f, 0, 0, true);
     CHECK(!Access::hasPendingCurrentOla(engine));
