@@ -1503,3 +1503,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-fetched both files from `main` and verified the reset code and regression assertions are present. Current main head at this status update: `db1e53503ae3c6bf9cd4fc64a932b7345dbc23fd`.
 - The push triggered VST3 and locked-GUI Actions runs `47923178508` and `47923178414`. Both again failed before runner allocation: runner ID 0, empty runner name, and zero steps. No compiler, CTest, artifact, or visual-host check executed. Build/CTest/GUI host acceptance remain NOT VERIFIED.
 - Predictive PSOLA remains deferred to the final engineering/build stage; keep the current approximately 61 ms reported latency unchanged until the full causal scheduler and tests pass.
+
+
+## Pre-final DSP batch verification — 2026-12-07
+
+- Re-checked the latest `main` source at commit `ffa9b24c5e3e9e194f7490e45ef354ff6cfa61a9` (`Record consolidated GATE release cleanup checkpoint`). The consolidated small-fix work is already present on `main`; this verification did not create a side branch.
+- Confirmed `Source/DSP/SpotProEngine.h` contains finite-input/parameter guards, local-periodicity gating, bounded pitch-mark scheduling, post-catch-up source-epoch selection, source-ring residency checks, output-ring bounds checks, OLA generation invalidation, and wet/dry hole crossfading.
+- Confirmed `Tests/DSPFoundationTests.cpp` includes grain validation, catch-up epoch selection, pending-OLA invalidation, unvoiced-noise rejection, OLA-hole crossfade, PSOLA pitch/formant checks, 45 Hz boundary coverage at 44.1/48 kHz, multiple block sizes, stereo/anti-phase checks, and parameter/state round-trip coverage.
+- Confirmed GATE release cleanup and four regression assertions are present in `Source/PluginProcessor.cpp` and `Tests/DSPFoundationTests.cpp`.
+- No additional safe pre-final DSP source edit was established from this read-only verification; no speculative change was made. Locked GUI files remain untouched. Predictive PSOLA remains the deferred hardest/final engineering task. Preserve the current approximately 61 ms reported latency; do not change it without a validated scheduler and matching tests.
+- CI runs `47923178508` (VST3/DSP) and `47923178414` (locked-GUI) are completed with failure, but their jobs have no runner allocation or steps. GitHub's job-log endpoint currently returns 404/BlobNotFound, so no compiler, CTest, packaging, or GUI-host execution can be claimed. Build/test/host acceptance remain NOT VERIFIED.
