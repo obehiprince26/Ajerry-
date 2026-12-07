@@ -36,9 +36,9 @@ public:
         sampleRate_ = std::isfinite(sampleRate) ? std::max(8000.0, sampleRate) : 44100.0;
         inputRingSize_ = std::max(2048, static_cast<int>(std::ceil(sampleRate_ * 0.12)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.20)));
-        // One-period, past-only grains need one period plus the full +/- epoch-search
-        // uncertainty before their output window can begin safely. Keep a small
-        // interpolation/rounding margin at the 45 Hz lower boundary.
+        // The 1.5-period, past-only grains need their full source span plus
+        // the epoch-search uncertainty before the output window can begin safely.
+        // Keep a small interpolation/rounding margin at the 45 Hz lower boundary.
         const double minimumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz);
         const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
         // A 1.5-period past-only grain preserves 50% overlap at a one-period
