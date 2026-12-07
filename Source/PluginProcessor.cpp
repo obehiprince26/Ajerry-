@@ -147,6 +147,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     eqListenResetRequested.store(false, std::memory_order_relaxed);
     eqAnalysisComplete.store(false, std::memory_order_relaxed);
     eqListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    analysisTelemetryEnabled.store(false, std::memory_order_relaxed);
     eqSuggestedHighPassHz.store(80.0f, std::memory_order_relaxed);
     eqSuggestedLowPassHz.store(16000.0f, std::memory_order_relaxed);
     eqCaptureSession = 0;
