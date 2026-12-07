@@ -882,3 +882,27 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 4. Complete VST3 host and locked-GUI verification; perform AAX validation only with the licensed SDK.
 
 **No DSP source fix, build pass, test pass, VST3 artifact, or release acceptance is claimed in this checkpoint.**
+
+
+
+## Work session checkpoint — 2026-12-07 (latest retry follow-up)
+
+### CI retry result
+- The push-triggered VST3 run `47770392305` and locked-GUI run `47770392239` both completed with failure.
+- The VST3 run has two failed jobs; the locked-GUI run has one failed job. All three job records return an empty step list, and the job-step API confirms that no steps executed.
+- No runner, checkout, configure, compiler, linker, CTest, artifact, or GUI verification output is available. This is still a pre-runner Actions infrastructure failure, not a diagnosed source-code failure.
+- Do not infer that the DSP source passes or fails from these runs.
+
+### Source and safety boundary
+- The current `main` source still contains the processor, MPM and GATE workers, bounded SPSC FIFO, transport-discontinuity handling, SPOT engine, and processor-linked DSP regression target.
+- The GUI and master reference remain locked and unchanged.
+- SPOT's declared fixed latency remains 50 ms against the master target of <=10 ms preferred / 15 ms absolute ceiling. Do not change the latency declaration without an implemented and measured low-F0 scheduling redesign.
+- The existing regression suite remains uncompiled and unexecuted. No DSP runtime fix, VST3 artifact, or release acceptance is claimed.
+
+### Next execution gate
+1. Obtain a functioning runner or reproducible local build environment.
+2. Build the processor-linked DSP target and use actual diagnostics to fix concrete compile/test failures.
+3. Run the complete 44.1/48 kHz and 64/128/256/512 block-size matrix, then sustained queue/capture lifecycle tests.
+4. Complete measured SPOT latency redesign and VST3/locked-GUI host verification; AAX only with its licensed SDK.
+
+**This checkpoint records verification evidence only; it does not substitute for DSP implementation or executed tests.**
