@@ -1243,7 +1243,7 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 ## Work-session update — 2026-12-07 (EQ LISTEN and locked-page analysis controls)
 
 ### Changes committed to main
-- Added `Source/DSP/EqListenWorker.h`: a bounded SPSC handoff from the audio callback to a dedicated worker, with a 2048-point Hann FFT and 50% overlap. The worker averages four seconds of untouched incoming audio, excludes clipped windows, and derives advisory HP/LP candidates from measured sub-80 Hz and above-16 kHz spectral energy.
+- Added `Source/DSP/EqListenWorker.h`: a bounded SPSC handoff from the audio callback to a dedicated worker, with a 4096-point Hann FFT and 50% overlap. The worker averages four seconds of untouched incoming audio, excludes clipped windows, and derives advisory HP/LP candidates from measured sub-80 Hz and above-16 kHz spectral energy, with spectral-flatness gating to avoid mistaking narrow musical partials for broadband rumble/hiss. It also measures the documented 2–5 kHz harshness band internally without inventing another user-facing suggestion.
 - Integrated the EQ capture into `PluginProcessor`. The audio callback only copies a mono analysis sample into the bounded queue; FFT, spectrum accumulation, and suggestion decisions remain on the worker. Page changes, transport discontinuities, queue overflow, and re-prepare invalidate the capture safely.
 - Replaced the fixed 80 Hz / 16 kHz APPLY SUGGESTION values. EQ now displays no suggestion until a capture completes; APPLY SUGGESTION is enabled only for a valid published result and is the only path that writes the existing HP/LP parameters.
 - Connected the existing shared LISTEN button: GATE retains its 60-second room-noise capture; EQ now starts the four-second spectrum capture; COMP/SOFTEN/DOUBLER/DELAY/REVERB LISTEN toggles reveal only their already-existing live waveform telemetry. No new controls, panels, suggestions, or parameter writes were added, and the locked layout was not moved.
@@ -1256,3 +1256,14 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The new EQ worker regression test has not yet run. Do not mark EQ LISTEN as build-verified until a runner completes the VST3 compile and CTest.
 - The high-risk predictive PSOLA redesign remains deferred to the final engineering/build stage. Keep the current approximately 61 ms causal latency unchanged until that redesign and its tests pass.
 - Remaining GUI acceptance audit: verify every page's live telemetry in a real host; all eight bypass/automation mappings; preset/state round-trip; IN/OUT, GATE, COMP gain-reduction, and Learning Meter behaviour; and exact locked-layout rendering. No claim of full GUI or release acceptance is made yet.
+
+
+### EQ analysis refinement — 2026-12-07
+- Increased the FFT window to 4096 samples for better low-frequency resolution while retaining 50% overlap and the four-second capture.
+- Added spectral-flatness gating so a narrow 50 Hz musical fundamental or narrow high-frequency partial does not automatically trigger a rumble/hiss filter suggestion.
+- Added internal 2–5 kHz energy measurement without adding a harshness suggestion or GUI element.
+- Expanded the EQ worker regression test to cover a clean mid-band tone, a 50 Hz musical fundamental, broadband low rumble plus high-band hiss, and energy concentrated in the harshness band. The C++ test has not yet executed because hosted jobs still receive no runner.
+- Additional main commits: FFT/flatness `123241f`; bass-fundamental and spectral tests `2d773d5`; internal harshness measurement `457e5a0`; complete EQ test suite `9592c69`; broadband hiss test correction `67b9048`; final source cleanup `86b83bc`.
+
+### Latest CI check
+- For the current source, the VST3, locked-GUI, and AAX workflows still fail before any runner is allocated. The latest VST3 job payload reports `runner_id: 0`, an empty `steps` array, and no logs. This is infrastructure/runner evidence, not a compiler diagnostic. Compilation and CTest remain NOT VERIFIED.
