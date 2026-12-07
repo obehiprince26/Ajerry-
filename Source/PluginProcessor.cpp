@@ -714,9 +714,10 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // the separate preallocated TD-PSOLA engine performs the actual correction.
     // Its sample-accurate fixed latency is reported by prepareToPlay and retained
     // identically in dry, bypass and wet states.
-    // Read the worker's pitch as one generation-consistent snapshot. A worker
-    // may finish an old MPM frame just as an overflow/transport reset advances
-    // the epoch; such a result must never drive the live pitch shifter.
+    // Read frequency, clarity, source timestamp, and generation as one
+    // sequence-consistent snapshot. The worker may publish a new frame while
+    // this callback reads; reject the snapshot if publication overlaps it.
+    // Also reject an old frame if overflow/reset advances the stream epoch.
     const auto pitchSequenceBefore = mpmWorker.pitchSequence();
     const auto pitchGenerationBefore = mpmWorker.sessionGeneration();
     const auto publishedPitchGeneration = mpmWorker.pitchGeneration();
