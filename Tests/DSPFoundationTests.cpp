@@ -194,8 +194,15 @@ void testSpotGrainValidator()
     CHECK(outputClock > 0);
     CHECK(oldestInput > 0);
 
-    // Future source: interpolation's +1 sample has not arrived.
-    CHECK(Access::validate(engine, static_cast<double>(sampleClock - 2),
+    // A fractional position below the newest written sample is valid:
+    // floor(position) + 1 resolves to sampleClock_, which is resident.
+    const double newestFractionalPosition = static_cast<double>(sampleClock) - 0.5;
+    CHECK(Access::validate(engine, newestFractionalPosition,
+                           newestFractionalPosition,
+                           outputClock, outputClock + 1) == Access::accepted);
+
+    // At the newest sample itself, interpolation's +1 tap has not arrived.
+    CHECK(Access::validate(engine, static_cast<double>(sampleClock),
                            static_cast<double>(sampleClock),
                            outputClock, outputClock + 1) == Access::notReady);
 
