@@ -1523,3 +1523,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Latest main commit at this checkpoint: `cba9e204d222922a07428aa62c603f91401008eb` (`Record consolidated DSP pre-final verification on main`).
 - Push-triggered verification runs for this head: VST3/DSP `47927902557` and locked-GUI `47927902808`. Both ended in failure before runner allocation; job records have no steps or logs. No compiler, CTest, VST3 artifact, or GUI host check ran. Build/test/host acceptance remain **NOT VERIFIED**; this is not a source-level compiler diagnosis.
 - Keep predictive PSOLA as the final high-risk engineering task. Preserve the current approximately 61 ms reported latency until the causal predictive scheduler is implemented and validated with measured latency, pitch/formant, transient, stereo, and regression tests.
+
+
+## User-directed consolidated non-hardest DSP batch — 2026-12-07 (main)
+
+- Revalidated the live repository head and confirmed the only branch is `main`. Current pre-checkpoint head: `9ebc9bc3e2e2d0ff5b666c2edc93b26484c6b8c4`.
+- Re-fetched the current CMake configuration, `SpotProEngine.h`, processor implementation/header, DSP regression tests, and implementation status from `main`.
+- Confirmed the existing consolidated non-hardest fixes remain present: finite telemetry/parameter guards; local waveform-periodicity gating; bounded grain scheduling and source/output ring validation; catch-up source-mark selection; pending-OLA invalidation; latency-aligned wet/dry hole crossfade; transport/session reset handling; worker-owned EQ/GATE analysis and cleanup; and parameter/state regression coverage. The locked eight-page GUI source was not modified.
+- This pass found no additional concrete non-hardest source defect that could be safely corrected from the current source evidence. No speculative DSP or GUI edits were made. The remaining highest-risk task is the predictive PSOLA scheduler; preserve the currently reported approximately 61 ms latency until its causal scheduling and audio-quality tests are implemented and pass.
+- Latest push-triggered Actions runs for the pre-checkpoint head: VST3 build `47928207692` and locked-GUI verification `47928207748`. Both completed with failure and returned jobs with no steps/logs; no compiler, CTest, artifact, or GUI-host execution occurred. Build/test/host acceptance remain **NOT VERIFIED** (runner/workflow execution blocker, not a source compiler diagnosis).
+- This entry records the consolidated audit checkpoint only. It does not claim a successful build or release validation.
