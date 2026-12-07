@@ -242,7 +242,10 @@ void AJERRYAudioProcessor::releaseResources()
     eqListenWorker.resetSession();
     eqListenEnabled.store(false, std::memory_order_release);
     eqListenResetRequested.store(false, std::memory_order_release);
+    eqAnalysisComplete.store(false, std::memory_order_release);
     eqListenSamplesCaptured.store(0, std::memory_order_release);
+    eqSuggestedHighPassHz.store(80.0f, std::memory_order_release);
+    eqSuggestedLowPassHz.store(16000.0f, std::memory_order_release);
     analysisTelemetryEnabled.store(false, std::memory_order_release);
     eqCaptureInProgress = false;
     eqCaptureSubmitted = false;
