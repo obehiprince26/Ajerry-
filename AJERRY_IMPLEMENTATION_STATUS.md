@@ -1324,3 +1324,11 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Commits on `main`: processor cleanup `ea82dd7`; regression test `cc3257b`.
 - Re-fetched the source and tests from `main`; both SPOT and GATE release cleanup plus their regression test invocations are present.
 - Execution remains pending on a working CI runner. Recent hosted jobs fail before any step runs; no C++ build or CTest result is available.
+
+
+## CI follow-up — 2026-12-07 (latest release-lifecycle checkpoint)
+
+- VST3 run `47912733300` and locked-GUI run `47912733433`, both triggered by main commit `a986ac10e05c1a6082abdc8563a5ff13a18917bd`, completed as failures before runner allocation.
+- Their job records report `runner_id: 0`, empty runner names, and zero workflow steps. No checkout, CMake configure, compiler, CTest, VST3 packaging, or GUI validation ran.
+- The workflow definitions use the standard GitHub-hosted `windows-latest` and `ubuntu-latest` labels; the available job records still do not expose a diagnostic explaining the allocation failure. Do not infer a source-code compile failure or guess at an infrastructure cause.
+- Both release-lifecycle regression tests and the GUI choice-control correction remain committed but unexecuted. Build and host verification remain open.
