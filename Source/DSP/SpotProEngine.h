@@ -385,6 +385,15 @@ private:
         return true;
     }
 
+    static double selectSourceMarkForSynthesisEpoch(double synthesisTime,
+                                                    double previousMark,
+                                                    double latestMark) noexcept
+    {
+        const double distanceToPrevious = std::abs(synthesisTime - previousMark);
+        const double distanceToLatest = std::abs(synthesisTime - latestMark);
+        return distanceToPrevious <= distanceToLatest ? previousMark : latestMark;
+    }
+
     void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
     {
         const float period = std::clamp(sourcePeriod_,
@@ -434,11 +443,6 @@ private:
         int scheduled = 0;
         while (nextSynthesisSourceTime_ <= latestSourceMark_ && scheduled < 4)
         {
-            const double distanceToPrevious = std::abs(nextSynthesisSourceTime_ - previousSourceMark_);
-            const double distanceToLatest = std::abs(nextSynthesisSourceTime_ - latestSourceMark_);
-            const double selectedSourceMark = distanceToPrevious <= distanceToLatest
-                ? previousSourceMark_ : latestSourceMark_;
-
             // If a correction jump makes a synthesis epoch too old to emit, skip
             // that epoch rather than writing into already-consumed OLA memory.
             // The bounded catch-up keeps processBlock deterministic.
@@ -458,6 +462,13 @@ private:
                 nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
                 - std::ceil(static_cast<double>(period) * 0.75)));
             const int finalHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
+
+            // Catch-up may have advanced the synthesis epoch. Select its
+            // nearest source epoch only after skipping, otherwise the grain
+            // can be copied from the source mark belonging to a stale epoch.
+            const double selectedSourceMark = selectSourceMarkForSynthesisEpoch(
+                nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
+
             if (finalCentre - finalHalf >= outputClock_)
                 scheduleGrain(selectedSourceMark, period,
                               nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
