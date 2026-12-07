@@ -813,3 +813,35 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 5. Complete VST3 host checks, locked-GUI verification, and AAX validation only where the licensed SDK and validator are available.
 
 **No new DSP runtime change is claimed in this checkpoint.** The work above is a current-source audit and CI diagnosis; all new tests and runtime behavior remain unverified until a real build/test run completes.
+
+
+## Work session checkpoint — 2026-12-07 (resume and CI retry)
+
+### Verified repository state
+- Repository: `obehiprince26/Ajerry-`.
+- Branch: `main`.
+- The recursive Git tree for `main` resolves to commit `823b0d1b14ed87d4f65a808c6e94f19d6b6106a6`.
+- The prior checkpoint text incorrectly named `cddc7be35afbe9a940d85779ff351497d7949c86` as the current head. Treat the Git tree SHA above as authoritative for this audit.
+- The master reference, locked GUI files, DSP sources, CMake file, and regression test file are present on this tree. No GUI or master-reference file was modified in this resume pass.
+
+### Latest CI retry
+- Retried failed jobs for VST3 workflow `47696854437` and locked-GUI workflow `47696854430`.
+- GitHub accepted both retry requests. Both runs are currently queued; no runner, compiler, test, artifact, or GUI result is available yet.
+- Do not mark the retry successful until the jobs actually start and produce build/test output.
+
+### Source audit and release blockers
+- Re-read the current build workflows, CMake target, SPOT engine, MPM worker, SPSC FIFO, transport discontinuity tracker, and DSP test registration.
+- The Windows and Linux build workflows are configured to compile the processor-linked DSP test target, run CTest, and build the VST3. The locked-GUI workflow separately compiles and checks the VST3 artifact.
+- The SPOT engine still declares 50 ms fixed latency. The master target remains <=10 ms preferred / 15 ms absolute ceiling. This is an algorithmic release blocker; do not lower the reported latency constant without redesigning and measuring the low-F0 scheduling and dry/wet alignment.
+- Existing tests include 45 Hz boundary, fixed-latency, formant-envelope, transient pass-through, stereo, transport, FIFO overflow/generation, GATE worker, and processor-state cases. These are committed but remain unverified until a runner executes them.
+- The GATE worker/statistics path and MPM worker are present, but runtime thread-safety, sustained-load queue lag, exact capture lifecycle, and host behavior still require executed tests.
+- No new DSP runtime change is claimed in this checkpoint. A source-only edit without a functioning build/test result would risk changing real-time audio behavior blindly.
+
+### Next ordered actions
+1. Inspect the two queued retries. If a runner starts, fix the first concrete compiler/test failure, rerun the full test matrix, and save each verified fix to `main`.
+2. If retries again fail before runner allocation, retain that as an infrastructure blocker; do not mislabel it as a C++ failure.
+3. Continue the measured SPOT low-F0 scheduling redesign against the <=10 ms / 15 ms ceiling, preserving formants, transients, stereo coherence, and dry/bypass alignment.
+4. Execute 44.1/48 kHz and 64/128/256/512 block-size regressions; measure queue lag and 60-second LISTEN lifecycle under sustained load.
+5. Complete VST3 host and locked-GUI checks. Run AAX validation only when the licensed SDK and validator are available.
+
+**Validation remains NOT VERIFIED. No DSP, VST3, locked-GUI, or AAX release acceptance is claimed.**
