@@ -1434,8 +1434,7 @@ void AJERRYAudioProcessorEditor::drawSoften(juce::Graphics& g)
     // Live APVTS-attached rotary component supplies the SOFTEN amount.
     drawPanel(g, { 654, 135, 318, 470 }, "ANALYSIS - HARSHNESS / ESSES");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    drawWaveform(g, { 675, 240, 275, 300 });
+        drawWaveform(g, { 675, 240, 275, 300 });
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - SOFTENING QUALITY");
     const float softenLearningPosition = audioProcessor.softenLearningPosition.load(std::memory_order_relaxed);
     drawLearningMeter(g, { 150, 660, 690, 16 }, softenLearningPosition);
