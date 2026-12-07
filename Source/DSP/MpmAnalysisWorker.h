@@ -49,10 +49,15 @@ public:
         lastConsumedSamplePosition_.store(0, std::memory_order_relaxed);
         lastConsumedGeneration_.store(newGeneration, std::memory_order_release);
         activeCaptureSession_.store(0, std::memory_order_release);
-        frequencyHz_.store(0.0f, std::memory_order_release);
-        clarity_.store(0.0f, std::memory_order_release);
-        hasPitch_.store(false, std::memory_order_release);
-        pitchSamplePosition_.store(0, std::memory_order_release);
+        // The worker is stopped by prepareToPlay before resetSession(). Keep
+        // all pitch-result fields inside one sequence-protected publication.
+        pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // odd: write in progress
+        frequencyHz_.store(0.0f, std::memory_order_seq_cst);
+        clarity_.store(0.0f, std::memory_order_seq_cst);
+        hasPitch_.store(false, std::memory_order_seq_cst);
+        pitchSamplePosition_.store(0, std::memory_order_seq_cst);
+        pitchGeneration_.store(newGeneration, std::memory_order_seq_cst);
+        pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // even: snapshot published
         maximumQueueLagSamples_.store(0, std::memory_order_release);
         failedCaptureSession_.store(0, std::memory_order_release);
         completedCaptureSession_.store(0, std::memory_order_release);
@@ -121,9 +126,10 @@ public:
             lastConsumedGeneration_.store(newGeneration, std::memory_order_release);
             maximumQueueLagSamples_.store(0, std::memory_order_release);
             activeCaptureSession_.store(0, std::memory_order_release);
-            frequencyHz_.store(0.0f, std::memory_order_release);
-            clarity_.store(0.0f, std::memory_order_release);
-            hasPitch_.store(false, std::memory_order_release);
+            // The generation change makes the previous pitch publication
+            // unusable. Do not write pitch-result fields here: this is the
+            // audio-thread producer, while the worker is their sole publisher.
+            // Keeping one writer is required by the sequence-snapshot protocol.
             clearKeyCandidate();
         }
         return accepted;
@@ -144,7 +150,13 @@ public:
     // thread can reject a worker result that raced with an epoch reset.
     std::uint32_t pitchGeneration() const noexcept
     {
-        return pitchGeneration_.load(std::memory_order_acquire);
+        return pitchGeneration_.load(std::memory_order_seq_cst);
+    }
+    // Even values denote a stable result snapshot; odd values mean the worker
+    // is publishing a new frequency/clarity/timestamp tuple.
+    std::uint64_t pitchSequence() const noexcept
+    {
+        return pitchSequence_.load(std::memory_order_seq_cst);
     }
     std::uint64_t droppedSamples() const noexcept { return droppedSamples_.load(std::memory_order_relaxed); }
     std::uint64_t lastConsumedSamplePosition() const noexcept
@@ -583,11 +595,13 @@ private:
                                                     sampleRate_.load(std::memory_order_relaxed));
                 if (activeGeneration == sessionGeneration_.load(std::memory_order_acquire))
                 {
-                    frequencyHz_.store(result.frequencyHz, std::memory_order_relaxed);
-                    clarity_.store(result.clarity, std::memory_order_relaxed);
-                    hasPitch_.store(result.valid, std::memory_order_release);
-                    pitchSamplePosition_.store(sample.samplePosition, std::memory_order_relaxed);
-                    pitchGeneration_.store(activeGeneration, std::memory_order_release);
+                    pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // odd
+                    frequencyHz_.store(result.frequencyHz, std::memory_order_seq_cst);
+                    clarity_.store(result.clarity, std::memory_order_seq_cst);
+                    hasPitch_.store(result.valid, std::memory_order_seq_cst);
+                    pitchSamplePosition_.store(sample.samplePosition, std::memory_order_seq_cst);
+                    pitchGeneration_.store(activeGeneration, std::memory_order_seq_cst);
+                    pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // even
                 }
 
                 const std::uint32_t frameSession = frameCaptureSession[0];
@@ -629,6 +643,7 @@ private:
     std::atomic<std::uint32_t> lastConsumedGeneration_ { 0 };
     std::atomic<std::uint64_t> maximumQueueLagSamples_ { 0 };
     std::atomic<std::uint32_t> pitchGeneration_ { 0 };
+    std::atomic<std::uint64_t> pitchSequence_ { 0 };
     std::atomic<int> candidateKey_ { -1 };
     std::atomic<int> candidateScale_ { 0 };
     std::atomic<float> keyConfidence_ { 0.0f };
