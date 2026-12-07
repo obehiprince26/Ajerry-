@@ -993,3 +993,22 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 4. Continue measured SPOT low-F0 latency redesign and complete VST3 host / locked-GUI validation.
 
 **No DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance is claimed by this checkpoint.**
+
+
+## Work session checkpoint — 2026-12-07 (latest resume action)
+
+### Current main and verification retry
+- Repository: `obehiprince26/Ajerry-`; branch: `main`.
+- Current main head at inspection: `e125df621152f4b6e4dcb25d6cff2ad17b0d7724`.
+- The latest VST3 workflow run `47772919868` and locked-GUI run `47772919900` both failed before any job step ran. All three jobs report `runner_id: 0`, an empty runner name, and an empty step list.
+- Re-run requests for both runs were accepted. Their retry outcomes must be inspected; acceptance is not a successful build or test.
+- No compiler, linker, CTest, VST3 artifact, or GUI-verification output is available. This remains a GitHub Actions runner-allocation blocker, not a diagnosed source failure.
+
+### Engineering boundary and next gate
+- The current source tree contains the GATE worker/statistics, MPM analysis worker, bounded SPSC FIFO, transport discontinuity handling, SPOT PSOLA engine, and processor-linked regression suite.
+- SPOT still reports 50 ms fixed latency. The master target remains <=10 ms preferred / 15 ms maximum. Do not falsify the host latency declaration; a low-F0 scheduling redesign must be measured for latency, pitch, formants, transients, stereo coherence, CPU, and dry/bypass alignment.
+- The GATE/MPM lifecycle, exact 60-second capture, sample-rate/transport reset, eight-stage telemetry/state, VST3, and locked-GUI checks remain unverified until a reproducible build/test/host environment executes them.
+- Preserve `AJERRY_MASTER_REFERENCE_AND_LOGIC.txt` as normative and keep the existing GUI locked. Do not make speculative runtime DSP changes without a working compile/test path.
+- Next: inspect the accepted retry results; if a runner starts, fix concrete compiler/test failures and continue the full regression matrix. If it fails before runner allocation again, the immediate blocker is external CI infrastructure; obtain a functioning runner/build environment before safely proceeding with runtime DSP modifications.
+
+**This checkpoint records the current retry action only. It does not claim a DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance.**
