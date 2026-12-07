@@ -1491,8 +1491,36 @@ void testProcessorParameterAutomationAndStateRoundTrip()
 
     spotAmount->setValueNotifyingHost(0.73f);
     compRatio->setValueNotifyingHost(0.61f);
-    gateBypass->setValueNotifyingHost(1.0f);
     reverbRoom->setValueNotifyingHost(0.25f);
+
+    // Exercise every page's BYPASS attachment target through the APVTS state.
+    std::array<float, 8> expectedBypass {};
+    for (std::size_t i = 0; i < bypassIds.size(); ++i)
+    {
+        expectedBypass[i] = (i % 2 == 0) ? 1.0f : 0.0f;
+        source.parameters.getParameter(bypassIds[i])->setValueNotifyingHost(expectedBypass[i]);
+    }
+
+    // Cover representative controls from every stage, including choice parameters.
+    const std::array<const char*, 15> stageParameterIds {
+        AjerryParameters::gateThreshold, AjerryParameters::gateRange,
+        AjerryParameters::spotSpeed, AjerryParameters::spotKey, AjerryParameters::spotScale,
+        AjerryParameters::eqHighPass, AjerryParameters::eqLowPass,
+        AjerryParameters::compThreshold, AjerryParameters::compGain,
+        AjerryParameters::softenAmount, AjerryParameters::softenMode,
+        AjerryParameters::doublerMix, AjerryParameters::doublerMode,
+        AjerryParameters::delayTime, AjerryParameters::delayAmount
+    };
+    const std::array<float, 15> stageParameterValues {
+        0.42f, 0.63f, 0.71f, 0.75f, 0.50f, 0.44f, 0.82f,
+        0.38f, 0.69f, 0.57f, 0.50f, 0.66f, 0.75f, 0.31f, 0.84f
+    };
+    for (std::size_t i = 0; i < stageParameterIds.size(); ++i)
+    {
+        auto* parameter = source.parameters.getParameter(stageParameterIds[i]);
+        CHECK(parameter != nullptr);
+        parameter->setValueNotifyingHost(stageParameterValues[i]);
+    }
 
     juce::MemoryBlock state;
     source.getStateInformation(state);
@@ -1508,6 +1536,12 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     CHECK(restored.parameters.getParameter(AjerryParameters::gateBypass)->getValue() > 0.5f);
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::reverbRoom)->getValue()
                    - 0.25f) < 0.01f);
+    for (std::size_t i = 0; i < bypassIds.size(); ++i)
+        CHECK(std::abs(restored.parameters.getParameter(bypassIds[i])->getValue()
+                       - expectedBypass[i]) < 0.001f);
+    for (std::size_t i = 0; i < stageParameterIds.size(); ++i)
+        CHECK(std::abs(restored.parameters.getParameter(stageParameterIds[i])->getValue()
+                       - stageParameterValues[i]) < 0.001f);
 
     const auto encodeTree = [](juce::ValueTree tree)
     {
