@@ -1436,10 +1436,15 @@ void testEqListenWorkerUsesMeasuredSpectrum()
     {
         const double t = static_cast<double>(n) / sampleRate;
         float value = 0.0f;
-        for (const double frequency : { 23.4375, 35.15625, 46.875, 58.59375, 70.3125,
-                                        16406.25, 16875.0, 17343.75, 17812.5,
-                                        18281.25, 18750.0, 19218.75 })
+        for (const double frequency : { 23.4375, 35.15625, 46.875, 58.59375, 70.3125 })
             value += 0.025f * std::sin(2.0 * 3.14159265358979323846 * frequency * t);
+        // Populate the high band densely so it models broadband hiss rather
+        // than a few narrow musical partials.
+        for (int bin = 1366; bin <= 1706; bin += 3)
+        {
+            const double frequency = static_cast<double>(bin) * sampleRate / 4096.0;
+            value += 0.004f * std::sin(2.0 * 3.14159265358979323846 * frequency * t);
+        }
         return value;
     }));
     CHECK(worker.suggestedHighPassHz() > 80.0f);
