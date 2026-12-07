@@ -1191,3 +1191,25 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - **Validation status: NOT RUN / NOT VERIFIED.** No Actions run is currently associated with the latest main commits, and no local JUCE build environment is configured in this session. Do not treat the new tests as passed until CI or a local CMake/CTest run completes.
 
 - Follow-up test-quality correction: the bypass OLA regression now supplies a fresh, genuinely voiced 220 Hz block before enabling bypass, so it specifically exercises bypass invalidation rather than an accidental unvoiced transition. Commit: 73bc2f1.
+
+## Work session update — 2026-12-07 (MPM publication and queue-lag hardening)
+
+### Source changes committed to main
+- Source/DSP/MpmAnalysisWorker.h: the worker's analysis-generation reset now publishes the cleared pitch tuple (frequency, clarity, validity, source timestamp, and generation) under the same odd/even sequence protocol used for normal pitch results. The sequence is odd during the complete tuple update and even only after publication. The published generation is updated with the cleared tuple.
+- Queue-lag maximum tracking no longer uses a compare-exchange retry loop on the audio producer. The producer is the sole live updater, so it now performs one bounded load and, only when needed, one atomic store.
+- Tests/DSPFoundationTests.cpp: added reset assertions for an even sequence, matching active/published generation, and a cleared source timestamp.
+- AJERRY_MASTER_REFERENCE_AND_LOGIC.txt: appended the worker-publication and bounded-telemetry amendment. The locked GUI and parameter semantics are unchanged.
+- Commits: worker a37542713fb26d4cdbdcd02e8b1a74172e93f6d9; tests 0ff61069b76931220d11864eae88e88a47d66483; master amendment 1413b3e381c82a3e6b39037dfe9436e9bf5f8672.
+- Re-fetched all three files from main and verified the saved content and blob SHAs.
+
+### Validation status
+- Source inspection and GitHub re-fetch verification completed.
+- No GitHub Actions run is associated with the worker source commit, and no local JUCE build is available in this session. Compilation and CTest are NOT VERIFIED; do not mark these changes as passing.
+- No latency, audio-quality, or DAW-host claim is made.
+
+### Next SPOT task — predictive PSOLA design gate
+- The current engine is still the reactive waveform-epoch scheduler. It does not yet implement the eight-accepted-period predictor, distinct-observation outlier policy, bounded predictive-grain fallback, or guaranteed coverage repair required by docs/SPOT_Predictive_Latency_Audit.md.
+- scheduleGrain() still returns void, so a future predictor must not count a rejected grain as successfully scheduled. The catch-up loop can skip an output deadline; the existing wet-availability crossfade is a safe fallback but is not proof of continuous OLA coverage.
+- Before changing the scheduler, produce a complete causal design against the current source proving source-tap residency, output deadlines/ring capacity, distinct MPM observation handling, 220-to-440 outlier rejection, true pitch-transition recovery, unvoiced invalidation, and one truthful host latency across all states.
+- Keep the current measured/derived host delay unchanged until the complete design passes tests. The master records approximately 61 ms at 44.1/48 kHz for the present 45 Hz reactive scheduler; the 10–15 ms live target is not achieved.
+- Do not edit GUI files. Do not mark predictive PSOLA complete based on pseudocode or a design document alone.
