@@ -3,6 +3,7 @@
 #include "../Source/DSP/PitchFrameFreshness.h"
 #include "../Source/DSP/GateListenStatistics.h"
 #include "../Source/DSP/GateListenWorker.h"
+#include "../Source/DSP/EqListenWorker.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
 #include "../Source/DSP/StereoAnalysis.h"
@@ -1382,6 +1383,49 @@ void testMpmWorkerGenerationAndOverflowProtocol()
 }
 
 
+void testEqListenWorkerUsesMeasuredSpectrum()
+{
+    using ajerry::dsp::EqListenWorker;
+    constexpr double sampleRate = 48000.0;
+    constexpr std::uint32_t session = 91;
+
+    EqListenWorker worker;
+    worker.setSampleRate(sampleRate);
+    worker.start();
+    CHECK(worker.beginCapture(session));
+
+    // A clean 1 kHz tone contains neither sub-80 Hz rumble nor >16 kHz hiss.
+    // The result must therefore differ from the old fixed 80 Hz / 16 kHz values.
+    for (std::uint64_t sample = 0; sample < static_cast<std::uint64_t>(sampleRate * 4.0); ++sample)
+    {
+        const float value = 0.25f * std::sin(2.0 * 3.14159265358979323846
+            * 1000.0 * static_cast<double>(sample) / sampleRate);
+        CHECK(worker.pushSample(session, value));
+        if ((sample & 511u) == 511u)
+            juce::Thread::sleep(10);
+    }
+    CHECK(worker.finishCapture(session, true));
+
+    bool completed = false;
+    for (int attempt = 0; attempt < 10000; ++attempt)
+    {
+        if (worker.completedSession() == session)
+        {
+            completed = true;
+            break;
+        }
+        if (worker.failedSession() == session)
+            break;
+        juce::Thread::sleep(1);
+    }
+    CHECK(completed);
+    CHECK(worker.suggestedHighPassHz() >= 34.0f
+          && worker.suggestedHighPassHz() < 50.0f);
+    CHECK(worker.suggestedLowPassHz() > 18000.0f
+          && worker.suggestedLowPassHz() <= 20000.0f);
+    worker.stop();
+}
+
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
     AJERRYAudioProcessor source;
@@ -1539,6 +1583,7 @@ int main()
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
+    testEqListenWorkerUsesMeasuredSpectrum();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
