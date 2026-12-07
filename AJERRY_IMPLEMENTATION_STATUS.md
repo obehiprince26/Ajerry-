@@ -1416,3 +1416,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Source re-fetch confirms the preset label component, click delegation, save/load label updates, and existing bounds are present. This is a source-level GUI correction only; visual rendering and interaction in a real JUCE host remain NOT VERIFIED.
 - The EQ release-result cleanup and regression test are also committed on `main` (`32abb42`, `91d0b45`). Build/CTest remain NOT VERIFIED because the latest Windows and Linux jobs still terminate with `runner_id: 0`, no runner name, and zero steps; there is no compiler or test log to diagnose.
 - Predictive PSOLA remains deferred to the final engineering/build stage, with the current approximately 61 ms reported latency unchanged.
+
+
+## Work-session update — 2026-12-07 (AAX format wiring and coordinated GUI checkpoint)
+
+- Re-audited the current `main` build configuration and found that the opt-in `AJERRY_PLUGIN_FORMATS` list was populated when `AJERRY_BUILD_AAX=ON`, but `juce_add_plugin()` still hard-coded `FORMATS VST3 Standalone`. As a result, the AAX option could pass its SDK-path guard without actually requesting the AAX format from JUCE.
+- Corrected the format list to default to `VST3 Standalone`, append `AAX` only when the opt-in is enabled and the SDK path is present, and pass the resulting list to `juce_add_plugin(FORMATS ...)`.
+- Committed directly to `main`: `15ef2bc9` (`Wire opt-in AAX format into JUCE plugin formats`). Re-fetched `CMakeLists.txt` from `main` and verified the new format-list wiring is present.
+- The coordinated eight-page GUI source audit remains complete at source level: locked layout preserved; page-specific LISTEN/telemetry, stage bypass attachments, live meters, choice synchronization, SPOT lock gating, preset-row LOAD interaction, and release/page-transition cleanup have been source-audited and committed. No additional GUI source edit was justified.
+- CI was triggered for commit `15ef2bc9` (VST3, locked-GUI, and AAX workflows). All three jobs again terminated before runner allocation (`runner_id: 0`, no runner name, zero steps). No compiler, CTest, plugin packaging, or visual-host checks ran. This remains an Actions runner-startup blocker, not a source compile diagnostic.
+- Predictive PSOLA remains deliberately deferred to the final engineering/build stage. The reactive host latency remains approximately 61 ms; no lower-latency claim is made.
+- Next gate: obtain a real CI runner and execute Linux DSP/CTest, Windows VST3, AAX with its SDK, and locked-GUI/host checks. Do not mark build or GUI acceptance verified until those jobs actually run.
