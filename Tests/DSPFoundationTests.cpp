@@ -38,6 +38,17 @@ struct SpotProEngineTestAccess
         return Engine::hasAvailableSourceEpoch(synthesisTime, latestSourceMark);
     }
     static std::int64_t outputClock(const Engine& e) noexcept { return e.outputClock_; }
+    static bool nextOutputHasWet(const Engine& e) noexcept
+    {
+        return e.outputWeight_[Engine::ringIndex(e.outputClock_, e.outputRingSize_)] > 1.0e-5f;
+    }
+    static void clearNextOutputSample(Engine& e) noexcept
+    {
+        const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
+        e.outputWeight_[index] = 0.0f;
+        for (auto& channel : e.outputAccum_)
+            channel[index] = 0.0f;
+    }
     static std::int64_t oldestInputSample(const Engine& e) noexcept
     {
         return e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1;
@@ -81,6 +92,66 @@ void testSpotCatchUpSelectsSourceMarkAfterSkipping()
     CHECK(!Access::hasAvailableSourceEpoch(120.5, 120.0));
     CHECK(!Access::hasAvailableSourceEpoch(
         std::numeric_limits<double>::quiet_NaN(), 120.0));
+}
+
+template <int blockSize>
+void testSpotOlaHoleCrossfade()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr double sampleRate = 48000.0;
+    constexpr float inputHz = 233.0819f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    int processed = 0;
+    const int warmupSamples = static_cast<int>(sampleRate * 0.75);
+
+    while (processed < warmupSamples)
+    {
+        const int count = std::min(blockSize, warmupSamples - processed);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+        processed += count;
+    }
+
+    const float previous = block.getSample(0, blockSize - 1);
+    CHECK(Access::nextOutputHasWet(engine));
+    Access::clearNextOutputSample(engine);
+
+    // A deliberately missing OLA sample must transition to the latency-matched
+    // dry signal without a one-sample wet-to-dry discontinuity.
+    juce::AudioBuffer<float> oneSample(1, 1);
+    oneSample.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+    engine.processBlock(oneSample, 0.0f, 0.0f, false,
+                        100.0f, 100.0f, 0, 0, false);
+    const float firstHoleSample = oneSample.getSample(0, 0);
+    CHECK(std::isfinite(firstHoleSample));
+    CHECK(std::abs(firstHoleSample - previous) < 0.15f);
+
+    float prior = firstHoleSample;
+    for (int i = 0; i < 32; ++i)
+    {
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        oneSample.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        engine.processBlock(oneSample, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+        const float current = oneSample.getSample(0, 0);
+        CHECK(std::isfinite(current));
+        CHECK(std::abs(current - prior) < 0.15f);
+        prior = current;
+    }
 }
 
 void testSpotGrainValidator()
@@ -1238,6 +1309,7 @@ int main()
     testSpotScaleQuantization();
     testSpotGrainValidator();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
+    testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
     testSpotPsolaPitchCorrection<512>();
