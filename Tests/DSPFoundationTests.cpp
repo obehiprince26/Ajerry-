@@ -302,6 +302,37 @@ void testSpotPredictiveOutlierRejection()
     CHECK(std::abs(measuredHz - 220.0f) <= 5.0f);
 }
 
+void testSpotPendingOlaInvalidatedOnBypass()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    for (int b = 0; b < 60; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        engine.processBlock(block, 220.0f, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+    CHECK(Access::hasPendingCurrentOla(engine));
+
+    engine.processBlock(block, 220.0f, 0.99f, true,
+                        100.0f, 100.0f, 0, 0, true);
+    CHECK(!Access::hasPendingCurrentOla(engine));
+}
+
 void testSpotPredictiveUnvoicedNoiseKill()
 {
     constexpr double sampleRate = 48000.0;
@@ -1458,6 +1489,7 @@ int main()
     testSpotScaleQuantization();
     testSpotGrainValidator();
     testSpotPredictiveOutlierRejection();
+    testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotOlaHoleCrossfade<128>();
