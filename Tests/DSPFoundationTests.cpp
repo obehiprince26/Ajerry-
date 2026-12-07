@@ -1308,6 +1308,42 @@ void testMpmWorkerCancellationGenerationAndOverflow()
 }
 
 
+void testMpmLiveDiscontinuityInvalidation()
+{
+    using ajerry::dsp::MpmAnalysisWorker;
+    MpmAnalysisWorker worker;
+    worker.start();
+
+    const auto oldGeneration = worker.sessionGeneration();
+    const auto oldSequence = worker.pitchSequence();
+    worker.invalidateSession();
+
+    CHECK(worker.sessionGeneration() == oldGeneration + 1);
+    // Invalidation must not publish the pitch tuple from the producer thread.
+    CHECK(worker.pitchSequence() == oldSequence);
+    CHECK(worker.pitchGeneration() != worker.sessionGeneration());
+
+    // The first sample in the new epoch makes the worker perform its own
+    // sequence-protected reset before processing current-generation audio.
+    CHECK(worker.push(0.0f, 0, 0));
+    bool workerPublishedReset = false;
+    for (int attempt = 0; attempt < 1000; ++attempt)
+    {
+        if (worker.pitchGeneration() == worker.sessionGeneration()
+            && (worker.pitchSequence() & 1u) == 0u)
+        {
+            workerPublishedReset = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+    CHECK(workerPublishedReset);
+    CHECK(!worker.hasPitch());
+    CHECK(worker.pitchSamplePosition() == 0u);
+    worker.stop();
+    worker.resetSession();
+}
+
 void testMpmWorkerGenerationAndOverflowProtocol()
 {
     using ajerry::dsp::MpmAnalysisWorker;
@@ -1754,6 +1790,7 @@ int main()
     testEqListenIsNonDestructive();
     testGateListenReleaseCancelsCapture();
     testSpotListenReleaseCancelsCapture();
+    testMpmLiveDiscontinuityInvalidation();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
