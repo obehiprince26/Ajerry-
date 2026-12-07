@@ -232,8 +232,6 @@ private:
         }
         if (energy / static_cast<double>(fftSize) > 1.0e-8)
             ++validFrames_;
-        else
-            ++clippedFrames_; // Silence is not evidence for a filter suggestion.
     }
 
     void publishSuggestions(std::uint32_t session) noexcept
