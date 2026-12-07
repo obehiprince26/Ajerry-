@@ -2330,3 +2330,27 @@ timestamp fields. Session reset may clear the tuple only after the worker has
 been stopped. Validate sequence stability, overflow invalidation, and reset
 behavior. This protects result coherence; it does not replace the 2048-sample
 freshness bound or generation check and does not change GUI or parameters.
+
+MPM WORKER PUBLICATION AND QUEUE-TELEMETRY HARDENING — 2026-12-07
+
+The worker must protect every change to the published pitch tuple with the same
+sequence protocol, including invalidation when it notices a new analysis
+generation. Increment the sequence to odd before clearing frequency, clarity,
+validity, timestamp, and published generation; increment it to even only after
+the complete invalid tuple is visible. The audio thread must reject an
+overlapping snapshot without spinning. The worker remains the sole live writer
+of pitch-result fields; resetSession may publish a cleared tuple only after the
+worker has stopped.
+
+Producer-to-consumer maximum queue lag is diagnostic telemetry. The audio
+producer is the sole live updater, so update the maximum with a single bounded
+load/conditional store rather than an unbounded compare-exchange retry loop.
+Reset the metric on generation reset/overflow as already specified. No locks,
+waits, logging, allocation, or retry loops are permitted on the audio thread.
+
+Regression checks must verify that a reset publishes an even sequence, the
+published generation matches the active session generation, and the timestamp
+and validity are cleared. Keep the 2048-sample freshness bound, 1536/512 MPM
+configuration, three-frame median, and all locked GUI/parameter semantics
+unchanged. This amendment is an implementation hardening requirement; it is
+not evidence of measured queue throughput or successful host validation.
