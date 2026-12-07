@@ -1204,7 +1204,7 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 
 ### Validation status
 - Source inspection and GitHub re-fetch verification completed.
-- No GitHub Actions run is associated with the worker source commit, and no local JUCE build is available in this session. Compilation and CTest are NOT VERIFIED; do not mark these changes as passing.
+- The worker source commit triggered GitHub Actions runs 47900979846 (locked-GUI verification) and 47900979869 (Build AJERRY VST3). Both were queued at the latest check and returned no job records yet. No local JUCE build is available in this session. Compilation and CTest are NOT VERIFIED; do not mark these changes as passing.
 - No latency, audio-quality, or DAW-host claim is made.
 
 ### Next SPOT task — predictive PSOLA design gate
