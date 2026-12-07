@@ -65,6 +65,10 @@ public:
         activeSmoother_.setCurrentAndTargetValue(1.0f);
         voicedSmoother_.reset(sampleRate_, 0.005);
         voicedSmoother_.setCurrentAndTargetValue(0.0f);
+        wetAvailabilitySmoother_.reset(sampleRate_, 0.005);
+        wetAvailabilitySmoother_.setCurrentAndTargetValue(0.0f);
+        wetFallbackCoefficient_ = 1.0f - std::exp(
+            -1.0f / static_cast<float>(sampleRate_ * 0.005));
         reset();
     }
 
@@ -76,6 +80,7 @@ public:
             std::fill(channel.begin(), channel.end(), 0.0f);
         std::fill(outputWeight_.begin(), outputWeight_.end(), 0.0f);
         std::fill(voicedDelay_.begin(), voicedDelay_.end(), 0.0f);
+        lastWetOutput_.fill(0.0f);
 
         sampleClock_ = 0;
         outputClock_ = 0;
@@ -91,6 +96,7 @@ public:
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
         voicedSmoother_.setCurrentAndTargetValue(0.0f);
+        wetAvailabilitySmoother_.setCurrentAndTargetValue(0.0f);
     }
 
     int getLatencySamples() const noexcept { return latencySamples_; }
@@ -249,6 +255,15 @@ public:
             const float weight = outputWeight_[outputIndex];
             const bool hasWet = weight > 1.0e-5f;
 
+            // A skipped/late grain can leave an OLA hole. Crossfade the wet
+            // contribution back to the latency-matched dry path instead of
+            // hard-switching the mix to zero for one sample (which clicks).
+            // Retain the last wet value briefly and decay it toward dry while
+            // the availability smoother closes; reopen smoothly when OLA data
+            // returns. Both paths retain the exact same fixed host delay.
+            wetAvailabilitySmoother_.setTargetValue(hasWet ? 1.0f : 0.0f);
+            const float wetAvailability = wetAvailabilitySmoother_.getNextValue();
+
             for (int ch = 0; ch < kMaxChannels; ++ch)
             {
                 const float dry = delayedInputTime >= 0 && ch < channels
@@ -256,10 +271,19 @@ public:
                     : 0.0f;
                 if (hasWet)
                     wet[ch] = outputAccum_[static_cast<size_t>(ch)][outputIndex] / weight;
+                else
+                {
+                    lastWetOutput_[static_cast<size_t>(ch)] +=
+                        (dry - lastWetOutput_[static_cast<size_t>(ch)]) * wetFallbackCoefficient_;
+                    wet[ch] = lastWetOutput_[static_cast<size_t>(ch)];
+                }
+
+                if (hasWet)
+                    lastWetOutput_[static_cast<size_t>(ch)] = wet[ch];
 
                 if (ch < channels)
                 {
-                    const float mix = hasWet ? amount * active * voicedMix : 0.0f;
+                    const float mix = amount * active * voicedMix * wetAvailability;
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
                 }
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
@@ -595,6 +619,7 @@ private:
     std::array<std::vector<float>, kMaxChannels> outputAccum_;
     std::vector<float> outputWeight_;
     std::vector<float> voicedDelay_;
+    std::array<float, kMaxChannels> lastWetOutput_ {};
 
     float sourcePeriod_ = 200.0f;
     float centsSmoothed_ = 0.0f;
@@ -610,6 +635,8 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amountSmoother_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> activeSmoother_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> voicedSmoother_;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wetAvailabilitySmoother_;
+    float wetFallbackCoefficient_ = 0.0f;
 };
 
 } // namespace ajerry::dsp
