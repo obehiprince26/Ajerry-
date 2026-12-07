@@ -969,3 +969,27 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 4. Complete eight-stage parameter/telemetry, state/preset, locked-GUI, VST3 host, and (with licensed SDK only) AAX verification.
 
 **This checkpoint records the latest verified repository/CI state only. No new DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance is claimed.**
+
+
+
+## Work session checkpoint — 2026-12-07 (resume retry follow-up)
+
+### Validation retry
+- Re-ran failed jobs for VST3 workflow `47772543263` and locked-GUI workflow `47772543237`.
+- GitHub accepted both retry requests. The retries again completed as failures before any job step ran.
+- VST3 Linux job `146473189101`, Windows job `146473189522`, and locked-GUI job `146473194497` all returned empty step lists and no job log URL.
+- No checkout, compiler, linker, CTest, VST3 packaging, or GUI verification step executed. This remains a runner-allocation/infrastructure blocker, not a source-level diagnostic.
+
+### Engineering boundary
+- No DSP runtime code was changed in this retry pass because there is still no reproducible build/test environment or compiler output to validate a code change safely.
+- Keep the eight-stage GUI and `AJERRY_MASTER_REFERENCE_AND_LOGIC.txt` unchanged.
+- Keep SPOT's 50 ms reported latency honest until a redesigned low-F0 scheduler is implemented and measured against the <=10 ms preferred / 15 ms maximum target.
+- Existing GATE/MPM worker, transport, PSOLA, state, and eight-stage tests remain committed but unverified.
+
+### Next execution gate
+1. Restore a functioning Actions runner or use a reproducible network-enabled JUCE build environment.
+2. Compile and execute the processor-linked DSP suite; fix only concrete diagnostics and save each verified fix directly to `main`.
+3. Run the 44.1/48 kHz and 64/128/256/512 block-size matrix, sustained MPM/GATE queue and exact 60-second LISTEN lifecycle checks.
+4. Continue measured SPOT low-F0 latency redesign and complete VST3 host / locked-GUI validation.
+
+**No DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance is claimed by this checkpoint.**
