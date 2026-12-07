@@ -7,6 +7,7 @@
 #include "Parameters.h"
 #include "DSP/MpmAnalysisWorker.h"
 #include "DSP/GateListenWorker.h"
+#include "DSP/EqListenWorker.h"
 #include "DSP/SpotProEngine.h"
 #include "DSP/TransportDiscontinuityTracker.h"
 
@@ -64,6 +65,12 @@ public:
     std::atomic<float> gateSuggestedRangeDb { -30.0f };
     std::atomic<float> gateNoiseFloorDb { -120.0f };
     std::atomic<std::uint64_t> gateListenSamplesCaptured { 0 };
+    std::atomic<bool> eqListenEnabled { false };
+    std::atomic<bool> eqListenResetRequested { false };
+    std::atomic<bool> eqAnalysisComplete { false };
+    std::atomic<std::uint64_t> eqListenSamplesCaptured { 0 };
+    std::atomic<float> eqSuggestedHighPassHz { 80.0f };
+    std::atomic<float> eqSuggestedLowPassHz { 16000.0f };
     const std::atomic<float>* eqBypassParameter = nullptr;
     const std::atomic<float>* compThresholdParameter = nullptr;
     const std::atomic<float>* compRatioParameter = nullptr;
@@ -160,6 +167,10 @@ private:
     double activeSampleRate = 44100.0;
     ajerry::dsp::MpmAnalysisWorker mpmWorker;
     ajerry::dsp::GateListenWorker gateWorker;
+    ajerry::dsp::EqListenWorker eqListenWorker;
+    std::uint32_t eqCaptureSession = 0;
+    bool eqCaptureInProgress = false;
+    bool eqCaptureSubmitted = false;
     ajerry::dsp::SpotProEngine spotProEngine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
