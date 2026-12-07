@@ -159,12 +159,6 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateCaptureSession = 0;
     gateCaptureInProgress = false;
     gateCaptureSubmitted = false;
-    transportStateKnown = false;
-    previousTransportPlaying = false;
-    previousTransportLooping = false;
-    previousTransportPositionValid = false;
-    previousTransportSamplePosition = 0;
-    previousTransportBlockSize = 0;
     eqLearningPosition.store(0.25f, std::memory_order_relaxed);
     softenLearningPosition.store(0.25f, std::memory_order_relaxed);
     doublerLearningPosition.store(0.25f, std::memory_order_relaxed);
