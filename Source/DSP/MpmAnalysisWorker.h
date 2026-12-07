@@ -224,12 +224,12 @@ private:
         const auto consumed = consumedGeneration == generation
             ? lastConsumedSamplePosition_.load(std::memory_order_acquire) : 0;
         const auto lag = queuedPosition >= consumed ? queuedPosition - consumed : 0;
-        auto maximum = maximumQueueLagSamples_.load(std::memory_order_relaxed);
-        while (lag > maximum
-            && !maximumQueueLagSamples_.compare_exchange_weak(
-                maximum, lag, std::memory_order_relaxed, std::memory_order_relaxed))
-        {
-        }
+        const auto maximum = maximumQueueLagSamples_.load(std::memory_order_relaxed);
+        // The audio thread is the sole live writer; resetSession() runs only
+        // after the worker has stopped. A single store is therefore sufficient
+        // and keeps this telemetry update strictly bounded on the producer.
+        if (lag > maximum)
+            maximumQueueLagSamples_.store(lag, std::memory_order_relaxed);
     }
 
     struct KeyCandidate
@@ -511,10 +511,16 @@ private:
                 beatFrameSquareSum = 0.0;
                 previousBeatFrameEnergy = 0.0f;
                 activeBpmSession = 0;
-                frequencyHz_.store(0.0f, std::memory_order_relaxed);
-                clarity_.store(0.0f, std::memory_order_relaxed);
-                hasPitch_.store(false, std::memory_order_release);
-                pitchSamplePosition_.store(0, std::memory_order_release);
+                // Publish generation invalidation as one coherent tuple.
+                // The audio thread must never observe cleared fields with the
+                // previous even sequence value.
+                pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // odd
+                frequencyHz_.store(0.0f, std::memory_order_seq_cst);
+                clarity_.store(0.0f, std::memory_order_seq_cst);
+                hasPitch_.store(false, std::memory_order_seq_cst);
+                pitchSamplePosition_.store(0, std::memory_order_seq_cst);
+                pitchGeneration_.store(activeGeneration, std::memory_order_seq_cst);
+                pitchSequence_.fetch_add(1, std::memory_order_seq_cst); // even
                 clearKeyCandidate();
             }
 
