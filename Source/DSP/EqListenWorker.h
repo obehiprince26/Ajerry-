@@ -130,6 +130,10 @@ public:
     {
         return suggestedLowPassHz_.load(std::memory_order_relaxed);
     }
+    float measuredHarshnessRatio() const noexcept
+    {
+        return measuredHarshnessRatio_.load(std::memory_order_relaxed);
+    }
 
 private:
     enum class EventType : std::uint8_t { begin, sample, finish };
@@ -301,7 +305,8 @@ private:
         // Harshness energy is measured in the documented 2-5 kHz region, but
         // this LISTEN control publishes HP/LP suggestions only.
         const double harshnessRatio = harsh / total;
-        juce::ignoreUnused(harshnessRatio);
+        measuredHarshnessRatio_.store(static_cast<float>(harshnessRatio),
+                                       std::memory_order_relaxed);
         const float hp = static_cast<float>(std::clamp(
             35.0 + std::max(0.0, lowEvidence - 0.01) * 900.0, 35.0, 140.0));
         const float nyquistSafe = static_cast<float>(std::max(20.0, std::min(20000.0, sampleRate * 0.45)));
@@ -367,6 +372,7 @@ private:
     std::atomic<std::uint32_t> failedSession_ { 0 };
     std::atomic<float> suggestedHighPassHz_ { 80.0f };
     std::atomic<float> suggestedLowPassHz_ { 16000.0f };
+    std::atomic<float> measuredHarshnessRatio_ { 0.0f };
     std::atomic<double> sampleRate_ { 44100.0 };
     std::array<float, fftSize> window_ {};
     std::array<float, fftSize> inputWindow_ {};
