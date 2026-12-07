@@ -1180,3 +1180,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - GUI and parameter semantics were not changed.
 - Main commits: engine waveform/OLA ff7bca3; octave/noise tests 3e8212e; master latency correction 19ce41d; exact interpolation validator b1bf16b; validator boundary test 4b05d41; processor comment db5de9a; bypass OLA invalidation 765a66c; bypass regression 4359b6a; master OLA/validator contract updated after these changes.
 - **Validation status: NOT RUN / NOT VERIFIED.** No GitHub Actions workflow run is available for the latest commits, and this session has no configured local JUCE build environment. The source and tests are committed, but compilation and CTest must pass before treating this fix as verified.
+
+
+## MPM pitch-result snapshot coherence — 2026-12-07
+
+- Added a 64-bit odd/even publication sequence around the worker's frequency, clarity, validity, source-sample timestamp, and analysis-generation tuple. The processor accepts a pitch snapshot only when its sequence reads match and are even, while retaining the existing stream-generation and 2048-sample freshness checks.
+- Made the worker the sole live writer of pitch-result fields. FIFO overflow now invalidates by advancing the analysis generation; it no longer races the worker by clearing frequency/clarity/validity from the audio-thread producer. Session reset clears the tuple only after the worker has stopped.
+- Added tests for stable even publication sequence, reset behavior, and ensuring producer-side overflow does not mutate the worker's sequence.
+- Main commits: worker publication sequence 0b37004; ordered tuple loads 5841d6a; processor snapshot validation 7b617dc; worker sequence tests 7b2bbcd; processor contract comment 45dce22; master amendment added after these changes.
+- **Validation status: NOT RUN / NOT VERIFIED.** No Actions run is currently associated with the latest main commits, and no local JUCE build environment is configured in this session. Do not treat the new tests as passed until CI or a local CMake/CTest run completes.
