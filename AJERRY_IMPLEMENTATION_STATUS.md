@@ -1343,3 +1343,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The source audit confirms the GATE, SPOT, EQ, COMP, SOFTEN, DOUBLER, DELAY, and REVERB bypass controls are attached to their corresponding parameters; EQ suggestion application validates its measured bounds; preset loading rebuilds state against the current parameter layout; and page changes stop page-specific LISTEN sessions.
 - This is a source-level GUI audit, not a visual host test. The latest hosted locked-GUI job still failed before runner allocation (`runner_id: 0`, no steps). Compilation, CTest, and GUI rendering remain NOT VERIFIED.
 - Predictive PSOLA remains deferred to the final engineering/build stage as requested; no latency claim or scheduling redesign is made by this GUI checkpoint.
+
+
+## Work-session update — 2026-12-07 (MPM live transport-reset race)
+
+- Source audit found that the transport-discontinuity branch in `processBlock()` called `MpmAnalysisWorker::resetSession()` while the worker thread was still running. That routine clears the sequence-protected pitch tuple and is only safe after the worker has stopped, so the live call violated the worker-single-writer publication contract.
+- Added `invalidateSession()` for live producer-side invalidation. It advances the generation and clears capture/queue/key-candidate state without writing the pitch tuple. The worker sees the next sample in the new generation, resets its tracker/history, and publishes the cleared tuple under the existing sequence protocol. Until then, the processor rejects the old tuple by generation mismatch.
+- Updated the transport-discontinuity path to use live invalidation; prepare/release continue to use the full stopped-worker reset.
+- Added `testMpmLiveDiscontinuityInvalidation()` to assert that producer invalidation leaves the pitch sequence unchanged and that the worker publishes the reset after consuming a new-generation sample.
+- **Validation: source change committed; build/CTest pending.** Hosted Actions jobs have repeatedly failed before runner allocation, so no compiler or test result is claimed.
