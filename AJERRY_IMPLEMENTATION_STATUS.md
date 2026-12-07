@@ -1147,8 +1147,8 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Expanded `testSpotFixedLatency` to run at both 44.1 and 48 kHz with host blocks 64, 128, 256, and 512. It verifies exact sample placement of the fixed-delay dry impulse and stereo alignment against `getLatencySamples()`.
 - These are deterministic source tests added to the existing test target; they have not been executed because Actions runner allocation has repeatedly failed before build/test steps.
 - This test covers the fixed-delay dry path and reported sample count. It is not a measurement of wet PSOLA impulse latency, formant quality, or DAW round-trip latency.
-- **Latency decision:** keep 50 ms for the existing symmetric scheduler. To reach 10–15 ms requires replacing its two-sided look-ahead with a different causal/predictive pitch-synchronous algorithm, then validating pitch, formants, transients, stereo, fallback, and wet/dry alignment. Do not change the host report until that architecture passes.
-- Next: continue with the next independently actionable DSP audit item while the predictive SPOT redesign and working CI/build environment remain open.
+- **Historical latency decision (superseded 2026-12-07):** the 50 ms value was correct for the former symmetric two-period scheduler. The causal 1.5-period scheduler documented below replaces that architecture and derives a lower fixed delay; do not use this historical 50 ms decision as the current scheduler specification.
+- The 1.5-period causal redesign remains unverified until a hosted build and wet-path quality/latency measurements pass.
 
 
 ## SPOT causal-grain latency redesign — 2026-12-07
