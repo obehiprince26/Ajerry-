@@ -1407,3 +1407,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Validation remains pending: source and regression test are committed, but the hosted Actions jobs have repeatedly failed before runner allocation. Do not claim compile or CTest success until a runner executes them.
 - The coordinated eight-page GUI source audit remains the completed GUI checkpoint: all eight page bypass attachments, LISTEN/telemetry paths, mode choice synchronization, SPOT lock gating, live meters, state round-trip, and page-transition cancellation were source-audited without changing the locked layout. A visual JUCE-host pass is still pending.
 - Predictive low-latency PSOLA remains intentionally deferred to the final engineering/build stage; keep the current reported latency unchanged until the complete causal scheduling design and tests pass.
+
+
+## Work-session update — 2026-12-07 (locked preset-row interaction)
+
+- The coordinated GUI comparison against `AJERRY_LAYOUT_MASTER_2026-12-03.txt` found that the existing `[PRESET 1: ...]` row was painted as static text, although the master specifies that pressing this row opens the saved-preset selection.
+- Converted that same visible text row into a clickable component at its existing 290 × 20 px position. It has no new border, fill, panel, or visual treatment; its click delegates to the existing LOAD action and the displayed name continues to update after save/load.
+- Kept the existing `[SAVE]` and `[LOAD]` controls, preset file format, state validation, and locked 1000 × 820 layout unchanged.
+- Main commits: preset-row component declaration `e56b3ea`; interactive implementation `36b7b75`.
+- Source re-fetch confirms the preset label component, click delegation, save/load label updates, and existing bounds are present. This is a source-level GUI correction only; visual rendering and interaction in a real JUCE host remain NOT VERIFIED.
+- The EQ release-result cleanup and regression test are also committed on `main` (`32abb42`, `91d0b45`). Build/CTest remain NOT VERIFIED because the latest Windows and Linux jobs still terminate with `runner_id: 0`, no runner name, and zero steps; there is no compiler or test log to diagnose.
+- Predictive PSOLA remains deferred to the final engineering/build stage, with the current approximately 61 ms reported latency unchanged.
