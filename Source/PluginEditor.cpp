@@ -1421,7 +1421,7 @@ void AJERRYAudioProcessorEditor::drawComp(juce::Graphics& g)
                      355, 410, 265, 210, juce::Justification::centred, 8);
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    drawWaveform(g, { 675, 230, 275, 300 });
+        drawWaveform(g, { 675, 230, 275, 300 });
     drawFooter(g, "Step 4 of 8 - AJERRY COMP PRO - THRESHOLD decides when - RATIO decides how hard - GAIN NORMAL puts volume back");
 }
 
@@ -1449,7 +1449,7 @@ void AJERRYAudioProcessorEditor::drawDoubler(juce::Graphics& g)
     // Live APVTS-attached rotary component supplies the DOUBLER mix.
     drawPanel(g, { 654, 135, 318, 470 }, "OUTPUT - DOUBLED VOICE / STEREO");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    drawWaveform(g, { 675, 235, 275, 315 }, true);
+        drawWaveform(g, { 675, 235, 275, 315 }, true);
     drawPanel(g, { 22, 620, 950, 70 }, "LEARNING METER - DOUBLER WIDTH QUALITY");
     const float doublerLearningPosition = audioProcessor.doublerLearningPosition.load(std::memory_order_relaxed);
     drawLearningMeter(g, { 150, 660, 690, 16 }, doublerLearningPosition);
@@ -1464,7 +1464,7 @@ void AJERRYAudioProcessorEditor::drawDelay(juce::Graphics& g)
     drawPanel(g, { 338, 135, 300, 545 }, "DELAY / ECHO");
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    drawWaveform(g, { 675, 240, 275, 300 });
+        drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 7 of 8 - AJERRY DELAY PRO - TIME controls speed - DELAY controls echo amount");
 }
 
@@ -1477,6 +1477,6 @@ void AJERRYAudioProcessorEditor::drawReverb(juce::Graphics& g)
     // Reverb amount is a live APVTS-attached rotary control.
     drawPanel(g, { 654, 135, 318, 545 }, "ANALYSIS - DECAY TAIL");
     if (audioProcessor.analysisTelemetryEnabled.load(std::memory_order_relaxed))
-    drawWaveform(g, { 675, 240, 275, 300 });
+        drawWaveform(g, { 675, 240, 275, 300 });
     drawFooter(g, "Step 8 of 8 - AJERRY REVERB PRO - TIME shows room name - REVERB keeps voice clear");
 }
