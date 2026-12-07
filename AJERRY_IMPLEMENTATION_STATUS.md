@@ -906,3 +906,24 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 4. Complete measured SPOT latency redesign and VST3/locked-GUI host verification; AAX only with its licensed SDK.
 
 **This checkpoint records verification evidence only; it does not substitute for DSP implementation or executed tests.**
+
+
+## Work session checkpoint — 2026-12-07 (retry attempt 3)
+
+### CI retry result
+- Re-ran the failed jobs for VST3 workflow run `47770392305` and locked-GUI workflow run `47770392239`.
+- Both retries were accepted and completed as failed attempt 3. The VST3 run again reports two jobs with `runner_id: 0` and empty step lists; the locked-GUI run reports one job with `runner_id: 0` and an empty step list.
+- No checkout, build, compiler, linker, CTest, artifact, or GUI step ran. This remains a GitHub Actions runner-allocation failure, not a C++ diagnostic. These runs targeted commit `3044fb137e0857dae144dbd5793aa5ef162b0bdd`; they do not validate the current `main` head.
+
+### SPOT latency gate
+- Re-inspected `SpotProEngine.h` and the normative low-latency amendment. The current two-period PSOLA scheduler depends on look-ahead at the 45 Hz boundary and honestly reports 50 ms.
+- The master explicitly prohibits lowering the host latency declaration without a redesigned scheduler and measured quality/latency evidence. The <=10 ms target (15 ms maximum) remains unmet and is an open release blocker.
+- No latency constant, GUI, or master-reference change was made. Do not label the current SPOT engine low-latency or release-accepted.
+
+### Next execution gate
+1. Obtain a functioning Actions runner or a network-enabled local JUCE build environment.
+2. Compile and execute the processor-linked DSP suite before changing runtime DSP behavior; resolve only concrete diagnostics.
+3. Continue the low-F0 SPOT scheduling redesign as an isolated algorithm change, with measured 44.1/48 kHz latency, pitch, formant, transient, stereo, CPU, and block-size evidence.
+4. Run sustained MPM/GATE queue and 60-second LISTEN lifecycle tests, then complete VST3 and locked-GUI host validation.
+
+**This checkpoint records the retry and source-review evidence only. No DSP test, VST3 build, GUI verification, or release acceptance is claimed.**
