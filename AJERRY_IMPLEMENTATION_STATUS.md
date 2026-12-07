@@ -1224,3 +1224,17 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - No DSP or GUI source was changed in this documentation/CI-triage pass. Do not report a DSP fix or test pass from it.
 - Agreed implementation order: finish tractable non-GUI engineering fixes and verify them first; defer the high-risk predictive low-latency PSOLA redesign until the final engineering/build stage; then perform the GUI work as one coordinated pass, preserving the master reference and parameter semantics.
 - Current latency remains approximately 61 ms at 44.1/48 kHz. The 10–15 ms target remains unmet. Do not lower host-reported latency without a complete causal design and passing regression/host tests.
+
+
+## Main-only workflow and locked-GUI audit — 2026-12-07
+
+- Confirmed the repository branch inventory contains only `main`.
+- Updated `.github/workflows/verify-vst3-locked-gui.yml` to trigger only on `main` and label its checkout step accurately. Removed stale references to deleted feature branches. Commit: `487cecdcafad9495b480a0b8682aa8931ed84357`.
+- Re-fetched the workflow from `main` and verified the change.
+- CI runs triggered by the preceding commits still terminate before runner allocation: jobs report `runner_id: 0`, no steps, and no job logs. This is not evidence of a C++ compile or test failure. New runs for commit `487cecd` were queued at the latest check; compilation and CTest remain unverified.
+- Locked-GUI source audit identified two outstanding functional defects that must be fixed together with regression coverage:
+  1. The shared non-SPOT LISTEN button is visible on GATE/EQ/COMP/SOFTEN/DOUBLER/DELAY/REVERB, but its click handler only starts GATE capture; on every other page it immediately resets the toggle. These visible LISTEN controls are therefore inert.
+  2. EQ APPLY SUGGESTION writes fixed 80 Hz / 16 kHz values, and the displayed HP/LP suggestions are fixed examples rather than results derived from incoming audio. This violates the master requirement that LISTEN analyse real incoming audio and that suggestions be advisory, measured, and user-applied.
+- Do not disguise either defect by making a button toggle without a real analysis action or by inventing suggestion values. Implement the required bounded, worker-based analysis and expose only the outputs defined by the master. Preserve the exact locked eight-page GUI and existing parameter semantics.
+- Remaining GUI acceptance work includes verifying all eight stage bypass mappings, automation and preset round-trip, live IN/OUT meters, the real Learning Meters and COMP gain-reduction meter, and the exact locked layout. No GUI source was changed in this audit.
+- Predictive PSOLA remains deliberately deferred to the final high-risk engineering/build stage. Current SPOT latency remains approximately 61 ms; the 10–15 ms live target is not achieved.
