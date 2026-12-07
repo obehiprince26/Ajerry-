@@ -1314,3 +1314,13 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The SOFTEN/DOUBLER GUI correction is source-audited; a real plugin-host automation/rendering check is still required.
 - Current `main` head at this checkpoint: `fb00ca0b2f54e3d416d0823cdb33322e75878008` (`Record SOFTEN and DOUBLER choice display fix`).
 - The VST3 and locked-GUI workflows for the preceding checkpoint both failed before runner allocation (`runner_id: 0`, no steps). The latest source therefore remains uncompiled/unverified by CI. Do not treat source inspection as a passing build.
+
+
+## Work-session update — 2026-12-07 (SPOT release lifecycle)
+
+- Extended the release-lifecycle audit to SPOT. `releaseResources()` stopped the MPM worker but did not invalidate its generation or clear the active BPM/key LISTEN session and published capture state.
+- After stopping the worker, the processor now resets the MPM generation and clears SPOT LISTEN/reset/lock state, partial capture counters, BPM/confidence, pitch telemetry, and key candidate publication. This is a resource-release cleanup only; normal continuous MPM tracking and the 60-second capture algorithm are unchanged.
+- Added `testSpotListenReleaseCancelsCapture()`, which starts a processor-level capture, confirms sample progress, releases resources, and checks the SPOT session/result state is cleared.
+- Commits on `main`: processor cleanup `ea82dd7`; regression test `cc3257b`.
+- Re-fetched the source and tests from `main`; both SPOT and GATE release cleanup plus their regression test invocations are present.
+- Execution remains pending on a working CI runner. Recent hosted jobs fail before any step runs; no C++ build or CTest result is available.
