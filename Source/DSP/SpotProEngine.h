@@ -16,8 +16,8 @@ namespace ajerry::dsp
 // Streaming, pitch-synchronous overlap-add shifter for monophonic vocals.
 //
 // MPM supplies F0 and clarity. This class independently finds waveform
-// epochs, extracts two-period Hann-windowed grains, and overlap-adds them at
-// the corrected synthesis period. The waveform inside each grain is not
+// epochs, extracts causal 1.5-period Hann-windowed grains, and overlap-adds
+// them at the corrected synthesis period. The waveform inside each grain is
 // resampled, which is the basis of the formant-envelope preservation approach.
 // The result still requires objective vocal/formant testing before any product
 // claim is made.
