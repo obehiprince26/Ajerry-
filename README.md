@@ -22,7 +22,7 @@ This is an active engineering prototype, not a finished commercial release.
 6. Build the plug-in: `cmake --build build --config Release --target AJERRY_VST3 --parallel`.
 7. The VST3 appears under `build/AJERRY_artefacts/Release/VST3`.
 
-GitHub Actions is configured to build Windows VST3 and run Linux DSP/VST3 validation on pushes to `main).
+GitHub Actions is configured to build Windows VST3 and run Linux DSP/VST3 validation on pushes to `main`.
 
 ## AAX
 
