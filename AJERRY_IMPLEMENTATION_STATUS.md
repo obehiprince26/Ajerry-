@@ -1492,3 +1492,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-fetched the source from `main`; the six removed identifiers no longer occur in `PluginProcessor.cpp`. The change is a compile-readiness correction with no intended runtime behavior change.
 - The current GitHub Actions jobs still fail before runner allocation (`runner_id: 0`, zero steps). This fix has not yet been compiled or tested in CI; do not mark build/CTest as passed.
 - Remaining small-task source audit: worker/queue lifecycle, sample-rate and transport reset, parameter/state round-trip, and eight-page GUI source wiring remain represented by the existing code and tests. Visual JUCE-host GUI verification remains pending. Predictive PSOLA remains deferred as the final engineering task; retain the current approximately 61 ms reported latency until the complete predictive scheduler is validated.
+
+
+## Consolidated small-fix pass — 2026-12-07 (GATE release telemetry)
+
+- Re-audited the current non-PSOLA small-task areas on `main`: transport/sample-rate reset handling, MPM/GATE/EQ worker lifecycle and generation invalidation, parameter/state round-trip, and the eight-page GUI source wiring. No additional safe source correction was established in those areas during this pass; no speculative changes were made.
+- Fixed one confirmed lifecycle omission in `AJERRYAudioProcessor::releaseResources()`: GATE LISTEN now resets the published open/closed indicator, suggested threshold, suggested range, and measured noise floor to their neutral defaults, matching the existing EQ LISTEN stale-result cleanup.
+- Extended the GATE release regression test to assert all four telemetry values return to their neutral defaults.
+- Commits on `main`: processor cleanup `c4e14f6e2523e9ed3ae395dd6617cfe78aae6c5a`; regression test `db1e53503ae3c6bf9cd4fc64a932b7345dbc23fd`.
+- Re-fetched both files from `main` and verified the reset code and regression assertions are present. Current main head at this status update: `db1e53503ae3c6bf9cd4fc64a932b7345dbc23fd`.
+- The push triggered VST3 and locked-GUI Actions runs `47923178508` and `47923178414`. Both again failed before runner allocation: runner ID 0, empty runner name, and zero steps. No compiler, CTest, artifact, or visual-host check executed. Build/CTest/GUI host acceptance remain NOT VERIFIED.
+- Predictive PSOLA remains deferred to the final engineering/build stage; keep the current approximately 61 ms reported latency unchanged until the full causal scheduler and tests pass.
