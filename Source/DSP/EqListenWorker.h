@@ -19,7 +19,7 @@ namespace ajerry::dsp
 class EqListenWorker final : private juce::Thread
 {
 public:
-    static constexpr int fftSize = 2048;
+    static constexpr int fftSize = 4096;
     static constexpr int hopSize = fftSize / 2;
     static constexpr std::uint64_t captureSeconds = 4;
     static constexpr std::uint64_t maximumCaptureFrames = 48000u * captureSeconds;
@@ -247,6 +247,11 @@ private:
         double total = 0.0;
         double low = 0.0;
         double high = 0.0;
+        double harsh = 0.0;
+        double lowLogPower = 0.0;
+        double highLogPower = 0.0;
+        int lowBinCount = 0;
+        int highBinCount = 0;
         for (int bin = 1; bin <= fftSize / 2; ++bin)
         {
             const double frequency = static_cast<double>(bin) * binWidth;
@@ -255,9 +260,19 @@ private:
             const double power = powerSum_[static_cast<std::size_t>(bin)];
             total += power;
             if (frequency < 80.0)
+            {
                 low += power;
+                lowLogPower += std::log(power + 1.0e-20);
+                ++lowBinCount;
+            }
             if (frequency > 16000.0)
+            {
                 high += power;
+                highLogPower += std::log(power + 1.0e-20);
+                ++highBinCount;
+            }
+            if (frequency >= 2000.0 && frequency <= 5000.0)
+                harsh += power;
         }
         if (!(total > 1.0e-12) || !std::isfinite(total))
         {
@@ -269,12 +284,28 @@ private:
         // spectral energy, not automatic rules for removing musical content.
         const double lowRatio = low / total;
         const double highRatio = high / total;
+        const double lowFlatness = lowBinCount > 0
+            ? std::exp(lowLogPower / static_cast<double>(lowBinCount))
+                / std::max(low / static_cast<double>(lowBinCount), 1.0e-20)
+            : 0.0;
+        const double highFlatness = highBinCount > 0
+            ? std::exp(highLogPower / static_cast<double>(highBinCount))
+                / std::max(high / static_cast<double>(highBinCount), 1.0e-20)
+            : 0.0;
+        // Spectral flatness prevents a strong musical fundamental or narrow
+        // high note from being mistaken for broadband rumble or hiss.
+        const double lowEvidence = lowRatio * lowFlatness;
+        const double highEvidence = highRatio * highFlatness;
+        // Harshness energy is measured in the documented 2-5 kHz region, but
+        // this LISTEN control publishes HP/LP suggestions only.
+        const double harshnessRatio = harsh / total;
+        juce::ignoreUnused(harshnessRatio);
         const float hp = static_cast<float>(std::clamp(
-            35.0 + std::max(0.0, lowRatio - 0.01) * 900.0, 35.0, 140.0));
+            35.0 + std::max(0.0, lowEvidence - 0.01) * 900.0, 35.0, 140.0));
         const float nyquistSafe = static_cast<float>(std::max(20.0, std::min(20000.0, sampleRate * 0.45)));
         const float lpMinimum = std::min(12000.0f, nyquistSafe);
         const float lp = std::clamp(static_cast<float>(
-            19500.0 - std::max(0.0, highRatio - 0.005) * 50000.0), lpMinimum, nyquistSafe);
+            19500.0 - std::max(0.0, highEvidence - 0.005) * 50000.0), lpMinimum, nyquistSafe);
         suggestedHighPassHz_.store(hp, std::memory_order_relaxed);
         suggestedLowPassHz_.store(lp, std::memory_order_relaxed);
         completedSession_.store(session, std::memory_order_release);
