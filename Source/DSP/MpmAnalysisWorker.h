@@ -64,6 +64,24 @@ public:
         clearKeyCandidate();
     }
 
+    // Audio-thread-safe stream invalidation. The worker remains the sole live
+    // publisher of the pitch-result tuple; it observes the new generation on
+    // the next accepted sample and clears its own publication under the
+    // sequence protocol. Until then, readers reject the old tuple because its
+    // published generation no longer matches sessionGeneration().
+    void invalidateSession() noexcept
+    {
+        const auto newGeneration =
+            sessionGeneration_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        lastConsumedSamplePosition_.store(0, std::memory_order_relaxed);
+        lastConsumedGeneration_.store(newGeneration, std::memory_order_release);
+        activeCaptureSession_.store(0, std::memory_order_release);
+        maximumQueueLagSamples_.store(0, std::memory_order_release);
+        failedCaptureSession_.store(0, std::memory_order_release);
+        completedCaptureSession_.store(0, std::memory_order_release);
+        clearKeyCandidate();
+    }
+
     void beginKeyCapture(std::uint32_t session) noexcept
     {
         activeCaptureSession_.store(session, std::memory_order_release);
