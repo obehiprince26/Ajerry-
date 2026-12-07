@@ -853,3 +853,32 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The retry therefore did not reach checkout/build/test and does not identify a source-code defect. CI remains blocked before runner execution.
 - The resume checkpoint itself is saved in commit `28dc176fb148fdac2d2ff44c078c585179864e74`. No DSP runtime source or GUI/master-reference file was changed.
 - Continue with the next bounded DSP engineering task only when a reproducible build/test environment is available; do not change the latency declaration or real-time processing blindly.
+
+
+## Work session checkpoint — 2026-12-07 (latest main re-audit)
+
+### Verified state
+- Repository: `obehiprince26/Ajerry-`; branch: `main`.
+- Current main head at audit start: `d473730217b0c888217749a08a5abc0dcc22192a`.
+- Master reference, locked GUI source, DSP implementation, CMake configuration, and DSP regression test source are present. No GUI or master-reference edits were made in this pass.
+- The latest main commits are CI/status checkpoints; they do not contain new DSP runtime changes.
+
+### Latest build evidence
+- VST3 workflow run `47770226915` failed in both Windows and Linux jobs before any step ran.
+- Locked-GUI workflow run `47770226950` failed before any step ran.
+- All three jobs report `runner_id: 0`, an empty runner name, and an empty step list. There is no checkout, configure, compiler, linker, CTest, VST3 artifact, or GUI-verification output.
+- This remains a hosted Actions runner-allocation/infrastructure blocker. It is not evidence of a C++ source failure and does not validate the current source.
+
+### Source audit findings retained
+- MPM tracker, bounded SPSC handoff, MPM analysis worker, GATE LISTEN worker/statistics, transport-discontinuity tracker, and DSP regression tests are present on main.
+- Sample-rate reprepare and transport reset handling were inspected at source level. Running SPSC indices must not be reset concurrently from the audio callback; generation invalidation remains the safe live-worker mechanism.
+- SPOT still declares 50 ms fixed latency. The master target remains <=10 ms preferred / 15 ms absolute ceiling. This is an algorithmic release blocker requiring a measured low-F0 scheduling redesign; do not falsify the host latency declaration.
+- The committed DSP tests cover low-F0 MPM, PSOLA fixed latency/formant/transient/stereo behavior, FIFO and worker overflow/generation, transport discontinuities, and processor state round-tripping. They remain uncompiled and unexecuted.
+
+### Next actions
+1. Restore a functioning CI runner or use a network-enabled local build environment; compile the real processor-linked test target and fix only concrete compiler/test failures.
+2. Run the full 44.1/48 kHz and 64/128/256/512 block-size DSP matrix, then measure sustained MPM/GATE queue lag and 60-second LISTEN lifecycle.
+3. Redesign and measure SPOT low-F0 scheduling against the <=10 ms / 15 ms ceiling while preserving formants, transients, stereo coherence, and dry/bypass alignment.
+4. Complete VST3 host and locked-GUI verification; perform AAX validation only with the licensed SDK.
+
+**No DSP source fix, build pass, test pass, VST3 artifact, or release acceptance is claimed in this checkpoint.**
