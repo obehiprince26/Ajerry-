@@ -1135,3 +1135,17 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Causal bound for the proposed asymmetric window: if its source interval is `[epoch - 0.25P, epoch + 0.75P]`, input cannot be read until approximately `epoch + 0.75P`. If the output grain begins at `epoch + L - 0.25P`, it must begin no earlier than the current output cursor, requiring `L >= P` (plus integer/interpolation and safety margin). At 45 Hz this is at least 22.22 ms, before margin. Therefore 10–15 ms at the 45 Hz floor is mathematically incompatible with that specific 0.75-period source-age/window mapping; it requires a different predictive architecture or a declared low-F0 exception.
 - The existing 50 ms report is retained pending a genuinely predictive scheduler and measured impulse/quality tests. No measured latency reduction is claimed.
 - Validation remains unverified until a real build runner executes the DSP test target. Add regression coverage for validator integration, ring wrap, block sizes, impulse latency, wet/dry alignment, and formant/pitch quality before lowering the report.
+
+
+## SPOT latency audit — worst-case epoch-search bound and block-size coverage (2026-12-07)
+
+- Re-derived the current symmetric-grain scheduler's conservative bound including the full epoch-search uncertainty, not just the nominal search radius.
+- At the 45 Hz floor, the current scheduler initializes its expected epoch one period plus one radius behind the newest input sample, then searches a further ±radius. In the earliest detected-epoch case, the output grain's left edge must still be ahead of the emission cursor. The conservative bound is therefore approximately `2 × period + 2 × radius`.
+- At 48 kHz: period ≈ 1067 samples, radius ≈ 128 samples, bound ≈ 2390 samples (49.8 ms).
+- At 44.1 kHz: period ≈ 980 samples, radius ≈ 118 samples, bound ≈ 2196 samples (49.8 ms).
+- This explains why the current 50 ms declaration is close to the safe worst-case bound. Reducing it to 10–15 ms, or even casually trimming it to 48 ms, is not safe with the present symmetric grain and epoch-search algorithm.
+- Expanded `testSpotFixedLatency` to run at both 44.1 and 48 kHz with host blocks 64, 128, 256, and 512. It verifies exact sample placement of the fixed-delay dry impulse and stereo alignment against `getLatencySamples()`.
+- These are deterministic source tests added to the existing test target; they have not been executed because Actions runner allocation has repeatedly failed before build/test steps.
+- This test covers the fixed-delay dry path and reported sample count. It is not a measurement of wet PSOLA impulse latency, formant quality, or DAW round-trip latency.
+- **Latency decision:** keep 50 ms for the existing symmetric scheduler. To reach 10–15 ms requires replacing its two-sided look-ahead with a different causal/predictive pitch-synchronous algorithm, then validating pitch, formants, transients, stereo, fallback, and wet/dry alignment. Do not change the host report until that architecture passes.
+- Next: continue with the next independently actionable DSP audit item while the predictive SPOT redesign and working CI/build environment remain open.
