@@ -563,20 +563,31 @@ private:
             || sourceEnd < sourceStart)
             return GrainDecision::OutOfRange;
 
-        // processBlock writes the current input sample before scheduling. The
-        // interpolator also reads floor(sourcePosition) + 1, so the conservative
-        // causal bound below guarantees that its extra sample is already in
-        // the input history.
-        if (sourceEnd + 1.0 > static_cast<double>(sampleClock_))
+        if (sourceStart < 0.0)
+            return GrainDecision::OutOfRange;
+
+        // processBlock writes sampleClock_ before scheduling. Linear
+        // interpolation reads floor(position) and floor(position) + 1.
+        // Validate the actual second tap: a fractional position in
+        // (sampleClock_ - 1, sampleClock_) is valid because its +1 tap is the
+        // newest sample already written. A position at sampleClock_ is not.
+        if (sourceEnd > static_cast<double>(sampleClock_))
             return GrainDecision::NotReady;
 
-        // sampleClock_ is the newest input sample written during this
-        // iteration. The oldest sample still resident in the ring is therefore
-        // sampleClock_ - inputRingSize_ + 1.
+        const auto maxReadIndex =
+            static_cast<std::int64_t>(std::floor(sourceEnd)) + 1;
+        if (maxReadIndex > sampleClock_)
+            return GrainDecision::NotReady;
+
+        // The oldest resident input sample is sampleClock_ - ringSize + 1.
         const auto oldestInputSample = sampleClock_
                                      - static_cast<std::int64_t>(inputRingSize_) + 1;
-        if (sourceStart < 0.0
-            || sourceStart < static_cast<double>(oldestInputSample))
+        if (sourceStart < static_cast<double>(oldestInputSample))
+            return GrainDecision::OutOfRange;
+
+        const auto minReadIndex =
+            static_cast<std::int64_t>(std::floor(sourceStart));
+        if (minReadIndex < oldestInputSample)
             return GrainDecision::OutOfRange;
 
         // outputClock_ is the next OLA sample consumed below. The scheduling
