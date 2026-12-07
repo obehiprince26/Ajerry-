@@ -1189,3 +1189,5 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Added tests for stable even publication sequence, reset behavior, and ensuring producer-side overflow does not mutate the worker's sequence.
 - Main commits: worker publication sequence 0b37004; ordered tuple loads 5841d6a; processor snapshot validation 7b617dc; worker sequence tests 7b2bbcd; processor contract comment 45dce22; master amendment added after these changes.
 - **Validation status: NOT RUN / NOT VERIFIED.** No Actions run is currently associated with the latest main commits, and no local JUCE build environment is configured in this session. Do not treat the new tests as passed until CI or a local CMake/CTest run completes.
+
+- Follow-up test-quality correction: the bypass OLA regression now supplies a fresh, genuinely voiced 220 Hz block before enabling bypass, so it specifically exercises bypass invalidation rather than an accidental unvoiced transition. Commit: 73bc2f1.
