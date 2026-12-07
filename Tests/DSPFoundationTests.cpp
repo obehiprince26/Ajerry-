@@ -1465,6 +1465,42 @@ void testEqListenWorkerUsesMeasuredSpectrum()
     worker.stop();
 }
 
+void testEqListenIsNonDestructive()
+{
+    AJERRYAudioProcessor dryProcessor;
+    AJERRYAudioProcessor listeningProcessor;
+    constexpr int blockSize = 128;
+    dryProcessor.prepareToPlay(rate48, blockSize);
+    listeningProcessor.prepareToPlay(rate48, blockSize);
+
+    juce::AudioBuffer<float> dryBlock(2, blockSize);
+    juce::AudioBuffer<float> listeningBlock(2, blockSize);
+    for (int sample = 0; sample < blockSize; ++sample)
+    {
+        const float value = 0.2f * std::sin(2.0 * 3.14159265358979323846
+            * 220.0 * static_cast<double>(sample) / rate48);
+        dryBlock.setSample(0, sample, value);
+        dryBlock.setSample(1, sample, value);
+        listeningBlock.setSample(0, sample, value);
+        listeningBlock.setSample(1, sample, value);
+    }
+
+    listeningProcessor.eqListenEnabled.store(true, std::memory_order_release);
+    listeningProcessor.eqListenResetRequested.store(true, std::memory_order_release);
+    juce::MidiBuffer dryMidi;
+    juce::MidiBuffer listeningMidi;
+    dryProcessor.processBlock(dryBlock, dryMidi);
+    listeningProcessor.processBlock(listeningBlock, listeningMidi);
+
+    for (int channel = 0; channel < 2; ++channel)
+        for (int sample = 0; sample < blockSize; ++sample)
+            CHECK(std::abs(dryBlock.getSample(channel, sample)
+                           - listeningBlock.getSample(channel, sample)) < 1.0e-6f);
+
+    dryProcessor.releaseResources();
+    listeningProcessor.releaseResources();
+}
+
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
     AJERRYAudioProcessor source;
@@ -1662,6 +1698,7 @@ int main()
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
     testEqListenWorkerUsesMeasuredSpectrum();
+    testEqListenIsNonDestructive();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
