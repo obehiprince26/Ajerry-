@@ -1513,3 +1513,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Confirmed GATE release cleanup and four regression assertions are present in `Source/PluginProcessor.cpp` and `Tests/DSPFoundationTests.cpp`.
 - No additional safe pre-final DSP source edit was established from this read-only verification; no speculative change was made. Locked GUI files remain untouched. Predictive PSOLA remains the deferred hardest/final engineering task. Preserve the current approximately 61 ms reported latency; do not change it without a validated scheduler and matching tests.
 - CI runs `47923178508` (VST3/DSP) and `47923178414` (locked-GUI) are completed with failure, but their jobs have no runner allocation or steps. GitHub's job-log endpoint currently returns 404/BlobNotFound, so no compiler, CTest, packaging, or GUI-host execution can be claimed. Build/test/host acceptance remain NOT VERIFIED.
+
+
+## Consolidated pre-final batch — 2026-12-07 (main recheck)
+
+- Rechecked repository metadata and branch inventory: default branch is `main`; `main` is the only branch. No side branch was created.
+- Re-fetched the live processor, processor header, EQ LISTEN worker, parameter layout, DSP regression tests, and VST3 workflow from `main`. The current source already contains the small-fix work previously recorded, including worker-owned EQ spectral analysis, GATE/EQ session cleanup, SPOT/PSOLA guards and regression coverage, transport reset handling, parameter/state round-trip checks, and the locked GUI wiring.
+- The current pre-final batch did not identify a further confirmed non-PSOLA source defect that could be safely changed without speculative behavior changes. No DSP source or GUI layout was altered in this pass.
+- Latest main commit at this checkpoint: `cba9e204d222922a07428aa62c603f91401008eb` (`Record consolidated DSP pre-final verification on main`).
+- Push-triggered verification runs for this head: VST3/DSP `47927902557` and locked-GUI `47927902808`. Both ended in failure before runner allocation; job records have no steps or logs. No compiler, CTest, VST3 artifact, or GUI host check ran. Build/test/host acceptance remain **NOT VERIFIED**; this is not a source-level compiler diagnosis.
+- Keep predictive PSOLA as the final high-risk engineering task. Preserve the current approximately 61 ms reported latency until the causal predictive scheduler is implemented and validated with measured latency, pitch/formant, transient, stereo, and regression tests.
