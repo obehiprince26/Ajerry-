@@ -2190,12 +2190,16 @@ at 48 kHz because one period is approximately 1066.7 samples. The supported
 uses a 1536-sample fixed-storage MPM window at both 44.1 and 48 kHz, with a
 512-sample hop (one-third window). This keeps the update cadence near 10–12 ms
 while providing more than one full 45 Hz period at both supported rates.
-The three-valid-frame median remains exactly three frames. The SPOT engine's
-reported 50 ms audio latency remains unchanged; validate its grain scheduling,
-low-F0 tracking age, CPU load, and real-vocal transitions with measured tests.
-Do not claim the 45 Hz boundary or latency budget is release-validated until
-the 44.1/48 kHz regression suite and real host measurements pass. This DSP
-amendment does not alter the locked GUI, parameters, labels, or layout.
+The three-valid-frame median remains exactly three frames. SPOT host latency
+must match the implemented grain-scheduling delay, not a rounded legacy target.
+The current 45 Hz boundary formula is ceil(2.5 * minimumPeriod + 2 *
+maximumSearchRadius + 4) samples, where minimumPeriod = sampleRate / 45 and
+maximumSearchRadius = round(0.12 * minimumPeriod). This is approximately
+61.0 ms at both 44.1 and 48 kHz. Do not lower the reported delay to simulate a
+10 ms result. Validate grain scheduling, low-F0 tracking age, CPU load, and
+real-vocal transitions with measured tests. Do not claim release validation
+until the regression suite and real host measurements pass. This DSP amendment
+does not alter the locked GUI, parameters, labels, or layout.
 
 
 STEREO PITCH-ANALYSIS FOLD-DOWN CLARIFICATION
@@ -2248,16 +2252,51 @@ limit.
 
 SPOT LOW-F0 LATENCY REQUIREMENT CONFLICT — RELEASE BLOCKER
 
-The current TD-PSOLA engine deliberately reports a fixed 50 ms latency. Its
-current pitch-mark scheduler waits for source-period look-ahead and searches
-around waveform epochs; at 45 Hz one period is approximately 22.22 ms, so
-the existing two-period grain/look-ahead design cannot honestly be described
-as a <=10 ms algorithm without redesign and measurement. The earlier <=10 ms
-target (15 ms maximum acceptance) is therefore NOT met by the current
-implementation. Do not lower the reported host latency or alter the dry/bypass
-alignment to make the number appear smaller. Keep the measured/implemented
-50 ms latency explicit until a redesigned low-F0 scheduler passes objective
-quality, transient, and host-latency tests at 45 Hz and 44.1/48 kHz. If a
-future low-latency mode cannot preserve the 45 Hz boundary, make that a
-separately specified range/quality trade-off; do not silently narrow the
-supported range.
+The current TD-PSOLA engine reports a fixed latency derived from its actual
+45 Hz grain/search requirement:
+
+  latencySamples = ceil(2.5 * minimumPeriod + 2 * maximumSearchRadius + 4)
+  minimumPeriod = sampleRate / 45
+  maximumSearchRadius = round(0.12 * minimumPeriod)
+
+This is 2690 samples (approximately 61.0 ms) at 44.1 kHz and 2927 samples
+(approximately 61.0 ms) at 48 kHz. The earlier <=10 ms target (15 ms maximum
+acceptance) is therefore NOT met by the current implementation. Do not lower
+the reported host latency or alter dry/bypass alignment to make the number
+appear smaller. Keep the host-reported count equal to the implementation until
+a redesigned low-F0 scheduler passes objective quality, transient, and host-
+latency tests at 45 Hz and 44.1/48 kHz. If a future low-latency mode cannot
+preserve the 45 Hz boundary, make that a separately specified range/quality
+trade-off; do not silently narrow the supported range.
+
+SPOT WAVEFORM-VALIDATED PERIOD AND UNVOICED OLA INVALIDATION AMENDMENT
+Revision: 2026-12-07
+
+Do not allow MPM pitch telemetry to retune the PSOLA source-period clock solely
+because a pitch frame is marked valid. Before accepting the proposed period,
+validate local waveform periodicity at that candidate lag using the input
+history. This rejects a brief octave-up telemetry error on a steady sinusoid:
+the proposed half-period lag has negative correlation and must not steer the
+source period. Apply the same local-validity decision to the voiced delay,
+pitch-correction smoothing, and grain scheduling so an invalid candidate
+cannot continue feeding the wet path. Preserve legitimate pitch transitions
+when the new candidate period is supported by the waveform.
+
+On a transition from locally voiced to unvoiced, invalidate every not-yet-
+emitted OLA contribution immediately. Do not clear the full OLA ring in the
+audio callback. Use a bounded generation tag per output-ring slot: increment
+the active generation in O(1), ignore slots tagged with an older generation,
+and lazily clear a slot before a new-generation grain writes into it. Handle
+generation wrap by clearing tags and restarting at a nonzero generation.
+The existing 5 ms voiced/wet smoothers then return the latency-aligned dry
+signal without allowing stale grains to reopen the wet path.
+
+Regression coverage must include a five-block 220-to-440 Hz telemetry outlier
+while the actual waveform remains 220 Hz, a subsequent return to valid 220 Hz,
+and deterministic unvoiced noise after voiced OLA has been primed. Verify the
+source period does not follow the octave outlier, no stale current-generation
+OLA remains after the unvoiced transition, and output equals the fixed-latency
+dry reference after the 5 ms transition settles. These are waveform-level
+DSP safeguards, not proof of a complete predictive PSOLA scheduler or of the
+10 ms latency target. Keep all work allocation-free in processBlock(); do not
+change the locked GUI or parameter semantics.
