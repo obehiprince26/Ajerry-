@@ -21,7 +21,6 @@ namespace ajerry::dsp
 // time-resampling; pitch changes come from synthesis-epoch spacing (PSOLA), which
 // helps preserve the source spectral envelope. Objective vocal/formant testing
 // is still required before any product claim is made.
-// claim is made.
 //
 // All storage is allocated in prepare(). processBlock() is bounded and does
 // not allocate, lock, wait, or perform I/O.
@@ -459,6 +458,14 @@ private:
                 nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
                 ++skipped;
             }
+
+            // Catch-up can move beyond the newest detected source epoch. The
+            // outer while condition was evaluated before skipping, so recheck
+            // here instead of scheduling a grain from an epoch that does not
+            // yet exist in the source stream.
+            if (nextSynthesisSourceTime_ > latestSourceMark_)
+                break;
+
             const auto finalCentre = static_cast<std::int64_t>(std::llround(
                 nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
                 - std::ceil(static_cast<double>(period) * 0.75)));
