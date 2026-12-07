@@ -96,7 +96,7 @@ public:
         nextSynthesisSourceTime_ = 0.0;
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
-        wasLocallyVoiced_ = false;
+        wasScheduling_ = false;
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
@@ -232,25 +232,31 @@ public:
 
             if (locallyVoiced)
             {
-                wasLocallyVoiced_ = true;
                 centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
                 sourcePeriod_ += (targetSourcePeriod - sourcePeriod_) * sourcePeriodCoefficient;
             }
             else
-            {
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
-                if (wasLocallyVoiced_)
+
+            const bool shouldSchedule = locallyVoiced && !bypass && amountTarget > 0.0001f;
+            if (!shouldSchedule)
+            {
+                // Invalidate queued wet grains on every transition out of the
+                // active scheduling state (unvoiced, bypass, or zero amount).
+                // The generation tag makes this O(1) and prevents old grains
+                // from reopening the wet path after processing resumes.
+                if (wasScheduling_)
                     invalidatePendingOla();
-                wasLocallyVoiced_ = false;
                 haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
             }
+            wasScheduling_ = shouldSchedule;
 
             const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
                                                          -1200.0f, 1200.0f) / 1200.0f);
             const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
 
-            if (locallyVoiced && !bypass && amountTarget > 0.0001f)
+            if (shouldSchedule)
                 updatePitchMarksAndSchedule(mono, synthesisPeriod);
 
             // Read the fixed-latency dry path and the already scheduled OLA
@@ -678,7 +684,7 @@ private:
     double nextSynthesisSourceTime_ = 0.0;
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
-    bool wasLocallyVoiced_ = false;
+    bool wasScheduling_ = false;
     int activeChannels_ = 2;
     int stereoAnalysisPolarity_ = 1;
 
