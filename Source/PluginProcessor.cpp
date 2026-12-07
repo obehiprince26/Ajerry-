@@ -226,6 +226,10 @@ void AJERRYAudioProcessor::releaseResources()
     gateListenEnabled.store(false, std::memory_order_release);
     gateListenResetRequested.store(false, std::memory_order_release);
     gateAnalysisComplete.store(false, std::memory_order_release);
+    gateCurrentlyOpen.store(true, std::memory_order_release);
+    gateSuggestedThresholdDb.store(0.0f, std::memory_order_release);
+    gateSuggestedRangeDb.store(-30.0f, std::memory_order_release);
+    gateNoiseFloorDb.store(-120.0f, std::memory_order_release);
     gateListenSamplesCaptured.store(0, std::memory_order_release);
     gateCaptureInProgress = false;
     gateCaptureSubmitted = false;
