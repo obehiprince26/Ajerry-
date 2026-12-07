@@ -1124,3 +1124,14 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The fixed 50 ms host report and delayed dry alignment remain unchanged. This is a scheduling-safety correction, **not** a measured latency reduction.
 - Validation remains blocked: no successful C++ build, CTest, impulse/loopback measurement, or host validation is available because Actions jobs have failed before runner allocation. The new path must be compiled and tested before it is marked verified.
 - Next: obtain a working build runner, add direct regression coverage for late/old/future source and output spans plus ring wrap, then implement the causal low-F0 predictor and measure 44.1/48 kHz latency and vocal quality. Do not lower the reported latency until measured acceptance passes.
+
+
+## SPOT latency follow-up — validator integration and causal lower bound (2026-12-07)
+
+- Corrected `scheduleGrain()` to call the existing `validateGrain()` before any OLA write. The prior implementation had a duplicated inline check and did not use the explicit `outputClock_` validator; this is now unified.
+- Destination span is represented consistently as half-open `[outputStart, outputEnd)`; the exclusive end is `outputCentre + halfLength + 1`, covering every offset written by the inclusive Hann loop.
+- Output timing is checked against `outputClock_`, the actual next OLA emission cursor. Input availability remains checked against `sampleClock_`, the newest input sample already written in the current iteration.
+- No latency value was reduced. The symmetric two-period grain still requires substantial look-ahead, and a lower host report without replacing that scheduler would create late-grain rejection or dry/wet misalignment.
+- Causal bound for the proposed asymmetric window: if its source interval is `[epoch - 0.25P, epoch + 0.75P]`, input cannot be read until approximately `epoch + 0.75P`. If the output grain begins at `epoch + L - 0.25P`, it must begin no earlier than the current output cursor, requiring `L >= P` (plus integer/interpolation and safety margin). At 45 Hz this is at least 22.22 ms, before margin. Therefore 10–15 ms at the 45 Hz floor is mathematically incompatible with that specific 0.75-period source-age/window mapping; it requires a different predictive architecture or a declared low-F0 exception.
+- The existing 50 ms report is retained pending a genuinely predictive scheduler and measured impulse/quality tests. No measured latency reduction is claimed.
+- Validation remains unverified until a real build runner executes the DSP test target. Add regression coverage for validator integration, ring wrap, block sizes, impulse latency, wet/dry alignment, and formant/pitch quality before lowering the report.
