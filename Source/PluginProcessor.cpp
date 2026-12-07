@@ -206,6 +206,24 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 void AJERRYAudioProcessor::releaseResources()
 {
     mpmWorker.stop();
+    // No processBlock callback is active during release. Reset the MPM worker
+    // generation and discard any partial BPM/key capture before the next prepare.
+    mpmWorker.resetSession();
+    spotListenEnabled.store(false, std::memory_order_release);
+    spotAnalysisResetRequested.store(false, std::memory_order_release);
+    spotAnalysisLocked.store(false, std::memory_order_release);
+    spotSamplesCaptured = 0;
+    spotCaptureInProgress = false;
+    spotCaptureSubmitted = false;
+    hasCompletedSpotAnalysis = false;
+    detectedBpm.store(0.0f, std::memory_order_release);
+    beatConfidence.store(0.0f, std::memory_order_release);
+    spotPitchHz.store(0.0f, std::memory_order_release);
+    spotPitchClarity.store(0.0f, std::memory_order_release);
+    spotCandidateKey.store(-1, std::memory_order_relaxed);
+    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
+    spotCandidateKeyValid.store(false, std::memory_order_release);
     gateWorker.stop();
     // releaseResources is called after the host has stopped audio processing.
     // Invalidate GATE's queued generation and clear its visible capture state so
