@@ -299,7 +299,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 
     if (transportDiscontinuity)
     {
-        mpmWorker.resetSession();
+        // The worker is live here: advance its epoch without writing its
+        // sequence-protected pitch tuple from the audio-thread producer.
+        mpmWorker.invalidateSession();
         mpmAudioSamplePosition = 0;
         mpmStereoPolarity = 1;
         spotListenEnabled.store(false, std::memory_order_release);
