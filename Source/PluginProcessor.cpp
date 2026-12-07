@@ -71,6 +71,10 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateWorker.stop();
     gateWorker.resetSession();
     gateWorker.start();
+    eqListenWorker.stop();
+    eqListenWorker.setSampleRate(activeSampleRate);
+    eqListenWorker.resetSession();
+    eqListenWorker.start();
     spotProEngine.prepare(activeSampleRate, samplesPerBlock);
     setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
@@ -139,6 +143,15 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     gateSuggestedRangeDb.store(-30.0f, std::memory_order_relaxed);
     gateNoiseFloorDb.store(-120.0f, std::memory_order_relaxed);
     gateListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    eqListenEnabled.store(false, std::memory_order_relaxed);
+    eqListenResetRequested.store(false, std::memory_order_relaxed);
+    eqAnalysisComplete.store(false, std::memory_order_relaxed);
+    eqListenSamplesCaptured.store(0, std::memory_order_relaxed);
+    eqSuggestedHighPassHz.store(80.0f, std::memory_order_relaxed);
+    eqSuggestedLowPassHz.store(16000.0f, std::memory_order_relaxed);
+    eqCaptureSession = 0;
+    eqCaptureInProgress = false;
+    eqCaptureSubmitted = false;
     gateListenFrameSumSquares = 0.0;
     gateListenFramePeak = 0.0f;
     gateListenFrameSamples = 0;
@@ -193,6 +206,7 @@ void AJERRYAudioProcessor::releaseResources()
 {
     mpmWorker.stop();
     gateWorker.stop();
+    eqListenWorker.stop();
     inputPeakLinear.store(0.0f, std::memory_order_relaxed);
     outputPeakLinear.store(0.0f, std::memory_order_relaxed);
 }
@@ -261,6 +275,13 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCandidateKeyValid.store(false, std::memory_order_release);
 
         const bool gateWasCapturing = gateCaptureInProgress || gateCaptureSubmitted;
+        eqListenWorker.resetSession();
+        eqListenEnabled.store(false, std::memory_order_release);
+        eqListenResetRequested.store(false, std::memory_order_release);
+        eqCaptureInProgress = false;
+        eqCaptureSubmitted = false;
+        eqListenSamplesCaptured.store(0, std::memory_order_release);
+        eqAnalysisComplete.store(false, std::memory_order_release);
         gateWorker.resetSession();
         gateListenEnabled.store(false, std::memory_order_release);
         gateListenResetRequested.store(false, std::memory_order_release);
@@ -337,6 +358,93 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
         mpmStereoPolarity = ajerry::dsp::updateStereoAnalysisPolarity(
             crossEnergy, leftEnergy, rightEnergy, mpmStereoPolarity);
+    }
+
+    // EQ LISTEN copies the untouched input into a bounded worker queue. The
+    // FFT and all suggestion decisions remain off the real-time audio thread.
+    if (eqListenResetRequested.exchange(false, std::memory_order_acq_rel))
+    {
+        if (eqCaptureInProgress && !eqCaptureSubmitted)
+            eqListenWorker.finishCapture(eqCaptureSession, false);
+        ++eqCaptureSession;
+        if (eqCaptureSession == 0)
+            ++eqCaptureSession;
+        eqListenSamplesCaptured.store(0, std::memory_order_relaxed);
+        eqAnalysisComplete.store(false, std::memory_order_release);
+        eqCaptureSubmitted = false;
+        eqCaptureInProgress = eqListenWorker.beginCapture(eqCaptureSession);
+        if (!eqCaptureInProgress)
+            eqListenEnabled.store(false, std::memory_order_release);
+    }
+
+    if (eqCaptureInProgress && !eqListenEnabled.load(std::memory_order_relaxed)
+        && !eqCaptureSubmitted)
+    {
+        eqListenWorker.finishCapture(eqCaptureSession, false);
+        eqCaptureInProgress = false;
+        eqListenSamplesCaptured.store(0, std::memory_order_release);
+    }
+
+    if (eqCaptureInProgress && eqListenEnabled.load(std::memory_order_relaxed)
+        && !eqCaptureSubmitted && inputChannels > 0)
+    {
+        const auto captureLimit = static_cast<std::uint64_t>(activeSampleRate * 4.0 + 0.5);
+        const auto captured = eqListenSamplesCaptured.load(std::memory_order_relaxed);
+        const auto remaining = captureLimit > captured ? captureLimit - captured : 0;
+        const int count = static_cast<int>(std::min<std::uint64_t>(
+            static_cast<std::uint64_t>(samples), remaining));
+        bool queueHealthy = true;
+        for (int sample = 0; sample < count; ++sample)
+        {
+            float mono = buffer.getReadPointer(0)[sample];
+            if (inputChannels >= 2)
+                mono = 0.5f * (mono + static_cast<float>(mpmStereoPolarity)
+                                      * buffer.getReadPointer(1)[sample]);
+            if (!eqListenWorker.pushSample(eqCaptureSession, mono))
+            {
+                queueHealthy = false;
+                break;
+            }
+        }
+        const auto totalCaptured = captured + static_cast<std::uint64_t>(count);
+        eqListenSamplesCaptured.store(totalCaptured, std::memory_order_release);
+        if (!queueHealthy)
+        {
+            eqCaptureInProgress = false;
+            eqCaptureSubmitted = false;
+            eqListenEnabled.store(false, std::memory_order_release);
+            eqListenSamplesCaptured.store(0, std::memory_order_release);
+            eqAnalysisComplete.store(false, std::memory_order_release);
+        }
+        else if (totalCaptured >= captureLimit)
+        {
+            eqCaptureSubmitted = eqListenWorker.finishCapture(eqCaptureSession, true);
+            if (!eqCaptureSubmitted)
+            {
+                eqCaptureInProgress = false;
+                eqListenEnabled.store(false, std::memory_order_release);
+                eqAnalysisComplete.store(false, std::memory_order_release);
+            }
+        }
+    }
+
+    if (eqCaptureSubmitted && eqListenWorker.completedSession() == eqCaptureSession)
+    {
+        eqSuggestedHighPassHz.store(eqListenWorker.suggestedHighPassHz(), std::memory_order_relaxed);
+        eqSuggestedLowPassHz.store(eqListenWorker.suggestedLowPassHz(), std::memory_order_relaxed);
+        eqAnalysisComplete.store(true, std::memory_order_release);
+        eqCaptureSubmitted = false;
+        eqCaptureInProgress = false;
+        eqListenEnabled.store(false, std::memory_order_release);
+    }
+    else if ((eqCaptureInProgress || eqCaptureSubmitted)
+        && eqListenWorker.failedSession() == eqCaptureSession)
+    {
+        eqCaptureSubmitted = false;
+        eqCaptureInProgress = false;
+        eqListenEnabled.store(false, std::memory_order_release);
+        eqAnalysisComplete.store(false, std::memory_order_release);
+        eqListenSamplesCaptured.store(0, std::memory_order_release);
     }
 
     // Analyse the untouched input before any processing so the learning meter
