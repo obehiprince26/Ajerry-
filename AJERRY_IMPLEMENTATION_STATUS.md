@@ -1065,3 +1065,25 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - The latest recorded Actions jobs have repeatedly failed before runner allocation (runner_id 0, no executed steps). No compiler or CTest evidence is available; do not claim the current source builds or passes.
 - This checkpoint records the concrete source-derived timing constraint and the required redesign boundary. It is not a DSP runtime fix and does not claim a 10–15 ms result.
 - Next: restore a functioning build/test runner, then implement and test the causal low-F0 scheduler as an isolated DSP change. Continue the outstanding MPM/GATE lifecycle, eight-stage state/telemetry, VST3, and locked-GUI checks without changing the locked GUI or normative master reference.
+
+
+
+## Resume checkpoint — 2026-12-07 (latency request and next-stage audit)
+
+### Current-main verification
+- Current inspected main head before this checkpoint: 19fd0f1fdb3179284b4a77be53d0fac888babc6c.
+- Retried the failed VST3 build workflow run 47773632684 and locked-GUI workflow run 47773632473. Both again completed as failures; the returned jobs had no step summaries or log URLs. No compiler, linker, CTest, VST3 artifact, or GUI verification evidence was produced.
+- The retry is not evidence of a source-code pass or fail.
+
+### SPOT latency request
+- User target: 10–15 ms.
+- Source remains at 50 ms reported PSOLA latency. Do not change the report alone.
+- The required low-F0 causal/predictive scheduler redesign and measured acceptance conditions are already specified above. No latency runtime fix or measured 10–15 ms result is claimed.
+
+### Next-stage source audit: EQ LISTEN
+- `Source/PluginEditor.cpp` currently wires the shared circular LISTEN action only to GATE. On other tabs it resets the toggle instead of starting page-specific analysis.
+- EQ's APPLY SUGGESTION action currently applies fixed 80 Hz HP and 16 kHz LP values. This is a real apply action, but it is not a live EQ LISTEN analysis.
+- Next implementation task is the missing EQ LISTEN analysis path: sidechain/measurement-only, off the audio thread, bounded worker communication, advisory suggestions only, and no parameter changes until the existing APPLY SUGGESTION control is pressed.
+- Preserve the locked eight-tab GUI, existing control positions, master reference, and the rule that LISTEN never alters the main audio path.
+
+**This is a source-audit/progress checkpoint only. No DSP source fix, successful build, passing test, VST3 artifact, or release acceptance is claimed.**
