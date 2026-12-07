@@ -946,3 +946,26 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 5. Do not mark any release gate complete based on a commit or a workflow that never starts a runner.
 
 **This is a factual progress checkpoint only. No DSP implementation change, successful build, passing test, VST3 artifact, or release acceptance is claimed.**
+
+
+## Work session checkpoint — 2026-12-07 (latest main inspection)
+
+### Repository and CI
+- Current `main` head at inspection: `bb5916a4ccbdd52be183bc4522742aade284ccaa`.
+- Latest VST3 workflow run: `47772543263`; Windows and Linux jobs both failed before any step ran. Both report `runner_id: 0`, blank runner names, and empty step arrays.
+- Latest locked-GUI workflow run: `47772543237`; its Windows job also failed before any step ran with `runner_id: 0` and no steps.
+- No compiler, linker, CTest, artifact, or GUI-check output exists. This is still an Actions runner-allocation failure, not a source-level diagnostic. Do not label source as passing or failing from these runs.
+
+### Source re-audit
+- The current tree contains the bounded SPSC FIFO, MPM analysis worker, GATE LISTEN worker/statistics, transport discontinuity tracker, SPOT PSOLA engine, and processor-linked DSP regression suite.
+- GATE's 10 ms frame publication and worker-side statistics path are present in the current source. The callback still performs bounded per-sample frame accumulation and FIFO publication; this must remain allocation-free and non-blocking.
+- SPOT still honestly declares 50 ms latency. The master target of <=10 ms preferred / 15 ms maximum remains unmet. Do not lower the host latency report without a redesigned low-F0 scheduler and measured latency/quality evidence.
+- No runtime DSP, GUI, or master-reference change was made in this inspection. Existing tests remain unverified because the runner never executed them.
+
+### Ordered continuation
+1. Restore a working hosted runner or obtain a reproducible local JUCE build environment; then compile the processor-linked tests and fix concrete diagnostics.
+2. Execute the full 44.1/48 kHz and 64/128/256/512 block-size test matrix, plus sustained MPM/GATE queue, overflow, cancellation, generation, and exact 60-second capture tests.
+3. Redesign SPOT low-F0 scheduling to meet <=10 ms preferred / 15 ms maximum, preserving formants, transients, stereo coherence, and dry/bypass alignment; measure rather than falsify latency.
+4. Complete eight-stage parameter/telemetry, state/preset, locked-GUI, VST3 host, and (with licensed SDK only) AAX verification.
+
+**This checkpoint records the latest verified repository/CI state only. No new DSP fix, successful build, passing test, VST3 artifact, GUI verification, or release acceptance is claimed.**
