@@ -40,8 +40,19 @@ struct SpotProEngineTestAccess
     static std::int64_t outputClock(const Engine& e) noexcept { return e.outputClock_; }
     static bool nextOutputHasWet(const Engine& e) noexcept
     {
-        return e.outputWeight_[Engine::ringIndex(e.outputClock_, e.outputRingSize_)] > 1.0e-5f;
+        const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
+        return e.outputGeneration_[index] == e.olaGeneration_
+            && e.outputWeight_[index] > 1.0e-5f;
     }
+    static bool hasPendingCurrentOla(const Engine& e) noexcept
+    {
+        for (std::size_t i = 0; i < e.outputWeight_.size(); ++i)
+            if (e.outputGeneration_[i] == e.olaGeneration_
+                && e.outputWeight_[i] > 1.0e-5f)
+                return true;
+        return false;
+    }
+    static float sourcePeriod(const Engine& e) noexcept { return e.sourcePeriod_; }
     static void clearNextOutputSample(Engine& e) noexcept
     {
         const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
@@ -220,6 +231,136 @@ void testSpotGrainValidator()
                            validSourceEnd, outputClock, outputClock + 1) == Access::outOfRange);
     CHECK(Access::validate(engine, validSourceEnd, validSourceStart,
                            outputClock, outputClock + 1) == Access::outOfRange);
+}
+
+
+void testSpotPredictiveOutlierRejection()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    const auto renderTone = [&](float telemetryHz, int numBlocks)
+    {
+        std::vector<float> output;
+        output.reserve(static_cast<std::size_t>(numBlocks * blockSize));
+        for (int b = 0; b < numBlocks; ++b)
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+                phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+                if (phase >= 2.0 * 3.14159265358979323846)
+                    phase -= 2.0 * 3.14159265358979323846;
+            }
+            engine.processBlock(block, telemetryHz, 0.99f, true,
+                                100.0f, 100.0f, 0, 2, false);
+            for (int i = 0; i < blockSize; ++i)
+                output.push_back(block.getSample(0, i));
+        }
+        return output;
+    };
+
+    // Establish a stable 220 Hz waveform period before injecting telemetry.
+    renderTone(220.0f, static_cast<int>((0.5 * sampleRate) / blockSize));
+    const float establishedPeriod = Access::sourcePeriod(engine);
+    CHECK(std::abs(establishedPeriod - sampleRate / 220.0f) < 2.0f);
+
+    // Five blocks of octave-error telemetry must not retune the source clock.
+    const auto outlierOutput = renderTone(440.0f, 5);
+    CHECK(std::abs(Access::sourcePeriod(engine) - establishedPeriod) < 0.5f);
+
+    // Continue long enough to measure output frequency reliably. The source
+    // waveform remains 220 Hz throughout; the false telemetry must not create
+    // a 440 Hz output epoch train or poison subsequent recovery.
+    auto recoveryOutput = renderTone(220.0f, 112);
+    std::vector<float> measured;
+    measured.reserve(outlierOutput.size() + recoveryOutput.size());
+    measured.insert(measured.end(), outlierOutput.begin(), outlierOutput.end());
+    measured.insert(measured.end(), recoveryOutput.begin(), recoveryOutput.end());
+
+    int crossings = 0;
+    for (std::size_t i = 1; i < measured.size(); ++i)
+        if (measured[i - 1] <= 0.0f && measured[i] > 0.0f)
+            ++crossings;
+
+    const float measuredHz = static_cast<float>(crossings) * static_cast<float>(sampleRate)
+                           / static_cast<float>(measured.size());
+    CHECK(std::abs(measuredHz - 220.0f) <= 5.0f);
+}
+
+void testSpotPredictiveUnvoicedNoiseKill()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    // Prime the engine with voiced 220 Hz audio and create pending OLA data.
+    for (int b = 0; b < 60; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        engine.processBlock(block, 220.0f, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+    CHECK(Access::hasPendingCurrentOla(engine));
+
+    const int latency = engine.getLatencySamples();
+    const int noiseSamples = latency + blockSize * 16;
+    const int noiseBlocks = (noiseSamples + blockSize - 1) / blockSize;
+    std::vector<float> dryReference(static_cast<std::size_t>(noiseBlocks * blockSize));
+    std::vector<float> engineOutput(static_cast<std::size_t>(noiseBlocks * blockSize));
+    std::uint32_t noiseState = 0xACE1u;
+
+    for (int b = 0; b < noiseBlocks; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            noiseState ^= noiseState << 13;
+            noiseState ^= noiseState >> 17;
+            noiseState ^= noiseState << 5;
+            const float noise =
+                (static_cast<float>(noiseState & 0xFFFFu) / 32768.0f - 1.0f) * 0.25f;
+            block.setSample(0, i, noise);
+            dryReference[static_cast<std::size_t>(b * blockSize + i)] = noise;
+        }
+
+        // Invalid telemetry plus noise must trigger the unvoiced transition.
+        engine.processBlock(block, 0.0f, 0.10f, false,
+                            100.0f, 100.0f, 0, 0, false);
+
+        for (int i = 0; i < blockSize; ++i)
+            engineOutput[static_cast<std::size_t>(b * blockSize + i)] =
+                block.getSample(0, i);
+
+        if (b == 0)
+            CHECK(!Access::hasPendingCurrentOla(engine));
+    }
+
+    // After the fixed delay and 5 ms release/crossfade have settled, output
+    // must be the exact latency-matched dry noise, with no stale OLA reopening.
+    const int checkStart = latency + blockSize * 8;
+    for (int i = checkStart; i < noiseSamples; ++i)
+        CHECK(std::abs(engineOutput[static_cast<std::size_t>(i)]
+                     - dryReference[static_cast<std::size_t>(i - latency)]) < 1.0e-5f);
+    CHECK(!Access::hasPendingCurrentOla(engine));
 }
 
 template <double SampleRate>
@@ -1309,6 +1450,8 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotPredictiveOutlierRejection();
+    testSpotPredictiveUnvoicedNoiseKill();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
