@@ -441,8 +441,8 @@ private:
             {
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                    - std::ceil(static_cast<double>(period) * 0.5)));
-                const int candidateHalf = std::max(8, static_cast<int>(std::ceil(period * 0.5f)));
+                    - std::ceil(static_cast<double>(period) * 0.75)));
+                const int candidateHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
                 nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
