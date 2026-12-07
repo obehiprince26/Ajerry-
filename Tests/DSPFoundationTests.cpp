@@ -1281,6 +1281,9 @@ void testMpmWorkerCancellationGenerationAndOverflow()
     CHECK(worker.sessionGeneration() == initialGeneration + 1);
     CHECK(!worker.hasPitch());
     CHECK(!worker.hasKeyCandidate());
+    // Queue overflow invalidates the generation but must not race the worker's
+    // pitch-result publication from the audio-thread producer.
+    CHECK(worker.pitchSequence() == 0u);
 
     // A stream reset starts a clean epoch and clears failed/completed session
     // tokens. Old queued entries carry the previous generation and are stale.
@@ -1357,7 +1360,13 @@ void testMpmWorkerGenerationAndOverflowProtocol()
     }
     CHECK(captureFinalised);
     CHECK(orderedWorker.lastConsumedSamplePosition() >= 2047);
+    const auto publishedSequence = orderedWorker.pitchSequence();
+    CHECK(publishedSequence >= 2u);
+    CHECK((publishedSequence & 1u) == 0u);
     orderedWorker.stop();
+    orderedWorker.resetSession();
+    CHECK((orderedWorker.pitchSequence() & 1u) == 0u);
+    CHECK(!orderedWorker.hasPitch());
 }
 
 
