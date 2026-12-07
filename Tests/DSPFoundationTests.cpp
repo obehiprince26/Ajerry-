@@ -1501,6 +1501,31 @@ void testEqListenIsNonDestructive()
     listeningProcessor.releaseResources();
 }
 
+void testGateListenReleaseCancelsCapture()
+{
+    AJERRYAudioProcessor processor;
+    constexpr int blockSize = 128;
+    processor.prepareToPlay(rate48, blockSize);
+
+    processor.gateListenEnabled.store(true, std::memory_order_release);
+    processor.gateListenResetRequested.store(true, std::memory_order_release);
+
+    juce::AudioBuffer<float> block(2, blockSize);
+    block.clear();
+    juce::MidiBuffer midi;
+    processor.processBlock(block, midi);
+
+    CHECK(processor.gateListenEnabled.load(std::memory_order_acquire));
+    CHECK(processor.gateListenSamplesCaptured.load(std::memory_order_acquire) > 0);
+
+    processor.releaseResources();
+
+    CHECK(!processor.gateListenEnabled.load(std::memory_order_acquire));
+    CHECK(!processor.gateListenResetRequested.load(std::memory_order_acquire));
+    CHECK(!processor.gateAnalysisComplete.load(std::memory_order_acquire));
+    CHECK(processor.gateListenSamplesCaptured.load(std::memory_order_acquire) == 0);
+}
+
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
     AJERRYAudioProcessor source;
@@ -1699,6 +1724,7 @@ int main()
     testGateListenWorkerEventProtocol();
     testEqListenWorkerUsesMeasuredSpectrum();
     testEqListenIsNonDestructive();
+    testGateListenReleaseCancelsCapture();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
