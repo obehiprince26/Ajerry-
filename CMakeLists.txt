@@ -6,7 +6,7 @@ include(CTest)
 
 # AAX is opt-in because the proprietary SDK is not present in ordinary VST3 builds.
 option(AJERRY_BUILD_AAX "Build the AAX plug-in format (requires the Avid AAX SDK)" OFF)
-set(AJERRY_PLUGIN_FORMATS ${AJERRY_PLUGIN_FORMATS})
+set(AJERRY_PLUGIN_FORMATS VST3 Standalone)
 if(AJERRY_BUILD_AAX)
     if(NOT JUCE_AAX_SDK_PATH)
         message(FATAL_ERROR "AJERRY_BUILD_AAX=ON requires JUCE_AAX_SDK_PATH to point to the Avid AAX SDK.")
@@ -22,7 +22,7 @@ juce_add_plugin(AJERRY
     BUNDLE_ID "com.ajerry.channelstrip"
     PLUGIN_MANUFACTURER_CODE Ajry
     PLUGIN_CODE Ajcs
-    FORMATS VST3 Standalone
+    FORMATS ${AJERRY_PLUGIN_FORMATS}
     PRODUCT_NAME "AJERRY Channel Strip"
     DESCRIPTION "AJERRY eight-stage vocal channel strip"
     IS_SYNTH FALSE
