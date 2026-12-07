@@ -9,7 +9,7 @@ This is an active engineering prototype, not a finished commercial release.
 - Gate, EQ, compressor, soften, doubler, delay and reverb DSP prototypes are present.
 - SPOT now contains a reactive, waveform-validated PSOLA path, MPM pitch analysis, pitch-period checks, fixed-latency dry/wet alignment, and regression coverage for several failure cases.
 - The current reactive SPOT scheduler reports approximately 61 ms at 44.1/48 kHz. The 10–15 ms low-latency target is **not achieved**. Predictive PSOLA remains a separate, unfinished engineering task; do not lower the reported latency without a complete causal redesign and passing tests.
-- The GUI contains live APVTS-attached controls, but the coordinated GUI audit/polish and full integration pass remains outstanding.
+- The locked eight-page GUI has live APVTS-attached controls. GATE LISTEN and worker-thread EQ LISTEN are connected; EQ HP/LP suggestions are measured and advisory, and other page LISTEN controls reveal their existing live telemetry. Full host rendering/interaction verification remains outstanding.
 - Latest source changes require a successful JUCE build and CTest run before they can be considered verified. A GitHub Actions attempt that fails before a runner starts is not a compile/test result.
 
 ## Windows VST3 build
