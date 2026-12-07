@@ -1159,3 +1159,12 @@ The Actions startup issue remains open until a run obtains a real hosted runner 
 - Added bounded stale-synthesis-epoch catch-up so the scheduler skips an epoch that can no longer be emitted, instead of attempting to write behind the output cursor.
 - Updated the fixed-delay test expectation to the derived latency formula. Existing pitch, low-F0, formant-envelope, transient, stereo, and block-size tests remain the required regression suite.
 - This is an implementation advance, not a verified release claim: the repository's hosted runner has previously failed before build steps. The new algorithm must pass a real compile/CTest run and measured wet-path latency, low-F0 pitch, formant, transient, stereo, and dropout tests before release acceptance. If a regression appears, retain the safe scheduler and fix the cause; do not reduce the latency report independently.
+
+
+## SPOT latency derivation correction — 2026-12-07
+
+- A second timing audit found the prior 1.5P + 2R estimate omitted the age of the detected epoch at the instant the first search completes. At initialization, the expected epoch is already approximately P + R behind the current input sample; the ±R search can select another R earlier.
+- For a 1.5P output grain, its first destination sample is at synthesis epoch + latency - 1.5P. To guarantee this is not behind the current output cursor, the conservative fixed delay is 2.5P + 2R + 4 samples at the 45 Hz floor.
+- Updated the host/dry/voiced alignment delay and the deterministic fixed-delay test formula accordingly. This gives approximately 61.0 ms at 44.1 and 48 kHz. It is a safety correction, not a latency reduction.
+- The earlier 38.7 ms claim is withdrawn: it was based on an incomplete scheduling-age calculation. The causal 1.5P source grain remains a code experiment pending compile, CTest, and wet-path validation.
+- A real 10–15 ms result requires a different predictive short-grain architecture that predicts phase before the next epoch and maintains continuous overlap; merely changing the delay or current grain length is not sufficient. Do not claim this target is achieved.
