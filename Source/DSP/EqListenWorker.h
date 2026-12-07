@@ -159,6 +159,7 @@ private:
         clippedFrames_ = 0;
         clippedWindow_.fill(false);
         clippedCount_ = 0;
+        measuredHarshnessRatio_.store(0.0f, std::memory_order_relaxed);
     }
 
     void analyseWindow() noexcept
