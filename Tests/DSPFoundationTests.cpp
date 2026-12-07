@@ -1588,6 +1588,10 @@ void testGateListenReleaseCancelsCapture()
     CHECK(!processor.gateListenResetRequested.load(std::memory_order_acquire));
     CHECK(!processor.gateAnalysisComplete.load(std::memory_order_acquire));
     CHECK(processor.gateListenSamplesCaptured.load(std::memory_order_acquire) == 0);
+    CHECK(processor.gateCurrentlyOpen.load(std::memory_order_acquire));
+    CHECK(std::abs(processor.gateSuggestedThresholdDb.load(std::memory_order_acquire)) < 0.001f);
+    CHECK(std::abs(processor.gateSuggestedRangeDb.load(std::memory_order_acquire) + 30.0f) < 0.001f);
+    CHECK(std::abs(processor.gateNoiseFloorDb.load(std::memory_order_acquire) + 120.0f) < 0.001f);
 }
 
 void testSpotListenReleaseCancelsCapture()
