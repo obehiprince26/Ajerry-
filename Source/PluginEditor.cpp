@@ -703,11 +703,35 @@ void AJERRYAudioProcessorEditor::timerCallback()
     // A completed capture is indicated in the detector status, not by changing the button.
     spotListenButton.setButtonText("LISTEN");
 
-    // Keep the room selector synchronized with host automation and restored state.
+    // Keep choice controls synchronized with host automation and restored state.
     if (reverbRoomKnob != nullptr)
         if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
                 audioProcessor.parameters.getParameter(AjerryParameters::reverbRoom)))
             reverbRoomKnob->setValue(parameter->getIndex(), juce::dontSendNotification);
+
+    // AudioProcessorValueTreeState raw values are normalized [0, 1], not
+    // discrete choice indices. Read AudioParameterChoice::getIndex() so
+    // externally automated SOFTEN/DOUBLER modes select the correct button.
+    for (size_t group = 0; group < modeButtons.size(); ++group)
+    {
+        const auto parameterId = group == 0
+            ? AjerryParameters::softenMode : AjerryParameters::doublerMode;
+        const auto* parameter = dynamic_cast<const juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(parameterId));
+        const int selected = parameter != nullptr ? parameter->getIndex() : 0;
+        const int count = group == 0 ? 3 : 5;
+        for (int item = 0; item < count; ++item)
+        {
+            auto& button = modeButtons[group][static_cast<size_t>(item)];
+            if (button == nullptr)
+                continue;
+            const bool active = item == selected;
+            button->setToggleState(active, juce::dontSendNotification);
+            button->setColour(juce::TextButton::buttonColourId, active ? blue : black);
+            button->setColour(juce::TextButton::textColourOffId,
+                              active ? juce::Colours::white : gold);
+        }
+    }
 
     repaint();
 }
@@ -837,9 +861,11 @@ void AJERRYAudioProcessorEditor::resized()
         const int buttonHeight = group == 0 ? 38 : 34;
         const int buttonGap = group == 0 ? 12 : 8;
         const int startY = group == 0 ? 340 : 292;
-        const auto* parameter = audioProcessor.parameters.getRawParameterValue(
-            group == 0 ? AjerryParameters::softenMode : AjerryParameters::doublerMode);
-        const int selected = parameter != nullptr ? static_cast<int>(parameter->load(std::memory_order_relaxed)) : 0;
+        const auto parameterId = group == 0
+            ? AjerryParameters::softenMode : AjerryParameters::doublerMode;
+        const auto* parameter = dynamic_cast<const juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(parameterId));
+        const int selected = parameter != nullptr ? parameter->getIndex() : 0;
         for (int item = 0; item < count; ++item)
         {
             auto& button = modeButtons[group][static_cast<size_t>(item)];
