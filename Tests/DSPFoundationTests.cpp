@@ -1526,6 +1526,34 @@ void testGateListenReleaseCancelsCapture()
     CHECK(processor.gateListenSamplesCaptured.load(std::memory_order_acquire) == 0);
 }
 
+void testSpotListenReleaseCancelsCapture()
+{
+    AJERRYAudioProcessor processor;
+    constexpr int blockSize = 128;
+    processor.prepareToPlay(rate48, blockSize);
+
+    processor.spotListenEnabled.store(true, std::memory_order_release);
+    processor.spotAnalysisResetRequested.store(true, std::memory_order_release);
+
+    juce::AudioBuffer<float> block(2, blockSize);
+    block.clear();
+    juce::MidiBuffer midi;
+    processor.processBlock(block, midi);
+
+    CHECK(processor.spotListenEnabled.load(std::memory_order_acquire));
+    CHECK(processor.spotSamplesCaptured > 0);
+
+    processor.releaseResources();
+
+    CHECK(!processor.spotListenEnabled.load(std::memory_order_acquire));
+    CHECK(!processor.spotAnalysisResetRequested.load(std::memory_order_acquire));
+    CHECK(!processor.spotAnalysisLocked.load(std::memory_order_acquire));
+    CHECK(processor.spotSamplesCaptured == 0);
+    CHECK(processor.detectedBpm.load(std::memory_order_acquire) == 0.0f);
+    CHECK(processor.beatConfidence.load(std::memory_order_acquire) == 0.0f);
+    CHECK(!processor.spotCandidateKeyValid.load(std::memory_order_acquire));
+}
+
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
     AJERRYAudioProcessor source;
@@ -1725,6 +1753,7 @@ int main()
     testEqListenWorkerUsesMeasuredSpectrum();
     testEqListenIsNonDestructive();
     testGateListenReleaseCancelsCapture();
+    testSpotListenReleaseCancelsCapture();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
