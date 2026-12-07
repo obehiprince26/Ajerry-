@@ -1537,8 +1537,10 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::compRatio)->getValue()
                    - 0.61f) < 0.01f);
     CHECK(restored.parameters.getParameter(AjerryParameters::gateBypass)->getValue() > 0.5f);
+    // Choice parameters round to a discrete index; 0.25 selects Studio
+    // (index 1 of 4), whose normalized value is 1/3.
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::reverbRoom)->getValue()
-                   - 0.25f) < 0.01f);
+                   - (1.0f / 3.0f)) < 0.001f);
     for (std::size_t i = 0; i < bypassIds.size(); ++i)
         CHECK(std::abs(restored.parameters.getParameter(bypassIds[i])->getValue()
                        - expectedBypass[i]) < 0.001f);
