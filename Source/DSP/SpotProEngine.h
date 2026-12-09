@@ -90,6 +90,7 @@ public:
         outputClock_ = 0;
         centsSmoothed_ = 0.0f;
         sourcePeriod_ = sampleRate_ / 220.0f;
+        reacquisitionObservations_ = 0;
         expectedAnalysisMark_ = 0.0;
         previousSourceMark_ = 0.0;
         latestSourceMark_ = 0.0;
@@ -97,6 +98,7 @@ public:
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
         wasScheduling_ = false;
+        reacquisitionObservations_ = 0;
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
@@ -254,7 +256,7 @@ public:
 
             const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
                                                          -1200.0f, 1200.0f) / 1200.0f);
-            const float synthesisPeriod = sourcePeriod_ / std::max(0.5f, ratio);
+            const float synthesisPeriod = getSelectedPeriod() / std::max(0.5f, ratio);
 
             if (shouldSchedule)
                 updatePitchMarksAndSchedule(mono, synthesisPeriod);
@@ -464,11 +466,17 @@ private:
             && synthesisTime <= latestSourceMark;
     }
 
-    void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
+    float getSelectedPeriod() const noexcept
     {
-        const float period = std::clamp(sourcePeriod_,
+        return std::clamp(sourcePeriod_,
             static_cast<float>(sampleRate_ / maximumFrequencyHz),
             static_cast<float>(sampleRate_ / minimumFrequencyHz));
+    }
+
+    void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
+    {
+        const float period = getSelectedPeriod();
+
         const int radius = std::clamp(static_cast<int>(std::lround(period * 0.12f)), 2, 256);
 
         if (!haveAnalysisMark_)
@@ -489,21 +497,36 @@ private:
         double detectedEpoch = 0.0;
         if (!findWaveformEpoch(expectedAnalysisMark_, radius, detectedEpoch))
         {
+            // A missed epoch breaks predictor continuity. Reacquisition starts
+            // with a fresh baseline; no interval is inferred across the gap.
+            haveSourceMark_ = false;
+            reacquisitionObservations_ = 0;
             expectedAnalysisMark_ += period;
             return;
         }
 
         if (!haveSourceMark_)
         {
+            // The first epoch is only a phase anchor, never a period
+            // measurement. Six subsequent waveform-to-waveform observations
+            // are required before the scheduler is allowed to emit wet grains.
             previousSourceMark_ = detectedEpoch;
             latestSourceMark_ = detectedEpoch;
             nextSynthesisSourceTime_ = detectedEpoch;
             haveSourceMark_ = true;
+            reacquisitionObservations_ = 0;
+            expectedAnalysisMark_ = detectedEpoch + period;
+            return;
         }
-        else
+
+        previousSourceMark_ = latestSourceMark_;
+        latestSourceMark_ = detectedEpoch;
+        if (reacquisitionObservations_ < 6)
+            ++reacquisitionObservations_;
+        if (reacquisitionObservations_ < 6)
         {
-            previousSourceMark_ = latestSourceMark_;
-            latestSourceMark_ = detectedEpoch;
+            expectedAnalysisMark_ = detectedEpoch + period;
+            return;
         }
 
         // Generate synthesis epochs at the corrected period. For upward
@@ -612,7 +635,7 @@ private:
         return GrainDecision::Accepted;
     }
 
-    void scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
+    GrainDecision scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
     {
         const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
                                           static_cast<int>(inputRingSize_ / 3));
@@ -631,9 +654,9 @@ private:
         const auto outputStart = outputCentre - halfLength;
         const auto outputEnd = outputCentre + halfLength + 1;
 
-        if (validateGrain(sourceStart, sourceEnd, outputStart, outputEnd)
-            != GrainDecision::Accepted)
-            return;
+        const auto decision = validateGrain(sourceStart, sourceEnd, outputStart, outputEnd);
+        if (decision != GrainDecision::Accepted)
+            return decision;
 
         for (int offset = -halfLength; offset <= halfLength; ++offset)
         {
@@ -658,6 +681,7 @@ private:
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] += source * window;
             }
         }
+        return GrainDecision::Accepted;
     }
 
     double sampleRate_ = 44100.0;
@@ -685,6 +709,7 @@ private:
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
     bool wasScheduling_ = false;
+    int reacquisitionObservations_ = 0;
     int activeChannels_ = 2;
     int stereoAnalysisPolarity_ = 1;
 
