@@ -98,7 +98,6 @@ public:
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
         wasScheduling_ = false;
-        reacquisitionObservations_ = 0;
         inputWritePosition_ = 0;
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
@@ -571,8 +570,29 @@ private:
                 nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
 
             if (finalCentre - finalHalf >= outputClock_)
-                scheduleGrain(selectedSourceMark, period,
-                              nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+            {
+                const auto decision = scheduleGrain(
+                    selectedSourceMark, period,
+                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+
+                // A source tap may not be ready yet. Keep this synthesis epoch
+                // pending and retry on the next sample instead of silently
+                // consuming it and creating an avoidable OLA coverage gap.
+                if (decision == GrainDecision::NotReady)
+                    break;
+
+                // A source span that has left the input ring cannot be repaired
+                // by retrying. Drop predictor continuity and reacquire rather
+                // than advancing from an invalid grain.
+                if (decision == GrainDecision::OutOfRange)
+                {
+                    haveSourceMark_ = false;
+                    reacquisitionObservations_ = 0;
+                    break;
+                }
+                // TooLate is a bounded catch-up skip; Accepted has populated
+                // the OLA ring. Both decisions consume this synthesis epoch.
+            }
             nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
             ++scheduled;
         }

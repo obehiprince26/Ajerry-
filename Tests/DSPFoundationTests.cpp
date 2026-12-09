@@ -72,6 +72,11 @@ struct SpotProEngineTestAccess
     {
         return static_cast<int>(e.validateGrain(sourceStart, sourceEnd, outputStart, outputEnd));
     }
+    static int schedule(Engine& e, double sourceMark, float period,
+                        double synthesisCentre) noexcept
+    {
+        return static_cast<int>(e.scheduleGrain(sourceMark, period, synthesisCentre));
+    }
     static constexpr int accepted = static_cast<int>(Engine::GrainDecision::Accepted);
     static constexpr int notReady = static_cast<int>(Engine::GrainDecision::NotReady);
     static constexpr int tooLate = static_cast<int>(Engine::GrainDecision::TooLate);
@@ -241,6 +246,45 @@ void testSpotGrainValidator()
                            outputClock, outputClock + 1) == Access::outOfRange);
 }
 
+
+void testSpotScheduleGrainDecisionPropagation()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    juce::AudioBuffer<float> block(1, 128);
+    for (int n = 0; n < 100; ++n)
+    {
+        block.clear();
+        engine.processBlock(block, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    const auto sampleClock = Access::sampleClock(engine);
+    const auto outputClock = Access::outputClock(engine);
+    const auto oldestInput = Access::oldestInputSample(engine);
+    const float period = static_cast<float>(rate48 / 220.0);
+    const auto halfLength = static_cast<std::int64_t>(std::ceil(period * 0.75f));
+    const double validSourceMark = static_cast<double>(sampleClock - 500);
+
+    // A causal source mark and future output window are accepted.
+    CHECK(Access::schedule(engine, validSourceMark, period,
+        static_cast<double>(outputClock + 2 * halfLength + 100)) == Access::accepted);
+
+    // A source interpolation guard that has not arrived must be retryable.
+    CHECK(Access::schedule(engine, static_cast<double>(sampleClock + 1), period,
+        static_cast<double>(outputClock + 2 * halfLength + 100)) == Access::notReady);
+
+    // An expired source span must be rejected, not silently treated as a skip.
+    CHECK(Access::schedule(engine, static_cast<double>(oldestInput + 2 * halfLength - 1), period,
+        static_cast<double>(outputClock + 2 * halfLength + 100)) == Access::outOfRange);
+
+    // An output window whose first sample has already emitted is explicitly late.
+    CHECK(Access::schedule(engine, validSourceMark, period,
+        static_cast<double>(outputClock + 2 * halfLength - 1)) == Access::tooLate);
+}
 
 void testSpotPredictiveOutlierRejection()
 {
@@ -1788,6 +1832,7 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotScheduleGrainDecisionPropagation();
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();

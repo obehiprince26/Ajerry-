@@ -1557,3 +1557,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - The remaining known algorithmic gap is the final predictive PSOLA scheduler and guaranteed continuous OLA coverage repair described in docs/SPOT_Predictive_Latency_Audit.md. The reactive scheduler still has bounded catch-up that can skip an epoch; its wet/dry fallback is protective but is not proof of continuous OLA coverage. Keep the current approximately 61 ms reported latency unchanged until a replacement meets the causal source/output deadline proofs and all audio-quality tests.
 - Actions for this main head: VST3/DSP run 47931268835 and locked-GUI run 47931268837 both ended in failure with no usable job steps or logs. No checkout/build/test/GUI-render evidence was produced. This is not a compiler diagnostic; C++ compilation, CTest, VST3 packaging, visual GUI and DAW-host acceptance remain NOT VERIFIED.
 - Outcome: all currently confirmed smaller source-level fixes are already present on main; no further safe non-hardest source patch was justified by the audit. This commit records the consolidated audit and the exact remaining blockers; it does not claim a source-code fix, passing tests, or release acceptance.
+
+
+## User-directed scheduler safety batch — 2026-12-09
+
+- Re-fetched the live `main` sources before editing. The latest SPOT commit already added an explicit `GrainDecision` return from `scheduleGrain()`, but the scheduler discarded that result and advanced its synthesis cursor even when source data was not ready or had expired.
+- Updated the scheduler to retain and retry a `NotReady` synthesis epoch, and to reset predictor continuity on an unrecoverable `OutOfRange` source span. `TooLate` remains an intentional bounded catch-up skip; `Accepted` consumes the epoch after OLA publication.
+- Added direct regression coverage for accepted, not-ready, expired-source, and too-late grain decisions. Removed a duplicate reacquisition-counter reset in `reset()`.
+- This is a bounded scheduler-safety correction, not proof of hole-free OLA coverage or predictive low latency. The current approximately 61 ms host latency remains unchanged.
+- Build/CTest and audio/DAW acceptance remain NOT VERIFIED: the latest Actions runs on the preceding head failed before runner allocation (runner ID 0, zero steps). Do not claim compile or test success until a real runner executes.
