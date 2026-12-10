@@ -22,3 +22,12 @@
 - Added a deterministic transition regression for NotReady followed by OutOfRange (source-ring expiry): the pending synthesis cursor is not consumed, phase continuity is invalidated, reacquisition resets, and no current-generation OLA data is introduced.
 - Test source is committed; execution remains NOT VERIFIED.
 - Next unresolved work is a production-scheduler fixture that can model retry timing without injecting impossible future source marks or weakening causal source-readiness checks.
+
+
+## Production-scheduler fixture investigation — 2026-12-10
+- Inspected the production path from `processBlock()` through `updatePitchMarksAndSchedule()`, `findWaveformEpoch()`, `scheduleGrain()`, and `validateGrain()`.
+- The current production scheduler selects source marks only from detected waveform epochs. The epoch search is gated by `sampleClock_ >= expectedAnalysisMark_ + radius + 1`; its search upper bound is `expectedAnalysisMark_ + radius`, therefore every detected mark is at most `sampleClock_ - 1`.
+- `scheduleGrain()` uses that selected mark as `sourceEnd`. Consequently its interpolation guard (`floor(sourceEnd) + 1`) is already resident when validation runs. A naturally produced `NotReady` from this scheduler path is therefore unreachable under the current causal-readiness invariant; the existing test that directly supplies `NotReady` only tests the decision transition, not production scheduling.
+- Do not manufacture a future source mark, falsify `sampleClock_`, or weaken validation to force this state. Those approaches would make the fixture test an impossible production state.
+- Safe next implementation: introduce a narrowly scoped, deterministic test seam at the source-readiness boundary (without changing the production default or allowing future reads), then exercise retry/accept/expiry transitions through the same pending-epoch scheduling routine. In parallel, add real-processBlock coverage for deadline interleaving and stereo OLA coherence. Full build/CTest remain deferred to final validation.
+- No DSP or GUI source changed in this investigation; no execution is claimed.
