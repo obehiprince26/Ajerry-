@@ -55,6 +55,7 @@ struct SpotProEngineTestAccess
         return false;
     }
     static float sourcePeriod(const Engine& e) noexcept { return e.sourcePeriod_; }
+    static std::size_t periodHistorySize(const Engine& e) noexcept { return e.periodPredictor_.size(); }
     static void clearNextOutputSample(Engine& e) noexcept
     {
         const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
@@ -415,6 +416,7 @@ void testSpotPredictiveUnvoicedNoiseKill()
                             100.0f, 100.0f, 0, 0, false);
     }
     CHECK(Access::hasPendingCurrentOla(engine));
+    CHECK(Access::periodHistorySize(engine) == 8);
 
     const int latency = engine.getLatencySamples();
     const int noiseSamples = latency + blockSize * 16;
@@ -445,7 +447,10 @@ void testSpotPredictiveUnvoicedNoiseKill()
                 block.getSample(0, i);
 
         if (b == 0)
+        {
             CHECK(!Access::hasPendingCurrentOla(engine));
+            CHECK(Access::periodHistorySize(engine) == 0);
+        }
     }
 
     // After the fixed delay and 5 ms release/crossfade have settled, output
