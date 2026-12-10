@@ -2385,6 +2385,34 @@ void testSpotEightPeriodPredictor()
     CHECK(predictor.size() == 0);
 }
 
+
+void testSpotPredictorRejectsInconsistentLeapCandidates()
+{
+    using Predictor = ajerry::dsp::SpotPeriodPredictor;
+    Predictor predictor;
+
+    for (int i = 0; i < 8; ++i)
+        CHECK(predictor.observe(200.0f));
+    CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 0.01f);
+
+    // Five octave-like observations start a candidate but cannot alter the
+    // established median. A different transient candidate must restart the
+    // confirmation count rather than inheriting the earlier observations.
+    for (int i = 0; i < 5; ++i)
+        CHECK(!predictor.observe(100.0f));
+    CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 0.01f);
+
+    for (int i = 0; i < 5; ++i)
+        CHECK(!predictor.observe(150.0f));
+    CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 0.01f);
+
+    // Only six mutually consistent observations of the new period may
+    // replace the old history.
+    CHECK(predictor.observe(150.0f));
+    CHECK(predictor.size() == 1);
+    CHECK(std::abs(predictor.value(0.0f) - 150.0f) < 0.01f);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -2419,6 +2447,7 @@ int main()
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
     testSpotEightPeriodPredictor();
+    testSpotPredictorRejectsInconsistentLeapCandidates();
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
