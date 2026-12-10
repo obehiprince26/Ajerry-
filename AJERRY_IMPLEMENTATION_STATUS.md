@@ -1654,3 +1654,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - Added and registered `testSpotGrainSchedulingAcrossInputRingWrap()`. It streams more than two complete input-ring capacities of a deterministic 220 Hz tone with scheduling disabled, then submits a grain whose absolute source interval is resident but wraps the physical ring index. The regression requires an accepted grain and pending current-generation OLA.
 - Commit: `2e66a1a1dcf9c1eb46743eb6b494d80cfef1d191`.
 - This is source-level coverage only; it has not been compiled or executed. The JUCE build and CTest remain deferred to final validation.
+
+### SPOT predictor cadence and leap-candidate regression — 2026-12-10
+- Corrected an inaccurate inline comment in `SpotProEngine.h`: period observations are sampled on the fixed 10 ms sample-clock cadence, not once per host block. Runtime behavior is unchanged.
+- Added and registered `testSpotPredictorRejectsInconsistentLeapCandidates()`. It proves that five observations of one candidate cannot be combined with five observations of a different candidate; only six mutually consistent observations replace the established period history.
+- Commits: `7a8159e52091894ce5a47d17cdde40b54c5f4896` (comment clarification), `ea695d2fbf7d1a34ae1390e3a980e646cf0d9df2` (regression test).
+- Together with the ring-wrap regression, this closes two remaining small SPOT coverage/documentation gaps found in this pass. The onset/transient, stereo, repeated-deadline, NotReady, unvoiced-noise, pitch-leap, and supported sample-rate/block-size cases have existing dedicated coverage; this pass did not establish a new production defect in those paths.
+- No full build or CTest has been run. These are source-level changes and regression additions only; final validation remains outstanding.
