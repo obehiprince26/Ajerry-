@@ -1584,3 +1584,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - Keep the current truthful fixed host latency unchanged. Do not reduce the reported latency based on the predictor alone.
 - Continue the scheduler audit for causal source residency, output deadlines, guaranteed OLA coverage through catch-up, transient/onset handling, rapid-leap recovery, and phase-continuous fallback.
 - No GUI changes. Full build and CTest remain reserved for the final validation stage once a real runner is available.
+
+
+
+### Latency / quality batch audit — 2026-12-10
+- Re-verified that `prepareToPlay()` calls `spotProEngine.prepare()` and publishes exactly `spotProEngine.getLatencySamples()` through JUCE `setLatencySamples()`. The existing fixed latency formula remains `ceil(2.5P + 2R + 4)` at the 45 Hz boundary; no latency reduction was made.
+- Existing regression coverage includes exact dry/PDC latency at 44.1 kHz and 48 kHz for 64/128/256/512-sample blocks, OLA-hole crossfade behaviour, PSOLA pitch correction, formant-envelope checks, transient pass-through, stereo behaviour, reset and finite-output checks.
+- The source scheduler still has bounded catch-up skips and does not yet prove guaranteed hole-free OLA coverage under every deadline miss. This remains an open acceptance item; the latency/quality batch is not marked complete.
+- The latest predictor commits are on `main`. A local C++17 smoke test of the fixed-storage eight-period estimator passed. This does not replace the JUCE project build or CTest.
+- GitHub Actions for the predictor checkpoint failed without usable step records or logs. Full project compilation, CTest, VST3/AAX packaging and host acceptance remain NOT VERIFIED.
