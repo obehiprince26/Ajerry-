@@ -2076,3 +2076,16 @@ The requested GUI pass was reviewed as one eight-page system against
 - The locked GUI remains unchanged in this pass. main remains the only branch. No source, CMake, workflow, or GUI files were changed in this pass.
 - Build + CTest, VST3/AAX artifacts, DigiShell, GUI rendering, DAW-host integration, and measured wet-latency/audio acceptance remain NOT VERIFIED. The immediate blocker remains Actions jobs terminating before runner steps, so there is no actionable compiler/test output yet.
 - Next: inspect the newly accepted retry attempts. If runner steps begin, fix concrete diagnostics and continue the validation matrix. If they again terminate before steps, preserve the validated source state and report the CI runner-startup blocker; do not invent source fixes or claim a successful build.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel project audit)
+
+- Re-read the current main CMake entry point, SpotProEngine.h, SpotPeriodPredictor.h, PluginProcessor.cpp, PluginEditor.cpp/.h, and DSPFoundationTests.cpp.
+- Confirmed C++20 is the configured language standard; the DSP test executable and CTest registration are present. The production engine still uses the prepared causal latency value; no evidence supports reducing the reported host delay yet.
+- Confirmed the predictor is fixed-storage, uses an eight-period median history, rejects >12% discontinuities, and requires six mutually consistent observations before accepting a pitch leap. This is a source review, not an executed regression result.
+- Confirmed the editor files remain in their existing source paths and no editor file was changed during this audit. The locked GUI design remains unchanged.
+- Checked current main workflow runs for commit 3ac87a9c0cc919fad803c0222b44ebe4c905a699: locked-GUI run 48668234939 and VST3 run 48668234845 both failed. Their job records expose steps: null and logs_url: null; fetching the job logs returned BlobNotFound. No runner step, checkout, compiler, CTest, or GUI validation is evidenced. AAX was not triggered by this documentation-only commit.
+- Reconfirmed main is the only branch returned by the repository branch listing.
+- No source change is justified by the available CI evidence. Do not interpret these workflow failures as C++ diagnostics or change real-time DSP speculatively.
+- Still NOT VERIFIED: successful runner startup; full build and CTest; VST3/AAX packaging and DigiShell; locked-GUI rendered verification; DAW-host integration; measured wet latency and audio-quality acceptance. The approximately 61 ms causal latency remains unchanged pending a proven lower-latency source/deadline design and measurement.
+- Next action: restore actionable GitHub Actions execution/logs, then run the complete final validation gate. Keep the master GUI locked and do not claim build/test success until the runner actually executes.
