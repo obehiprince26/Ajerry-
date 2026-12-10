@@ -1630,6 +1630,7 @@ void testGateListenSampleRateConversionBounds()
     CHECK(Statistics::samplesPerFrame(44100.0) == 441);
     CHECK(Statistics::samplesPerFrame(0.0) == 0);
     CHECK(Statistics::samplesPerFrame(-1.0) == 0);
+    CHECK(Statistics::samplesPerFrame(std::ldexp(1.0, 32) * 100.0) == 0);
     CHECK(Statistics::samplesPerFrame(std::numeric_limits<double>::quiet_NaN()) == 0);
     CHECK(Statistics::samplesPerFrame(std::numeric_limits<double>::infinity()) == 0);
     CHECK(Statistics::samplesPerFrame(1.0e30) == 0);
