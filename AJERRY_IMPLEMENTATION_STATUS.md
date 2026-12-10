@@ -1604,3 +1604,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - No further safe scheduler patch was justified by the current evidence: filling skipped epochs without a causal source mark and a proven output deadline risks reading unavailable source or writing after emission. Keep the existing approximately 61 ms reported latency and do not claim the latency/quality batch complete.
 - Full JUCE build, CTest, VST3/AAX packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED. The earlier Actions attempts failed before runner allocation and provided no compiler/test logs.
 - Next engineering action: complete an independently reviewed, coverage-preserving catch-up/recovery design with adversarial onset, transient, rapid-leap, and deadline-miss tests before changing scheduler behaviour; then validate on a functioning runner. GUI remains locked.
+
+
+## Work-session checkpoint — 2026-12-10 (next-batch re-audit)
+
+- Re-confirmed the live `main` head before continuing: `b6dda85e342a988691fab9ffc75c8887954515a9` (the previous scheduler-audit checkpoint).
+- Re-read the current `SpotProEngine.h`, DSP regression suite, and predictive-PSOLA audit. The predictor remains fixed-storage/eight-observation median; local periodicity gates scheduling; the source-tap validator checks the interpolation guard and ring residency; output validation rejects already-emitted and out-of-ring spans.
+- Confirmed the unresolved coverage case in the actual scheduler: a `TooLate` decision is consumed by advancing `nextSynthesisSourceTime_`. The wet-availability smoother masks the resulting hole by returning toward latency-matched dry audio, but it does not create a replacement OLA grain or establish uninterrupted wet coverage.
+- No scheduler source edit was made. A replacement grain cannot safely be fabricated for a skipped epoch without proving both a causal, still-resident source interval and an output interval strictly ahead of `outputClock_`; writing into an already emitted interval would be invalid, while choosing an arbitrary later source mark risks phase discontinuity. This requires a coverage-preserving design and adversarial tests, not a speculative patch.
+- Latest Actions for this head: build run `48545718521` (Linux DSP/VST3 and Windows VST3 jobs) and locked-GUI run `48545718637` failed before runner allocation. All three jobs report `runner_id: 0`, empty runner names, and zero steps. There are no compiler/test/GUI logs; this is an infrastructure startup failure, not a source diagnostic.
+- No full build or CTest was run locally in this session. Compilation, CTest, VST3 packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED.
+- Preserved constraints: keep the approximately 61 ms fixed host latency; do not alter GUI, CMake, Catch2, or signal-chain order; full build + CTest remain deferred to the final validation stage.
+- Next engineering action remains a reviewed coverage-preserving catch-up/recovery design with tests for onset, transient, rapid leap, repeated deadline misses, ring wrap, and phase continuity. Do not mark the latency/quality batch complete until that design is implemented and validated.
