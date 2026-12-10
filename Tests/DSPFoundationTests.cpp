@@ -98,6 +98,21 @@ struct SpotProEngineTestAccess
         e.reacquisitionObservations_ = 6;
         e.updatePitchMarksAndSchedule(0.0f, 200.0f, 200.0f);
     }
+    static double pendingSynthesisEpoch(const Engine& e) noexcept
+    {
+        return e.nextSynthesisSourceTime_;
+    }
+    static void setPendingSynthesisEpoch(Engine& e, double epoch) noexcept
+    {
+        e.nextSynthesisSourceTime_ = epoch;
+        e.haveSourceMark_ = true;
+        e.reacquisitionObservations_ = 6;
+    }
+    static bool applyDecision(Engine& e, int decision, float synthesisPeriod) noexcept
+    {
+        return e.commitGrainDecision(static_cast<Engine::GrainDecision>(decision),
+                                     synthesisPeriod);
+    }
     static bool hasSourceMark(const Engine& e) noexcept { return e.haveSourceMark_; }
     static int reacquisitionCount(const Engine& e) noexcept { return e.reacquisitionObservations_; }
     static constexpr int accepted = static_cast<int>(Engine::GrainDecision::Accepted);
@@ -148,6 +163,53 @@ void testSpotRepeatedMissedDeadlinesStayInReacquisition()
         CHECK(Access::reacquisitionCount(engine) == 0);
         CHECK(!Access::hasPendingCurrentOla(engine));
     }
+}
+
+void testSpotPendingNotReadyRetryDoesNotConsumeEpoch()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::setPendingSynthesisEpoch(engine, 1200.0);
+    const double pending = Access::pendingSynthesisEpoch(engine);
+
+    // A transient source-readiness miss must retain the same pending epoch,
+    // even across repeated retries. It must not create OLA data or advance the
+    // synthesis cursor.
+    for (int retry = 0; retry < 8; ++retry)
+    {
+        CHECK(!Access::applyDecision(engine, Access::notReady, 180.0f));
+        CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+        CHECK(Access::hasSourceMark(engine));
+        CHECK(Access::reacquisitionCount(engine) == 6);
+        CHECK(!Access::hasPendingCurrentOla(engine));
+    }
+
+    // Acceptance consumes the pending epoch exactly once.
+    CHECK(Access::applyDecision(engine, Access::accepted, 180.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending + 180.0);
+    CHECK(Access::applyDecision(engine, Access::accepted, 180.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending + 360.0);
+}
+
+void testSpotNotReadyThenDeadlineInvalidatesPendingEpoch()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::setPendingSynthesisEpoch(engine, 2400.0);
+    const double pending = Access::pendingSynthesisEpoch(engine);
+
+    CHECK(!Access::applyDecision(engine, Access::notReady, 200.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+    CHECK(!Access::applyDecision(engine, Access::tooLate, 200.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+    CHECK(!Access::hasSourceMark(engine));
+    CHECK(Access::reacquisitionCount(engine) == 0);
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
@@ -1939,6 +2001,8 @@ int main()
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
+    testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
+    testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
     testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
