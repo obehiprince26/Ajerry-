@@ -1984,3 +1984,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-fetched current `main` and confirmed the normative master reference is present. The SPOT engine's prepared latency remains calculated from the causal 1.5-period grain/source residency and epoch-search safety bound: `ceil(2.5 * minimumPeriod + 2 * maximumSearchRadius + 4)`. The engine uses this same latency for its reported host delay and aligned dry path. Reducing this value alone would make the wet source/output deadlines unsafe or misreport plugin delay. A lower-latency design needs a proven predictive/source-tap strategy and measured host/audio validation.
 - Re-fetched `PluginEditor.h`; its blob remains `97cb06e39aeb51b443403ad52f92023351e3a631`. No GUI source was changed.
 - No production code change was justified by the available evidence. The blocker remains that Actions jobs fail before steps, so neither a compile error nor test failure is available to fix. Full build + CTest stay deferred to the final validation stage.
+
+
+## Work-session checkpoint — 2026-12-10 (latest CI retry inspection)
+
+- Inspected the latest failed-job retries: VST3 run `48596347934`, locked-GUI run `48596347929`, and AAX run `48595645152`. All jobs are completed failures and expose empty step lists (`steps: []`) with no log URLs. The GitHub job-log endpoint also returned no log blob. No checkout, compiler, CTest, GUI verification, AAX packaging, or DigiShell validation is evidenced.
+- This is still a CI job/runner-startup failure, not a compiler or test diagnostic. Do not modify DSP or GUI source speculatively. The approximately 61 ms causal PSOLA latency remains unchanged; lowering the reported delay without a proven predictive source/deadline design would be unsafe.
+- Locked editor source remains unchanged at the previously verified baseline blobs. No DSP, GUI, or build configuration changes were made in this pass.
+- Build + CTest, VST3/AAX artifacts, DigiShell, GUI rendering, DAW integration, and measured wet-latency/audio acceptance remain **NOT VERIFIED**. Next action is to restore a functioning Actions runner or obtain actionable runner logs; then execute the full validation gate.
