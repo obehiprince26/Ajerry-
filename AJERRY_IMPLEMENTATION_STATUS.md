@@ -1649,3 +1649,8 @@ The requested GUI pass was reviewed as one eight-page system against
 - The current test suite already contains direct SPOT retry/deadline tests and worker/session lifecycle regressions. Source was inspected, but no JUCE build or CTest was run in this pass.
 - No source change was justified by this re-audit. The remaining high-risk batch is the independently reviewed predictive PSOLA coverage/recovery state machine, with adversarial repeated-deadline, ring-wrap, onset/transient, rapid-pitch-leap, unvoiced-noise, stereo-coherence, and supported-rate/block-size tests.
 - Preserved the approximately 61 ms reported SPOT latency, locked GUI, CMake/Catch2 configuration, and DSP signal-chain order. Full build + CTest remain deferred to final validation. Compilation, runtime tests, VST3/AAX packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED.
+
+### SPOT ring-wrap regression — 2026-12-10
+- Added and registered `testSpotGrainSchedulingAcrossInputRingWrap()`. It streams more than two complete input-ring capacities of a deterministic 220 Hz tone with scheduling disabled, then submits a grain whose absolute source interval is resident but wraps the physical ring index. The regression requires an accepted grain and pending current-generation OLA.
+- Commit: `2e66a1a1dcf9c1eb46743eb6b494d80cfef1d191`.
+- This is source-level coverage only; it has not been compiled or executed. The JUCE build and CTest remain deferred to final validation.
