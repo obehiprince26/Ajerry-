@@ -1596,6 +1596,18 @@ void testTransportDiscontinuityTracker()
     CHECK(!tracker.observeUnavailable());
     CHECK(!tracker.observe(true, true, true, 9000, 256));
 
+    // Saturate the expected-position window at the signed limits rather
+    // than overflowing expected +/- 1 or the previous-position addition.
+    const auto minimumPosition = std::numeric_limits<std::int64_t>::min();
+    const auto maximumPosition = std::numeric_limits<std::int64_t>::max();
+    tracker.reset();
+    CHECK(!tracker.observe(true, false, true, minimumPosition, 0));
+    CHECK(!tracker.observe(true, false, true, minimumPosition, 128));
+    tracker.reset();
+    CHECK(!tracker.observe(true, false, true, maximumPosition - 128, 128));
+    CHECK(!tracker.observe(true, false, true, maximumPosition, 128));
+    CHECK(tracker.observe(true, false, true, minimumPosition, 128));
+
     // Hosts that never expose sample positions still get stop/start detection.
     tracker.reset();
     CHECK(!tracker.observe(true, false, false, 0, 128));
