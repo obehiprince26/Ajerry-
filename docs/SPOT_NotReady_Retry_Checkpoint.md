@@ -54,3 +54,5 @@
 - Added `testSpotStereoOlaUsesSharedScheduleAndWeight()` to `Tests/DSPFoundationTests.cpp` and registered it in `main()`. It feeds identical left/right source channels through the real `SpotProEngine::processBlock()` path at 48 kHz / 128-sample blocks, checks every output sample is finite, and asserts the channel outputs remain equal within `1e-6` across startup, wet scheduling and fallback.
 - Test commit on `main`: `cf0cdaa602f7f473cf2a2c9ecd851e51fbf211f2`. This is source added, not executed; it does not replace the existing anti-phase and unequal-channel-ratio tests.
 - Remaining small fixes in this batch: add stereo recovery/forced-OLA-gap coverage and production-scheduler `NotReady`/deadline interleaving assertions. Then final build + CTest once, with actual logs.
+
+- Follow-up: extended the stereo regression to inject eight deterministic transient `NotReady` decisions before wet recovery. It now also asserts the retry injection is exhausted and current-generation OLA data is pending, while identical channels remain sample-aligned. Follow-up test commit: `54faa295250fdd06de398c4ed7a729443edb662d`.
