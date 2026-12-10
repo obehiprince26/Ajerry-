@@ -1824,3 +1824,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Expanded `testSpotRevoicingRequiresFreshPhaseReacquisition()` into a sample-rate template and registered it at both 44.1 kHz and 48 kHz.
 - Follow-up test commit: `91887a30376e1ad0f8785e485bccff2e3b6a55a0`. Re-fetched `Tests/DSPFoundationTests.cpp` from `main`; both instantiations are present.
 - The new regression remains **NOT EXECUTED**. The VST3 and locked-GUI workflows triggered by the commits are not yet providing compiler or CTest output; the previous completed attempts had no runner steps. The validation status remains open.
+
+
+## Work-session checkpoint — 2026-12-10 (parallel scheduler/CI follow-through)
+
+- Re-fetched live `main` at `0b0bb03d947db41529f9c1e873ea1721f3c63ea0` and re-read the production scheduler, grain validator, wet/dry output path, and relevant DSP regressions.
+- Confirmed existing coverage already exercises production-path transient `NotReady` retries followed by deadline re-anchoring, explicit `NotReady` then source-ring expiry invalidation, stale waveform-ring rejection, steady voiced wet-OLA coverage, active pitch-correction wet-OLA coverage, and unvoiced-to-voiced reacquisition at both 44.1 and 48 kHz. The wet-OLA tests inspect current-generation OLA weight independently of dry fallback.
+- No additional production DSP change was justified by this review. The scheduler retains a pending epoch on `NotReady`, invalidates source phase on deadline/out-of-range decisions, and only emits grains after fresh phase reacquisition. Avoid speculative changes to this real-time path without a reproducible defect.
+- Re-verified locked editor source blobs remain exactly `PluginEditor.cpp: c5f8722eb0796e4c34f2eb754e9a10e075086985` and `PluginEditor.h: 97cb06e39aeb51b443403ad52f92023351e3a631`.
+- Latest VST3 run `48574087401` and locked-GUI run `48574087350` failed with completed jobs but `steps: null`, no runner allocation details, and no logs. Requested failed-job retries for both; GitHub accepted both requests. Also requested a retry for the latest AAX run `48572425455`; GitHub accepted it. Acceptance of retries is not a successful build/test.
+- The full build + CTest, VST3/AAX artifact and DigiShell validation, rendered GUI, DAW-host integration, and real audio acceptance remain **NOT VERIFIED**. Preserve the approximately 61 ms reported SPOT latency, locked GUI, CMake/Catch2 setup, and signal-chain order. Full build + CTest remain the final validation stage.
