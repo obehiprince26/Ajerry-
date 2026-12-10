@@ -2089,3 +2089,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - No source change is justified by the available CI evidence. Do not interpret these workflow failures as C++ diagnostics or change real-time DSP speculatively.
 - Still NOT VERIFIED: successful runner startup; full build and CTest; VST3/AAX packaging and DigiShell; locked-GUI rendered verification; DAW-host integration; measured wet latency and audio-quality acceptance. The approximately 61 ms causal latency remains unchanged pending a proven lower-latency source/deadline design and measurement.
 - Next action: restore actionable GitHub Actions execution/logs, then run the complete final validation gate. Keep the master GUI locked and do not claim build/test success until the runner actually executes.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel CI retry and repository audit)
+
+- Re-fetched the current `main` status file and verified the latest documentation checkpoint commit is `3ac87a9c0cc919fad803c0222b44ebe4c905a699` (GATE LISTEN and CI audit checkpoint).
+- Rechecked the VST3 and locked-GUI workflows for that commit. Both runs (`48668234845` and `48668234939`) completed as failures. Their job-step endpoints return empty arrays; no runner step, checkout, compiler, CTest, or GUI check is available to diagnose.
+- Requested failed-job retries for both workflows and for the latest AAX workflow run (`48595645152`). GitHub accepted all three retry requests. A follow-up step query still returned empty step arrays for the two VST3/GUI job records; no successful execution is established. AAX retry outcome remains to be inspected.
+- Confirmed the repository branch listing contains only `main`.
+- Re-read the current `SpotProEngine.h`: it still uses the prepared causal latency derived from the 45 Hz minimum period and epoch-search bound (approximately 61 ms at 48 kHz). The current code includes the period predictor, waveform-level periodicity validation, bounded input/output rings, and unvoiced predictor reset. This source review does not prove runtime deadline safety, continuous OLA coverage, or audio quality.
+- No production source change was made: the available CI failures still provide no compiler/test diagnostic, and no new reproducible DSP defect was established. The locked GUI remains unchanged. Do not reduce the host-reported latency without a proven predictive source/deadline design and measured wet-audio validation.
+- Outstanding together: restore usable Actions runner execution; execute full build and CTest at the final validation gate; validate VST3/AAX artifacts and DigiShell; verify locked GUI in a rendered build and DAW; measure wet latency and audio quality. These remain NOT VERIFIED.
