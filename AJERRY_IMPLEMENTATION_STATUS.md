@@ -1593,3 +1593,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - The source scheduler still has bounded catch-up skips and does not yet prove guaranteed hole-free OLA coverage under every deadline miss. This remains an open acceptance item; the latency/quality batch is not marked complete.
 - The latest predictor commits are on `main`. A local C++17 smoke test of the fixed-storage eight-period estimator passed. This does not replace the JUCE project build or CTest.
 - GitHub Actions for the predictor checkpoint failed without usable step records or logs. Full project compilation, CTest, VST3/AAX packaging and host acceptance remain NOT VERIFIED.
+
+
+## Work-session checkpoint — 2026-12-10 (latency / quality scheduler follow-up)
+
+- Re-fetched the live `main` branch, `Source/DSP/SpotProEngine.h`, `Tests/DSPFoundationTests.cpp`, and `docs/SPOT_Predictive_Latency_Audit.md` before deciding whether a scheduler edit was safe.
+- Confirmed the fixed host latency still uses the existing `ceil(2.5P + 2R + 4)` calculation at the 45 Hz boundary and is published through JUCE `setLatencySamples()`. No latency reduction or GUI/CMake/Catch2 change was made.
+- Confirmed source-tap residency, interpolation guards, output-ring bounds, not-ready retry, and out-of-range reacquisition guards are present. The scheduler still intentionally consumes bounded `TooLate` catch-up skips; this does not prove guaranteed hole-free OLA coverage. Wet-availability crossfade protects the transition to latency-matched dry audio but is not a coverage guarantee.
+- The current regression suite includes grain-boundary, catch-up source-mark, OLA-hole crossfade, pitch/formant/transient/stereo, and latency tests. These source-level tests have not been executed in this session.
+- No further safe scheduler patch was justified by the current evidence: filling skipped epochs without a causal source mark and a proven output deadline risks reading unavailable source or writing after emission. Keep the existing approximately 61 ms reported latency and do not claim the latency/quality batch complete.
+- Full JUCE build, CTest, VST3/AAX packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED. The earlier Actions attempts failed before runner allocation and provided no compiler/test logs.
+- Next engineering action: complete an independently reviewed, coverage-preserving catch-up/recovery design with adversarial onset, transient, rapid-leap, and deadline-miss tests before changing scheduler behaviour; then validate on a functioning runner. GUI remains locked.
