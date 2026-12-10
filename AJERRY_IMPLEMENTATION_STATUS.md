@@ -1799,3 +1799,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - No production DSP edit was justified by this audit: replacing a missed grain still requires a proven resident causal source interval, a future un-emitted output interval, and a valid phase anchor. The dry fallback remains continuity protection and is not wet-OLA coverage proof.
 - Preserved the approximately 61 ms reported host latency, locked GUI, CMake/Catch2 configuration, and signal-chain order. No full build or CTest was run outside the unavailable Actions runners. VST3/AAX packaging, executed tests, visual GUI, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**.
 - Next: inspect all three rerun attempts; continue only concrete regression-backed changes. Full build + CTest remain the final validation stage.
+
+
+### CI rerun result — 2026-12-10 (checkpoint `f2e661e`)
+
+- The VST3 rerun `48573521474` and locked-GUI rerun `48573521477` both completed as failures immediately after queueing. Their jobs again report `runner_id: 0`, empty runner names, and empty step arrays. No source checkout, compiler, CTest, or GUI step ran.
+- The AAX rerun request was accepted, but no newer AAX workflow run appeared in the subsequent run listing; the most recent AAX attempt remains `48572425455` and failed without a usable runner log.
+- These are runner-allocation/startup failures, not source-level build diagnostics. The validation gate remains open; do not infer a code pass or failure from these attempts.
