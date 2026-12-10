@@ -97,3 +97,6 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - Source change is committed; it has **not** yet been compiled or exercised by DSP tests. Do not treat this as a verified runtime fix.
 - Add/run focused adversarial tests for repeated deadline misses, `NotReady` retry without duplicate/consumed epochs, ring-wrap expiry, fresh-anchor reacquisition, and stereo coherence.
 - Full project build and CTest remain deferred to final validation. Existing hosted Actions runner-allocation failures remain a separate infrastructure blocker; inspect the workflow for the new source commits before claiming any result.
+
+- Added deterministic regression `testSpotMissedDeadlineForcesFreshPhaseAnchor()` in `Tests/DSPFoundationTests.cpp`. It forces the bounded catch-up deadline path and asserts that the prior source mark is invalidated, the six-observation reacquisition count is cleared, and no current-generation wet OLA contribution is left pending.
+- Test commit: `94651c4d2f172d1cbd48995ccd33225e930f30df`. The test is committed but has not executed yet.
