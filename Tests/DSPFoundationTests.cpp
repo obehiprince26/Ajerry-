@@ -89,6 +89,7 @@ struct SpotProEngineTestAccess
     }
     static void forceMissedDeadline(Engine& e) noexcept
     {
+        e.invalidatePendingOla();
         e.sampleClock_ = 1025;
         e.outputClock_ = 1025;
         e.activeChannels_ = 1;
@@ -237,6 +238,44 @@ void testSpotProductionSchedulerRetriesTransientNotReady()
     // scheduleGrain(), and commitGrainDecision() together.
     CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
     CHECK(Access::hasPendingCurrentOla(engine));
+}
+
+void testSpotProductionRetriesThenDeadlineReanchors()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 220.0f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Access::injectNotReadyRetries(engine, 8);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    for (int b = 0; b < 300; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    // The real processBlock scheduler has passed through transient NotReady
+    // decisions and resumed scheduling. Now force a bounded missed deadline:
+    // stale OLA is invalidated and the scheduler must reacquire a fresh anchor.
+    CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
+    Access::forceMissedDeadline(engine);
+    CHECK(!Access::hasSourceMark(engine));
+    CHECK(Access::reacquisitionCount(engine) == 0);
+    CHECK(!Access::hasPendingCurrentOla(engine));
 }
 
 void testSpotNotReadyThenDeadlineInvalidatesPendingEpoch()
@@ -1261,6 +1300,68 @@ void testSpotStereoOlaUsesSharedScheduleAndWeight()
     CHECK(maximumChannelDifference < 1.0e-6f);
 }
 
+void testSpotStereoOlaGapRecoversWithoutChannelSkew()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 233.0819f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    double phase = 0.0;
+    float maximumChannelDifference = 0.0f;
+
+    const auto processToneBlock = [&]()
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float value = 0.35f * std::sin(static_cast<float>(phase));
+            block.setSample(0, i, value);
+            block.setSample(1, i, value);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float left = block.getSample(0, i);
+            const float right = block.getSample(1, i);
+            CHECK(std::isfinite(left));
+            CHECK(std::isfinite(right));
+            maximumChannelDifference = std::max(maximumChannelDifference,
+                                                 std::abs(left - right));
+        }
+    };
+
+    // Wait for a real scheduled OLA sample before forcing a one-sample hole.
+    bool foundWetSample = false;
+    for (int blockIndex = 0; blockIndex < 300 && !foundWetSample; ++blockIndex)
+    {
+        processToneBlock();
+        foundWetSample = Access::nextOutputHasWet(engine);
+    }
+    CHECK(foundWetSample);
+
+    Access::clearNextOutputSample(engine);
+    CHECK(!Access::nextOutputHasWet(engine));
+
+    // The forced hole must take the shared dry-fallback path, remain finite,
+    // and recover to newly scheduled OLA without left/right timing skew.
+    processToneBlock();
+    for (int blockIndex = 0; blockIndex < 32; ++blockIndex)
+        processToneBlock();
+
+    CHECK(Access::hasPendingCurrentOla(engine));
+    CHECK(maximumChannelDifference < 1.0e-6f);
+}
+
 void testSpotStereoAntiPhasePitchCorrection()
 {
     constexpr double sampleRate = 44100.0;
@@ -2119,6 +2220,7 @@ int main()
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
     testSpotProductionSchedulerRetriesTransientNotReady();
+    testSpotProductionRetriesThenDeadlineReanchors();
     testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
     testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
     testSpotOlaHoleCrossfade<128>();
@@ -2143,6 +2245,7 @@ int main()
     testSpotStereoLinkAndInvalidTelemetry();
     testStereoAnalysisPolaritySelection();
     testSpotStereoOlaUsesSharedScheduleAndWeight();
+    testSpotStereoOlaGapRecoversWithoutChannelSkew();
     testSpotStereoAntiPhasePitchCorrection();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
