@@ -1974,3 +1974,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - No production source or GUI file was changed in this pass because the review did not establish a new reproducible defect, and changing real-time DSP without executable regression evidence would be speculative. Full build + CTest remain deferred to the final validation stage as requested.
 - Current open acceptance gates: successful runner execution; full build and CTest; VST3/AAX artifacts and DigiShell; rendered locked-GUI verification; DAW-host integration; measured wet latency and real audio-quality acceptance. All remain **NOT VERIFIED**.
 - Next: inspect the three queued retry outcomes. If a runner executes, use its actual diagnostics and proceed through final build/CTest and packaging validation. If the jobs again fail before steps, preserve the source state and record the runner-startup blocker rather than inventing code fixes.
+
+
+
+## Work-session checkpoint — 2026-12-10 (CI retry inspection)
+
+- Inspected the retries requested in the previous checkpoint. The VST3 retry (`48596347934`) and locked-GUI retry (`48596347929`) both completed as failures; their job records again contain `steps: null` and `logs_url: null`. No checkout, runner step, compiler, CTest, or GUI verification ran.
+- Re-requested failed-job retries for those two runs and the latest AAX run (`48595645152`). GitHub accepted all three retry requests. Acceptance is not validation; inspect the retry attempts after they become visible.
+- Re-fetched current `main` and confirmed the normative master reference is present. The SPOT engine's prepared latency remains calculated from the causal 1.5-period grain/source residency and epoch-search safety bound: `ceil(2.5 * minimumPeriod + 2 * maximumSearchRadius + 4)`. The engine uses this same latency for its reported host delay and aligned dry path. Reducing this value alone would make the wet source/output deadlines unsafe or misreport plugin delay. A lower-latency design needs a proven predictive/source-tap strategy and measured host/audio validation.
+- Re-fetched `PluginEditor.h`; its blob remains `97cb06e39aeb51b443403ad52f92023351e3a631`. No GUI source was changed.
+- No production code change was justified by the available evidence. The blocker remains that Actions jobs fail before steps, so neither a compile error nor test failure is available to fix. Full build + CTest stay deferred to the final validation stage.
