@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace ajerry::dsp
 {
@@ -31,16 +32,27 @@ public:
 
     static constexpr std::uint64_t captureSamples(double sampleRate) noexcept
     {
-        return sampleRate > 0.0
-            ? static_cast<std::uint64_t>(sampleRate * static_cast<double>(captureSeconds) + 0.5)
-            : 0;
+        if (!(sampleRate > 0.0))
+            return 0;
+
+        const long double rounded = static_cast<long double>(sampleRate)
+            * static_cast<long double>(captureSeconds) + 0.5L;
+        if (rounded > static_cast<long double>(
+                std::numeric_limits<std::uint64_t>::max()))
+            return 0;
+        return static_cast<std::uint64_t>(rounded);
     }
 
     static constexpr std::uint32_t samplesPerFrame(double sampleRate) noexcept
     {
-        return sampleRate > 0.0
-            ? static_cast<std::uint32_t>(sampleRate / 100.0 + 0.5)
-            : 0;
+        if (!(sampleRate > 0.0))
+            return 0;
+
+        const long double rounded = static_cast<long double>(sampleRate) / 100.0L + 0.5L;
+        if (rounded > static_cast<long double>(
+                std::numeric_limits<std::uint32_t>::max()))
+            return 0;
+        return static_cast<std::uint32_t>(rounded);
     }
 
     bool begin(std::uint32_t session) noexcept
