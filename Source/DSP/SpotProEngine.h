@@ -581,6 +581,19 @@ private:
                 ++skipped;
             }
 
+            // A deadline miss is not an ordinary synthesis-hop skip: the
+            // phase relationship between the pending cursor and the source
+            // marks is no longer proven. Do not substitute the nearest old
+            // mark or resume wet output from the advanced cursor. Re-anchor
+            // from a newly detected waveform epoch and complete the normal
+            // six-interval reacquisition before scheduling again.
+            if (skipped > 0)
+            {
+                haveSourceMark_ = false;
+                reacquisitionObservations_ = 0;
+                break;
+            }
+
             // Catch-up can move beyond the newest detected source epoch. The
             // outer while condition was evaluated before skipping, so recheck
             // here instead of scheduling a grain from an epoch that does not
