@@ -20,20 +20,20 @@ Baseline commit: `aeda38215e60ca9b3ab532620330074562f11fc9`
 - The available run/job records do not expose a diagnostic message or compiler output. Therefore this is not yet evidence of a C++ compile failure, and the root cause must not be guessed.
 - Build and DSP regression tests are NOT verified green.
 
-## Confirmed implementation gap
-### GATE LISTEN thread ownership and statistics
-- `Source/PluginProcessor.cpp` currently accumulates GATE LISTEN sample-square statistics and a linked-peak histogram inside `processBlock()`.
-- The current implementation uses a sample-level 2 dB linked-peak histogram and a 95th-percentile linked level.
-- This does not meet the master requirement for worker-thread statistical analysis based on 10 ms RMS frames and the specified 10th-percentile RMS measurement.
-- The audio callback must be reduced to bounded, allocation-free feature publication and exact sample counting. Statistical aggregation and percentile calculation belong on the analysis worker.
-- Keep the main audio signal untouched by LISTEN. Preserve explicit user control of THRESHOLD and RANGE; publish suggestions only.
+## Confirmed implementation state — GATE LISTEN
+- The current `main` source contains `GateListenStatistics.h` and `GateListenWorker.h`; the earlier sample-level histogram gap recorded below was resolved by a later implementation and this section supersedes that historical finding.
+- `PluginProcessor::processBlock()` accumulates bounded 10 ms RMS/linked-peak frames and publishes them through the bounded SPSC queue. It does not sort samples or calculate percentiles on the audio thread.
+- The worker owns the 60-second / 6,000-frame session, calculates the nearest-rank 10th-percentile RMS noise floor and the 90th-percentile linked peak, then publishes advisory threshold/range suggestions.
+- The processor rejects partial frames, queue failures, cancelled sessions, and invalid/incomplete worker results. The suggestions do not write the GATE THRESHOLD or RANGE parameters.
+- Source inspection confirms the intended thread ownership and data flow; compilation, runtime worker scheduling, queue-overload behavior, and full 60-second capture remain NOT VERIFIED until the test suite runs successfully.
 
 ## Existing components inspected
-- `Source/DSP/MpmAnalysisWorker.h`: background worker currently owns MPM pitch analysis, BPM onset history/autocorrelation, and key/chroma candidate analysis.
+- `Source/DSP/GateListenStatistics.h`: fixed-capacity 6,000-frame worker-owned statistics; validates session/frame values and calculates percentile-based suggestions.
+- `Source/DSP/GateListenWorker.h`: dedicated JUCE worker consuming bounded begin/frame/finish events, with session generation invalidation and explicit failure publication.
+- `Source/DSP/MpmAnalysisWorker.h`: background worker owns MPM pitch analysis, BPM onset history/autocorrelation, and key/chroma candidate analysis.
 - `Source/DSP/SpscAudioFifo.h`: bounded SPSC FIFO with acquire/release publication and fixed storage.
-- `Source/PluginProcessor.cpp`: current GATE capture still performs statistical aggregation on the audio callback; SPOT sends bounded sample records to the worker and counts the capture duration on the audio thread.
-- `Source/PluginProcessor.h`: retains GATE capture accumulators/histogram as processor members.
-- `Tests/DSPFoundationTests.cpp`: covers MPM tones, silence/DC/non-finite rejection, median reset, SPOT pitch correction, stereo level ratio, and FIFO order/full/empty. It does not yet test the full one-minute LISTEN lifecycle, worker overload/session resets, GATE percentile correctness, or transport discontinuities.
+- `Source/PluginProcessor.cpp`: forms GATE 10 ms RMS/peak frames in the callback, counts the 60-second capture, and publishes frames; percentile calculations remain on the worker. SPOT sends bounded sample records to its worker and counts capture duration on the audio thread.
+- `Tests/DSPFoundationTests.cpp`: source includes GATE statistics/session tests and SPOT predictive/OLA/latency/formant/stereo coverage. The full suite has not been executed successfully in CI.
 
 ## Ordered implementation queue
 
