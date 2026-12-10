@@ -56,6 +56,14 @@ struct SpotProEngineTestAccess
     }
     static float sourcePeriod(const Engine& e) noexcept { return e.sourcePeriod_; }
     static std::size_t periodHistorySize(const Engine& e) noexcept { return e.periodPredictor_.size(); }
+    static void injectNotReadyRetries(Engine& e, int count) noexcept
+    {
+        e.testNotReadyRetriesRemaining_ = std::max(0, count);
+    }
+    static int remainingInjectedNotReadyRetries(const Engine& e) noexcept
+    {
+        return e.testNotReadyRetriesRemaining_;
+    }
     static void clearNextOutputSample(Engine& e) noexcept
     {
         const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
@@ -192,6 +200,43 @@ void testSpotPendingNotReadyRetryDoesNotConsumeEpoch()
     CHECK(Access::pendingSynthesisEpoch(engine) == pending + 180.0);
     CHECK(Access::applyDecision(engine, Access::accepted, 180.0f));
     CHECK(Access::pendingSynthesisEpoch(engine) == pending + 360.0);
+}
+
+void testSpotProductionSchedulerRetriesTransientNotReady()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 220.0f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Access::injectNotReadyRetries(engine, 8);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    for (int b = 0; b < 300; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    // The production scheduler must retry the same pending synthesis epoch
+    // after transient NotReady decisions and resume valid OLA output once the
+    // readiness gate clears. This exercises updatePitchMarksAndSchedule(),
+    // scheduleGrain(), and commitGrainDecision() together.
+    CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
+    CHECK(Access::hasPendingCurrentOla(engine));
 }
 
 void testSpotNotReadyThenDeadlineInvalidatesPendingEpoch()
@@ -2024,6 +2069,7 @@ int main()
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
+    testSpotProductionSchedulerRetriesTransientNotReady();
     testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
     testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
     testSpotOlaHoleCrossfade<128>();
