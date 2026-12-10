@@ -106,6 +106,7 @@ public:
         activeSmoother_.setCurrentAndTargetValue(1.0f);
         voicedSmoother_.setCurrentAndTargetValue(0.0f);
         wetAvailabilitySmoother_.setCurrentAndTargetValue(0.0f);
+        testNotReadyRetriesRemaining_ = 0;
     }
 
     int getLatencySamples() const noexcept { return latencySamples_; }
@@ -708,6 +709,14 @@ private:
 
     GrainDecision scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
     {
+        // Deterministic test seam for the transient source-readiness decision.
+        // It is zero in production and never changes causal validation.
+        if (testNotReadyRetriesRemaining_ > 0)
+        {
+            --testNotReadyRetriesRemaining_;
+            return GrainDecision::NotReady;
+        }
+
         const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
                                           static_cast<int>(inputRingSize_ / 3));
         // A causal 1.5-period grain spans [epoch - 1.5P, epoch]. With
@@ -771,6 +780,7 @@ private:
     std::vector<float> voicedDelay_;
     std::array<float, kMaxChannels> lastWetOutput_ {};
 
+    int testNotReadyRetriesRemaining_ = 0;
     float sourcePeriod_ = 200.0f;
     SpotPeriodPredictor periodPredictor_;
     float centsSmoothed_ = 0.0f;
