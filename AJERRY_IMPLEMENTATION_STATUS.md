@@ -1777,3 +1777,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Latest VST3 run for the starting head: `48560063227`. Both jobs (`Linux DSP tests and VST3 compile`, `build`) completed as failures with `steps: null`; GitHub returned no runner step or compiler/CTest logs. Requested a retry of failed jobs; GitHub accepted it. Acceptance is not a pass, and no build/test result is claimed.
 - Preserved the locked GUI, approximately 61 ms reported SPOT latency, CMake/Catch2 setup, and DSP signal chain. Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Keep full build + CTest at the final validation stage as agreed.
 - Next: inspect the retry attempt and continue only concrete regression-backed fixes. Do not treat dry fallback as wet-PSOLA coverage or mislabel runner-startup failures as source compilation failures.
+
+
+## Work-session checkpoint — 2026-12-10 (stale waveform epoch ring-read fix)
+
+- Found a concrete ring-lifetime defect in `SpotProEngine::findWaveformEpoch()`: its modulo-based sample accessor did not prove that the absolute search window was still resident in the input ring. After a long delay or discontinuity, stale physical slots could be interpreted as a fresh waveform epoch.
+- Added an absolute resident-window guard before reading the search interval or its interpolation neighbor. The search now rejects windows older than `sampleClock_ - inputRingSize_ + 1`, and rejects a right edge at or beyond the newest written sample because interpolation reads one additional sample.
+- Added `testSpotWaveformEpochRejectsOverwrittenRingSamples()`, which seeds populated ring slots, verifies an absolute stale window is rejected, and verifies a resident window remains searchable. Registered in the DSP foundation test executable.
+- Source commit: `aa235577e53a5aac3b7062c2d2b77d4616d9bca9`. Regression commit: `a8dda15147f73c3f56a40cf485d5698d7814fa89`.
+- The regression is saved to `main` but has **NOT BEEN COMPILED OR EXECUTED**. Full build + CTest remain deferred to the agreed final validation stage. The latest preceding CI jobs failed before runner allocation (`runner_id: 0`, `steps: null`); this is not a source compilation result.
+- No GUI, master-reference, CMake/Catch2, host latency, or signal-chain changes. The approximately 61 ms reported SPOT latency remains unchanged. Visual DAW-host and VST3/AAX acceptance remain NOT VERIFIED.
