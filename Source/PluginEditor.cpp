@@ -208,6 +208,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
     setSize(1000, 820);
+    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();
     spotListenButton.setLookAndFeel(&flatButtonLookAndFeel);
     spotListenButton.setClickingTogglesState(true);
     spotListenButton.getProperties().set(juce::Identifier("ajerryRoundListen"), true);
@@ -638,6 +639,7 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
                 if (const auto xml = state.createXml(); xml != nullptr && file.replaceWithText(xml->toString()))
                 {
                     currentPresetName = file.getFileNameWithoutExtension();
+                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);
                     presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");
                     repaint();
                 }

@@ -1470,6 +1470,12 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         return;
 
     restoredState.setProperty("stateVersion", currentStateVersion, nullptr);
+    auto restoredPresetName = sourceState.getProperty("presetName", "---").toString().trim();
+    if (restoredPresetName.isEmpty())
+        restoredPresetName = "---";
+    if (restoredPresetName.length() > 64)
+        restoredPresetName = restoredPresetName.substring(0, 64);
+    restoredState.setProperty("presetName", restoredPresetName, nullptr);
     parameters.replaceState(restoredState);
 }
 

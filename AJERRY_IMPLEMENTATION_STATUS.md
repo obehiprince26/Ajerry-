@@ -1952,3 +1952,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - VST3 run `48594265593` attempt 2 and locked-GUI run `48594265557` attempt 2 have now completed as failures. Their jobs still report `steps: null` and `logs_url: null`; no runner step, checkout, compiler, CTest, or GUI verification executed.
 - The AAX retry request for run `48572425455` was accepted, but the exposed job record also remains failed with no steps or logs. No AAX compile, package, or DigiShell check ran.
 - These results do not diagnose a source-code failure. The build/test and host-acceptance gates remain **NOT VERIFIED** pending a functioning Actions runner and actual DAW/audio validation.
+
+
+## Work-session checkpoint — 2026-12-10 (preset identity persistence)
+
+- Found a concrete state gap against the master preset requirement: named preset files stored `presetName`, but the processor's host-session `setStateInformation()` rebuilt APVTS state without restoring that root property. The editor also initialized its existing preset label to `---` unconditionally, so a DAW session restore could lose the displayed selected-preset identity even while all parameter values restored.
+- Updated the existing preset-save callback to retain the successful saved name in the APVTS root state; initialized the existing preset label from that restored metadata; and made processor host-state restoration carry a trimmed, bounded preset name (64 characters maximum), with `---` as the safe legacy/missing-name fallback.
+- Extended the existing parameter/state regression to verify named preset identity survives host-state round-trip and legacy state without a name falls back safely. No GUI layout, control, colour, label design, tab, DSP chain, CMake, or latency change was made. The existing label only reads the already-supported dynamic name.
+- Source/test changes are committed together. Build and CTest remain **NOT VERIFIED** until a GitHub Actions runner executes; recent Actions jobs have failed before any runner step, so this change is not represented as compiled or tested.

@@ -2535,12 +2535,14 @@ void testProcessorParameterAutomationAndStateRoundTrip()
         parameter->setValueNotifyingHost(stageParameterValues[i]);
     }
 
+    source.parameters.state.setProperty("presetName", "Vocal Clean v1", nullptr);
     juce::MemoryBlock state;
     source.getStateInformation(state);
     CHECK(state.getSize() > 0);
 
     AJERRYAudioProcessor restored;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(restored.parameters.state.getProperty("presetName").toString() == "Vocal Clean v1");
 
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
                    - 0.73f) < 0.01f);
@@ -2585,6 +2587,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     AJERRYAudioProcessor partialRestore;
     partialRestore.setStateInformation(partialBinary.getData(),
                                         static_cast<int>(partialBinary.getSize()));
+    CHECK(partialRestore.parameters.state.getProperty("presetName").toString() == "---");
     CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
                    - 0.42f) < 0.01f);
     CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::compRatio)->getValue()
