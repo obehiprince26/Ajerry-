@@ -771,9 +771,9 @@ void testSpotPredictiveUnvoicedNoiseKill()
     CHECK(!Access::hasPendingCurrentOla(engine));
 }
 
+template <double sampleRate>
 void testSpotRevoicingRequiresFreshPhaseReacquisition()
 {
-    constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 128;
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
@@ -2711,7 +2711,8 @@ int main()
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
-    testSpotRevoicingRequiresFreshPhaseReacquisition();
+    testSpotRevoicingRequiresFreshPhaseReacquisition<rate441>();
+    testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>();
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
