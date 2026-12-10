@@ -1427,6 +1427,53 @@ void testSpotStereoOlaUsesSharedScheduleAndWeight()
     CHECK(maximumChannelDifference < 1.0e-6f);
 }
 
+void testSpotGrainSchedulingAcrossInputRingWrap()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 220.0f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    // Write substantially more than one input-ring capacity. Invalid pitch
+    // telemetry keeps the production scheduler idle while the ring wraps.
+    for (int b = 0; b < 120; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        engine.processBlock(block, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    const auto sampleClock = Access::sampleClock(engine);
+    const auto outputClock = Access::outputClock(engine);
+    CHECK(sampleClock > 2 * Access::inputRingSize(engine));
+
+    const float period = static_cast<float>(sampleRate / inputHz);
+    const int halfLength = static_cast<int>(std::ceil(period * 0.75f));
+    const double sourceMark = static_cast<double>(sampleClock - 1);
+    const double synthesisCentre = static_cast<double>(
+        outputClock + 2 * halfLength + 8);
+
+    // The source taps straddle the physical ring boundary but remain inside
+    // the absolute-time residency window; OLA writes are safely in the future.
+    CHECK(Access::schedule(engine, sourceMark, period, synthesisCentre)
+          == Access::accepted);
+    CHECK(Access::hasPendingCurrentOla(engine));
+}
+
+
 void testSpotStereoOlaGapRecoversWithoutChannelSkew()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -2369,6 +2416,7 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
     testSpotEightPeriodPredictor();
     testSpotPredictiveOutlierRejection();
