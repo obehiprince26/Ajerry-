@@ -1668,3 +1668,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Added a regression proving the largest representable double sample-rate input immediately below the (2^{64})-sample boundary remains accepted, while the boundary itself is rejected.
 - Commits: `c27365cfa87b2944a5afb824783fab67e27e7e80` (implementation) and `e4a633e3c05295718e3da0df0ba504af71cb012e` (regression).
 - Source-level checks only; full compilation and CTest remain reserved for final validation.
+
+
+## Work-session checkpoint — 2026-12-10 (parallel remaining-work pass)
+
+- Re-fetched the live `main` branch and re-audited the current SPOT engine, DSP regression source, and implementation status before taking action. The confirmed remaining acceptance items are: coverage-preserving PSOLA recovery under repeated deadline misses; wet-OLA coverage proof distinct from latency-aligned dry fallback; complete build + CTest; VST3/AAX packaging; locked-GUI verification; and DAW-host/audio-quality acceptance.
+- Confirmed the SPOT engine and DSP test files are unchanged during this pass. Existing source-level regressions cover NotReady retries, missed-deadline re-anchoring, ring wrap, predictor leap rejection, OLA-hole dry crossfade, latency alignment, formant/transient, and stereo cases. These have not been executed by a successful project build/CTest in this session.
+- Confirmed latest main before this checkpoint: `08d5aec391811c7986bd155c37ffb1fb70a14a0d`. The current host-reported SPOT latency remains approximately 61 ms at the 45 Hz boundary. No latency, GUI, CMake, Catch2, or signal-chain changes were made.
+- In parallel, requested GitHub to rerun failed jobs for VST3 build run `48553895915`, locked-GUI run `48553896517`, and AAX run `48553846794`. GitHub accepted all three rerun requests. Their new attempt results must be inspected; acceptance of a rerun request is not a passing build or test.
+- No speculative PSOLA replacement grain was added: a safe recovery design must establish a resident causal source span, future un-emitted output interval, and valid phase anchor. Existing dry fallback is continuity protection and is not evidence of continuous wet OLA coverage.
+- Validation remains NOT VERIFIED until a real runner executes the jobs and produces compiler/test/GUI logs. Full build + CTest remain deferred to the final validation stage.
+- Next actions: inspect all three rerun attempts; independently continue the remaining GUI/host and DSP acceptance audits; implement only a reviewed, testable coverage-preserving recovery design; save each concrete change to `main` and verify the resulting commit before advancing.
