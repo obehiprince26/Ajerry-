@@ -6,6 +6,7 @@
 #include "../Source/DSP/EqListenWorker.h"
 #include "../Source/DSP/SpscAudioFifo.h"
 #include "../Source/DSP/SpotProEngine.h"
+#include "../Source/DSP/SpotPeriodPredictor.h"
 #include "../Source/DSP/StereoAnalysis.h"
 #include "../Source/DSP/TransportDiscontinuityTracker.h"
 #ifndef JucePlugin_Name
@@ -1802,6 +1803,41 @@ void testProcessorParameterAutomationAndStateRoundTrip()
 
 } // namespace
 
+void testSpotEightPeriodPredictor()
+{
+    using Predictor = ajerry::dsp::SpotPeriodPredictor;
+    Predictor predictor;
+
+    CHECK(predictor.observe(200.0f));
+    CHECK(predictor.observe(202.0f));
+    CHECK(predictor.observe(198.0f));
+    CHECK(predictor.observe(201.0f));
+    CHECK(predictor.observe(199.0f));
+    CHECK(predictor.observe(200.0f));
+    CHECK(predictor.observe(203.0f));
+    CHECK(predictor.observe(197.0f));
+    CHECK(predictor.size() == Predictor::historyCapacity);
+    CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 1.0f);
+
+    // Five consecutive octave-like outliers cannot poison the accepted median.
+    for (int i = 0; i < 5; ++i)
+    {
+        CHECK(!predictor.observe(100.0f));
+        CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 1.0f);
+    }
+
+    // Six mutually consistent observations confirm a genuine rapid leap.
+    CHECK(predictor.observe(100.0f));
+    CHECK(std::abs(predictor.value(0.0f) - 100.0f) < 0.01f);
+    CHECK(predictor.size() == 1);
+
+    predictor.reset();
+    CHECK(predictor.size() == 0);
+    CHECK(!predictor.observe(std::numeric_limits<float>::quiet_NaN()));
+    CHECK(!predictor.observe(0.0f));
+    CHECK(predictor.size() == 0);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -1834,6 +1870,7 @@ int main()
     testSpotScaleQuantization();
     testSpotGrainValidator();
     testSpotScheduleGrainDecisionPropagation();
+    testSpotEightPeriodPredictor();
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();

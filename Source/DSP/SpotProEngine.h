@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include "SpotPeriodPredictor.h"
 
 #include <algorithm>
 #include <array>
@@ -91,6 +92,7 @@ public:
         outputClock_ = 0;
         centsSmoothed_ = 0.0f;
         sourcePeriod_ = sampleRate_ / 220.0f;
+        periodPredictor_.reset();
         reacquisitionObservations_ = 0;
         expectedAnalysisMark_ = 0.0;
         previousSourceMark_ = 0.0;
@@ -171,6 +173,9 @@ public:
             && std::isfinite(clarity) && clarity >= minimumClarity
             && detectedHz >= minimumFrequencyHz && detectedHz <= maximumFrequencyHz;
 
+        if (!voiced)
+            periodPredictor_.reset();
+
         // Parameter automation/state restoration can supply non-finite values.
         // std::clamp does not sanitize NaN, so validate before smoothing.
         const float amountTarget = std::isfinite(amountPercent)
@@ -208,6 +213,8 @@ public:
         const float sourcePeriodCoefficient = 1.0f - std::exp(
             -1.0f / static_cast<float>(sampleRate_ * 0.010));
 
+        bool periodObservationMade = false;
+
         for (int i = 0; i < samples; ++i)
         {
             const float amount = amountSmoother_.getNextValue();
@@ -235,7 +242,25 @@ public:
             if (locallyVoiced)
             {
                 centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
-                sourcePeriod_ += (targetSourcePeriod - sourcePeriod_) * sourcePeriodCoefficient;
+
+                // Publish one period observation per host block. The estimator
+                // uses the median of eight accepted observations and requires
+                // six consistent observations before accepting a genuine leap.
+                if (!periodObservationMade)
+                {
+                    periodPredictor_.observe(targetSourcePeriod);
+                    periodObservationMade = true;
+                }
+
+                const float predictedPeriod = periodPredictor_.value(sourcePeriod_);
+                // Limit movement to 5% per 10 ms of audio, expressed as a
+                // per-sample bound so changing DAW block sizes cannot change
+                // the predictor's response rate.
+                const float maximumStep = sourcePeriod_
+                    * (std::pow(1.05f, 1.0f / static_cast<float>(sampleRate_ * 0.010)) - 1.0f);
+                const float delta = std::clamp(predictedPeriod - sourcePeriod_,
+                                               -maximumStep, maximumStep);
+                sourcePeriod_ += delta;
             }
             else
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
@@ -725,6 +750,7 @@ private:
     std::array<float, kMaxChannels> lastWetOutput_ {};
 
     float sourcePeriod_ = 200.0f;
+    SpotPeriodPredictor periodPredictor_;
     float centsSmoothed_ = 0.0f;
     double expectedAnalysisMark_ = 0.0;
     double previousSourceMark_ = 0.0;
