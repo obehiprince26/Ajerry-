@@ -2123,3 +2123,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - Prepared PSOLA latency remains approximately 61 ms at 48 kHz (and the corresponding rate-scaled value at 44.1 kHz). The host delay must not be lowered independently of the causal source-readiness and OLA deadline design. A lower-latency redesign still requires a proven predictor/source-tap schedule, continuous OLA coverage, and measured wet/dry alignment.
 - Remaining acceptance gates, all NOT VERIFIED: successful CI runner startup; full final build and CTest; VST3 and AAX artifacts / DigiShell; rendered GUI verification; DAW-host integration; measured wet latency and vocal audio-quality acceptance.
 - Next action: restore or diagnose GitHub Actions runner startup using repository Actions configuration/administration access; then use actual compiler/test diagnostics to complete fixes and run the final validation gate. Do not claim a build/test pass from empty jobs.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel workstreams)
+
+- In parallel, re-fetched the current main CI runs, branch list, VST3 build workflow, locked-GUI workflow, AAX workflow, CMake configuration, SPOT engine/predictor, and DSP regression source.
+- Confirmed the branch listing still contains only `main`.
+- Latest inspected VST3/DSP run `48668234845`, locked-GUI run `48668234939`, and AAX run `48595645152` each have completed-failure jobs with `steps: null` and `logs_url: null`. No runner step, checkout, compiler, CTest, GUI verification, AAX packaging, or DigiShell validation ran. This is not a C++ compiler/test diagnostic.
+- The three workflows contain build/test/verification commands and use hosted runners; the fetched definitions do not establish a workflow syntax defect. The immediate blocker is job/runner startup, which cannot be repaired responsibly by changing DSP or GUI source.
+- Source inspection reconfirmed the existing fixed-storage predictor and causal PSOLA scheduler, plus C++20 / CTest registration. The prepared PSOLA latency remains approximately 61 ms at 48 kHz. No predictive lower-latency implementation or measured audio acceptance is established.
+- No production DSP, processor, GUI, CMake, or workflow source was changed. The locked editor layout remains untouched. No source change was justified without an actionable runner diagnostic.
+- Still NOT VERIFIED: successful Actions runner allocation; full build and CTest; VST3/AAX artifacts; DigiShell result; rendered GUI/DAW-host verification; measured wet latency and vocal-quality acceptance.
+- Next concrete step is to restore GitHub Actions job execution or provide a working build runner/environment. Once actual steps/logs exist, address compiler and test failures together, then complete packaging and host/audio acceptance. Do not lower the reported latency until the predictive source/deadline design and measured output prove it.
