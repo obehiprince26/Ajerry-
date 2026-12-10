@@ -2003,3 +2003,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-read the production engine and DSP regression registrations. No new safely actionable defect was established from source inspection alone. No speculative real-time DSP edit was made.
 - Current latency remains the causal prepared value derived from the 45 Hz minimum period and epoch-search bound (about 61 ms at 48 kHz). This cannot safely be reduced by changing only the host-reported number. A shorter-latency redesign still requires proof of source availability, continuous OLA coverage, bounded scheduling, and measured wet audio.
 - Full build + CTest, VST3/AAX packaging, DigiShell, GUI rendering, DAW-host verification, and measured audio/latency acceptance remain **NOT VERIFIED**. The immediate blocker is the GitHub Actions runner/job startup producing no steps or logs.
+
+
+## Work-session checkpoint — 2026-12-10 (GATE LISTEN and latest CI audit)
+
+- Re-read the current GATE LISTEN implementation on `main`: `GateListenStatistics.h`, `GateListenWorker.h`, the processor capture path, and registered DSP regressions.
+- Confirmed at source level that the callback forms bounded 10 ms RMS/linked-peak frames; the dedicated worker owns the 6,000-frame / 60-second session, percentile sorting, and advisory suggestions. The 10th-percentile RMS determines the noise-floor estimate; the 90th-percentile linked peak contributes to the RANGE suggestion. Suggestions do not write the user's GATE parameters. Regression cases are registered for sample-rate conversion, percentile behavior, session isolation, worker event protocol, queue overflow, and cancellation.
+- These are source-level findings only. The worker lifecycle, queue-overload behavior under a real host, and the full 60-second capture are still NOT VERIFIED by an executed test run.
+- Verified repository branch listing: `main` is the only branch returned.
+- Checked the workflows triggered by the latest documentation checkpoint commit `6e4506aa70be2e3a8ad6138f05941853e11b60c7`: locked-GUI run `48667166004` and VST3 run `48667166293` both failed. Their job-step endpoints returned empty step arrays and their log blobs were unavailable (404 BlobNotFound). No checkout, compiler, CTest, or GUI validation ran. These failures still provide no C++ diagnostic. AAX was not triggered by that documentation-only commit.
+- The locked-GUI workflow was updated in commit `edf50d0e75ceaa0af1c483f5c87e15ab50d474f7` to permit only the two approved preset-name persistence lines in `PluginEditor.cpp`, while keeping `PluginEditor.h` byte-for-byte locked. This is a workflow policy change, not a GUI redesign.
+- No production source edit is justified by these results. Keep the master GUI locked and the approximately 61 ms causal SPOT latency unchanged until a lower-latency source/deadline design is proven and measured.
+- Remaining acceptance gates: functioning Actions runner with usable logs; final full build + CTest; VST3/AAX artifacts and DigiShell; locked-GUI rendered verification; DAW-host integration; measured wet latency and audio-quality acceptance. All remain NOT VERIFIED.
