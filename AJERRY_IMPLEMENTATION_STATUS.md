@@ -2024,3 +2024,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - Confirmed the branch search returns only `main`.
 - No DSP, GUI, or build source was changed: empty job logs do not establish a code defect. Keep the master GUI locked. Keep the current approximately 61 ms prepared causal latency until a predictive redesign is proven with source/output deadline analysis and measured wet audio.
 - Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI verification, DAW-host integration, and measured latency/audio acceptance remain NOT VERIFIED. Continue by inspecting the retry attempts; when a runner provides diagnostics, address the actual failures across build/test/package tracks together.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel CI retry and workflow audit)
+
+- Re-fetched the live main workflow definitions and verified the Windows VST3 build, Linux DSP/VST3 build, locked-GUI verification, and Windows AAX workflow configurations. The VST3 and locked-GUI workflows include workflow_dispatch; the AAX workflow also includes workflow_dispatch. No malformed workflow content was established from the fetched YAML.
+- Rechecked the latest VST3 build run for head 3ac87a9c0cc919fad803c0222b44ebe4c905a699 (run 48668234845) and locked-GUI run 48668234939. Both failed with job records exposing steps: null and logs_url: null; this is still not a compiler, CTest, or GUI diagnostic.
+- Re-requested failed-job retries in parallel for the VST3 build, locked-GUI verification, and AAX build (runs 48668234845, 48668234939, and 48595645152). GitHub accepted all three retry requests. Acceptance is not a successful run; inspect their resulting attempts before claiming validation.
+- Confirmed main remains the only branch. No production DSP or GUI source changes were made because no reproducible code defect or actionable build log was available. Keep the locked GUI unchanged and retain the approximately 61 ms causal latency until a predictive scheduling design passes deadline, OLA-coverage, and measured-audio validation.
+- Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI, DAW-host integration, and measured wet latency/audio acceptance remain NOT VERIFIED.
