@@ -2135,3 +2135,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - No production DSP, processor, GUI, CMake, or workflow source was changed. The locked editor layout remains untouched. No source change was justified without an actionable runner diagnostic.
 - Still NOT VERIFIED: successful Actions runner allocation; full build and CTest; VST3/AAX artifacts; DigiShell result; rendered GUI/DAW-host verification; measured wet latency and vocal-quality acceptance.
 - Next concrete step is to restore GitHub Actions job execution or provide a working build runner/environment. Once actual steps/logs exist, address compiler and test failures together, then complete packaging and host/audio acceptance. Do not lower the reported latency until the predictive source/deadline design and measured output prove it.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel CI and release-workflow correction)
+
+- Updated `.github/workflows/publish-aax-release.yml` in commit `6869779b4f9327c1cc9fe80dae77e6cb2ab4ab6d`.
+- Removed the hard-coded historical AAX run ID and fixed release tag. The publisher is now manual-dispatch only, finds a successful `build-aax.yml` run whose source SHA exactly matches current `main`, downloads that run's AAX artifact, and creates a run-specific release tag. It fails closed if no matching successful build exists.
+- Verified the new workflow file and commit are present on `main`. This is a source/configuration correction; the publishing workflow itself has not been executed.
+- Parallel CI diagnosis: latest VST3, locked-GUI, and AAX jobs still report completed failure with null/empty steps and no runner execution. No compiler, CTest, packaging, or DigiShell result exists. Retrying cannot substitute for a functioning Actions runner.
+- No DSP, processor, or editor GUI source was changed. The locked GUI remains untouched. Prepared PSOLA latency remains approximately 61 ms at 48 kHz; no latency reduction is claimed.
+- Still NOT VERIFIED: hosted runner startup; full build and CTest; VST3/AAX artifacts; DigiShell; rendered GUI/DAW host; measured wet latency and audio-quality acceptance.
