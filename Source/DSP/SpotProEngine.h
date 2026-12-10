@@ -440,6 +440,14 @@ private:
         if (last < first || last - first > 512)
             return false;
 
+        // The modulo ring accessor is intentionally unchecked for real-time
+        // reads. Reject a search window whose samples have already been
+        // overwritten, rather than treating unrelated newer audio as an epoch.
+        const auto oldestInputSample = sampleClock_
+                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
+        if (first < oldestInputSample || last >= sampleClock_)
+            return false;
+
         float bestValue = -std::numeric_limits<float>::max();
         std::int64_t bestIndex = -1;
         for (auto index = first; index <= last; ++index)
