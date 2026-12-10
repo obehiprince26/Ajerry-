@@ -55,6 +55,10 @@ struct SpotProEngineTestAccess
         return false;
     }
     static float sourcePeriod(const Engine& e) noexcept { return e.sourcePeriod_; }
+    static float wetAvailability(const Engine& e) noexcept
+    {
+        return e.wetAvailabilitySmoother_.getCurrentValue();
+    }
     static std::size_t periodHistorySize(const Engine& e) noexcept { return e.periodPredictor_.size(); }
     static void injectNotReadyRetries(Engine& e, int count) noexcept
     {
@@ -900,6 +904,78 @@ void testSpotPsolaLowF0Boundary()
     CHECK(std::abs(measuredHz - expectedHz) < 1.5f);
     for (int i = begin; i < end; ++i)
         CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
+}
+
+template <double sampleRate>
+void testSpotWetAndDryShareReportedLatency()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 220.0f;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.5);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    const int latency = engine.getLatencySamples();
+    juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> input(static_cast<std::size_t>(totalSamples), 0.0f);
+    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
+    double phase = 0.0;
+    int wetBlocks = 0;
+    int comparedSamples = 0;
+    double crossEnergy = 0.0;
+    double inputEnergy = 0.0;
+    double outputEnergy = 0.0;
+
+    // A3 is in the A-major scale, so this exercises the wet PSOLA path at a
+    // unity pitch ratio while retaining the exact same host-reported delay.
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            const float value = 0.5f * std::sin(static_cast<float>(phase));
+            input[static_cast<std::size_t>(offset + i)] = value;
+            block.setSample(0, i, value);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 9, 0, false);
+        const bool wetActive = Access::wetAvailability(engine) > 0.95f;
+        if (wetActive)
+            ++wetBlocks;
+
+        for (int i = 0; i < count; ++i)
+        {
+            const int absolute = offset + i;
+            const float value = block.getSample(0, i);
+            CHECK(std::isfinite(value));
+            output[static_cast<std::size_t>(absolute)] = value;
+
+            if (wetActive && absolute >= latency + static_cast<int>(sampleRate * 0.75)
+                && absolute < totalSamples - blockSize)
+            {
+                const float reference = input[static_cast<std::size_t>(absolute - latency)];
+                crossEnergy += static_cast<double>(value) * reference;
+                inputEnergy += static_cast<double>(reference) * reference;
+                outputEnergy += static_cast<double>(value) * value;
+                ++comparedSamples;
+            }
+        }
+    }
+
+    const double normalizer = std::sqrt(inputEnergy * outputEnergy);
+    CHECK(wetBlocks > 10);
+    CHECK(comparedSamples > static_cast<int>(sampleRate * 0.5));
+    CHECK(normalizer > 1.0e-9);
+    const double correlation = crossEnergy / normalizer;
+    CHECK(correlation > 0.97);
 }
 
 template <double sampleRate, int blockSize>
@@ -2229,6 +2305,8 @@ int main()
     testSpotPsolaPitchCorrection<512>();
     testSpotPsolaLowF0Boundary<rate441>();
     testSpotPsolaLowF0Boundary<rate48>();
+    testSpotWetAndDryShareReportedLatency<rate441>();
+    testSpotWetAndDryShareReportedLatency<rate48>();
     testSpotFixedLatency<rate441, 64>();
     testSpotFixedLatency<rate441, 128>();
     testSpotFixedLatency<rate441, 256>();
