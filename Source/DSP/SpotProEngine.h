@@ -213,7 +213,8 @@ public:
         const float sourcePeriodCoefficient = 1.0f - std::exp(
             -1.0f / static_cast<float>(sampleRate_ * 0.010));
 
-        bool periodObservationMade = false;
+        const auto periodObservationInterval = std::max<std::int64_t>(
+            1, static_cast<std::int64_t>(std::llround(sampleRate_ * 0.010)));
 
         for (int i = 0; i < samples; ++i)
         {
@@ -246,11 +247,8 @@ public:
                 // Publish one period observation per host block. The estimator
                 // uses the median of eight accepted observations and requires
                 // six consistent observations before accepting a genuine leap.
-                if (!periodObservationMade)
-                {
+                if (sampleClock_ % periodObservationInterval == 0)
                     periodPredictor_.observe(targetSourcePeriod);
-                    periodObservationMade = true;
-                }
 
                 const float predictedPeriod = periodPredictor_.value(sourcePeriod_);
                 // Limit movement to 5% per 10 ms of audio, expressed as a
