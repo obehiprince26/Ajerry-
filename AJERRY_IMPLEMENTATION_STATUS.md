@@ -1879,3 +1879,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - The VST3 workflow runs Windows and Linux C++20 builds plus DSP tests/CTest; the AAX workflow includes SDK retrieval, AAX packaging, and DigiShell validation. Their execution remains blocked until Actions allocates a functioning runner.
 - Preserved the approximately 61 ms reported SPOT latency, the locked GUI, CMake/Catch2 configuration, and signal-chain order. Full build + CTest remain deferred to the final validation stage. VST3/AAX artifacts, DigiShell, rendered GUI, DAW-host integration, and real audio-quality acceptance remain **NOT VERIFIED**.
 - Next: inspect all retry attempts; continue regression-backed changes only if a concrete defect is established. Restore a functioning Actions runner path, then run the final full build + CTest and complete VST3/AAX/host acceptance.
+
+
+### CI retry outcome — 2026-12-10 (checkpoint `7744c51`)
+
+- The VST3 rerun `48587131168` failed in both jobs and the locked-GUI rerun `48587130926` failed. The job records contain `steps: null` and `logs_url: null`; no checkout, runner step, compiler, CTest, artifact, or GUI command ran.
+- The AAX failed-job retry on run `48572425455` also completed as a failure; its job record has `steps: null` and `logs_url: null`. No AAX compile, packaging, or DigiShell validation ran.
+- These retry outcomes provide no source-level compiler/test diagnostics. They confirm that the present blocker is GitHub Actions execution/runner startup, not an identified C++ failure. Do not alter source or workflow configuration to disguise this infrastructure failure.
+- Current acceptance state remains **NOT VERIFIED** for full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI, DAW-host integration, and real audio quality. Keep the approved GUI and approximately 61 ms reported SPOT latency unchanged until valid test/host evidence supports a change.
