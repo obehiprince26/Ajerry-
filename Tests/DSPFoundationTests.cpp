@@ -116,6 +116,7 @@ void testSpotOlaHoleCrossfade()
 {
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
+    CHECK(Engine::kWetThreshold == 1.0e-5f);
     constexpr double sampleRate = 48000.0;
     constexpr float inputHz = 233.0819f;
 
