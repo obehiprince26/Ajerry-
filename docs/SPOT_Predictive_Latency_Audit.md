@@ -128,3 +128,11 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - Existing coverage remains in place for 45 Hz low-F0 operation, pitch correction, formant envelope, transient pass-through, stereo anti-phase preservation, fixed dry impulse latency across 44.1/48 kHz and block sizes 64/128/256/512, and finite bypass/invalid-control output.
 - Test source committed on `main` as `5ade9124a967b87d003d9d3e226649b180d49fbb` (wet/dry latency alignment) and `53846483d1fbeb3a0824117bfc3ac3880fd4fed5` (headroom quality coverage).
 - Validation is source-level only. No compilation or DSP test execution is claimed; full JUCE/VST3 build and CTest remain deferred to final validation. The new correlation/headroom thresholds must be confirmed by that execution before Batch 3 can be marked runtime-verified.
+
+
+## Next DSP batch — transport bounds and GATE capture-rate safety — 2026-12-10
+- Hardened `TransportDiscontinuityTracker::observe()` against signed 64-bit overflow when computing the expected next sample position and its ±1 tolerance. The expected position and tolerance bounds now saturate at `int64_t` limits. Added minimum/maximum boundary regressions in `testTransportDiscontinuityTracker()`.
+- Hardened `GateListenStatistics::captureSamples()` and `samplesPerFrame()`: reject non-positive, NaN, infinite, and out-of-representable-range sample rates before converting floating-point values to unsigned integers. The calculation uses a `long double` intermediate and explicit destination bounds.
+- Added `testGateListenSampleRateConversionBounds()` for normal 44.1/48 kHz values, zero/negative rates, NaN, infinity, and oversized rates.
+- Transport changes were committed on `main` in the preceding transport-boundary update; GATE rate conversion changes committed as `23e9096ac7ba0ba29c4086640386c59a0049acfa` and its regression as `68240a3be409ec652cadfc92f374744017adad34`.
+- Source-level checks only; compilation and test execution remain NOT VERIFIED. No GUI, CMake, Catch2 configuration, host latency, or DSP signal-chain changes were made. Continue with the next small DSP utility/worker checks; run full build and CTest only once at final validation.
