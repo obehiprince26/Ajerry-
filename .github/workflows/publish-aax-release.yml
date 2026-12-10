@@ -1,10 +1,6 @@
 name: Publish validated AJERRY AAX release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/publish-aax-release.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,24 +11,42 @@ jobs:
   publish-aax:
     runs-on: windows-2022
     steps:
-      - name: Download verified AAX artifact
+      - name: Find successful AAX build for current main
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 45813852375 --repo $env:GITHUB_REPOSITORY --name AJERRY-AAX --dir "$env:RUNNER_TEMP\AJERRY-AAX"
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or -not $head) { throw "Could not resolve current main commit." }
+
+          $runsJson = gh run list --repo $env:GITHUB_REPOSITORY --workflow build-aax.yml --branch main --status success --limit 50 --json databaseId,headSha
+          if ($LASTEXITCODE -ne 0) { throw "Could not list successful AAX workflow runs." }
+          $runs = @($runsJson | ConvertFrom-Json)
+          $run = $runs | Where-Object { $_.headSha -eq $head } | Select-Object -First 1
+          if (-not $run) {
+            throw "No successful, DigiShell-validated AAX build exists for current main ($head). Run build-aax.yml successfully first."
+          }
+
+          $runId = [string]$run.databaseId
+          gh run download $runId --repo $env:GITHUB_REPOSITORY --name AJERRY-AAX --dir "$env:RUNNER_TEMP\AJERRY-AAX"
+          if ($LASTEXITCODE -ne 0) { throw "Could not download AJERRY-AAX artifact from run $runId." }
+
           $plugin = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\AJERRY-AAX" -Directory -Filter "*.aaxplugin" -Recurse | Select-Object -First 1
-          if (-not $plugin) { throw "Validated .aaxplugin bundle not found in run 45813852375 artifact." }
+          if (-not $plugin) { throw "Validated .aaxplugin bundle not found in run $runId artifact." }
+
           $asset = Join-Path $env:RUNNER_TEMP "AJERRY-AAX-validated.zip"
           Compress-Archive -LiteralPath $plugin.FullName -DestinationPath $asset -CompressionLevel Optimal
           if (-not (Test-Path $asset)) { throw "AAX release archive was not created." }
+
           "AAX_ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AAX_RUN_ID=$runId" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AAX_SOURCE_SHA=$head" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Publish dedicated AJERRY AAX release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "ajerry-aax-2026.11.26"
-          gh release create $tag "$env:AAX_ASSET#AJERRY AAX (DigiShell validated)" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "AJERRY AAX — DigiShell Validated" --notes "Validated AJERRY AAX plugin bundle. Built from commit 460c589a359c40d200b6dc5aad3884e542722655. DigiShell AAX Validator reported E_COMPLETED_PASS (1/1)."
-          if ($LASTEXITCODE -ne 0) { throw "GitHub release creation or AAX asset upload failed." }
+          $tag = "ajerry-aax-$env:AAX_RUN_ID"
+          gh release create $tag "$env:AAX_ASSET#AJERRY AAX (DigiShell validated)" --repo $env:GITHUB_REPOSITORY --target $env:AAX_SOURCE_SHA --title "AJERRY AAX — DigiShell Validated (Run $env:AAX_RUN_ID)" --notes "Validated AJERRY AAX plugin bundle. DigiShell validation passed in successful build-aax.yml run $env:AAX_RUN_ID. Source commit: $env:AAX_SOURCE_SHA."
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation or AAX asset upload failed." }
