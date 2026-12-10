@@ -255,10 +255,13 @@ public:
 
             const float ratio = std::pow(2.0f, std::clamp(centsSmoothed_ * amount,
                                                          -1200.0f, 1200.0f) / 1200.0f);
-            const float synthesisPeriod = getSelectedPeriod() / std::max(0.5f, ratio);
+            // Select the authoritative source period once for this sample;
+            // use that same value for both the synthesis hop and epoch search.
+            const float selectedPeriod = getSelectedPeriod();
+            const float synthesisPeriod = selectedPeriod / std::max(0.5f, ratio);
 
             if (shouldSchedule)
-                updatePitchMarksAndSchedule(mono, synthesisPeriod);
+                updatePitchMarksAndSchedule(mono, selectedPeriod, synthesisPeriod);
 
             // Read the fixed-latency dry path and the already scheduled OLA
             // output at the same output time. This keeps bypass transitions
@@ -472,9 +475,9 @@ private:
             static_cast<float>(sampleRate_ / minimumFrequencyHz));
     }
 
-    void updatePitchMarksAndSchedule(float /*mono*/, float synthesisPeriod) noexcept
+    void updatePitchMarksAndSchedule(float /*mono*/, float period,
+                                      float synthesisPeriod) noexcept
     {
-        const float period = getSelectedPeriod();
 
         const int radius = std::clamp(static_cast<int>(std::lround(period * 0.12f)), 2, 256);
 
