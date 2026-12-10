@@ -83,3 +83,17 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - This checkpoint deliberately changes no scheduler source and adds no claim of completed latency/quality acceptance. The available source evidence is insufficient to choose a replacement source mark safely after a missed deadline.
 - The next code change must be a separately reviewed state-machine implementation plus focused tests for the contract above. Keep GUI, CMake, Catch2 configuration, signal-chain order, and the approximately 61 ms host latency unchanged.
 - Full project build and CTest remain deferred to final validation; Actions must first allocate a real runner and provide actual logs. Compilation, CTest, plugin packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED.
+
+
+## Work-session engineering checkpoint — 2026-12-10 (missed-deadline recovery change)
+
+### Source change committed to main
+- Updated `SpotProEngine::updatePitchMarksAndSchedule()` so any bounded catch-up skip caused by an already-passed output deadline invalidates the current source-phase anchor and exits scheduling. It no longer advances the synthesis cursor and then selects a nearby old source mark as if phase continuity were proven.
+- Updated grain-decision handling so both `OutOfRange` and `TooLate` invalidate source-mark continuity and restart the six-interval reacquisition path. `NotReady` still retains the same pending synthesis epoch for retry; `Accepted` remains the only decision that commits a grain and advances the synthesis cursor.
+- The existing dry path, wet-availability crossfade, OLA generation tagging, fixed host latency, GUI, CMake, Catch2 configuration, and signal-chain order were not changed.
+- Commits on `main`: catch-up deadline re-anchor `e7f924ecf290780dcb165c00b5045e977f7a6ce3`; explicit `TooLate` phase-loss handling `457c20da933deaf2b62f61de44eebe0d1d2cf6a7`.
+
+### Validation and remaining gates
+- Source change is committed; it has **not** yet been compiled or exercised by DSP tests. Do not treat this as a verified runtime fix.
+- Add/run focused adversarial tests for repeated deadline misses, `NotReady` retry without duplicate/consumed epochs, ring-wrap expiry, fresh-anchor reacquisition, and stereo coherence.
+- Full project build and CTest remain deferred to final validation. Existing hosted Actions runner-allocation failures remain a separate infrastructure blocker; inspect the workflow for the new source commits before claiming any result.
