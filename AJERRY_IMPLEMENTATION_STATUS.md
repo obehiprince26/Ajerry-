@@ -1920,3 +1920,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - Reviewed the current VST3, locked-GUI, and AAX workflows. The latest VST3 run `48587706503` and locked-GUI run `48587705924` both failed with job records containing `steps: null` and `logs_url: null`; no runner step, checkout, compiler, CTest, or GUI check executed. Requested failed-job retries for both, and for the latest AAX run `48572425455`; GitHub accepted all three retry requests. Retry acceptance is not a successful build/test.
 - Preserved the approximately 61 ms reported SPOT latency, locked GUI, CMake/Catch2 configuration, and signal-chain order. No full build or CTest was run in this pass. Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI, DAW-host integration, and real audio-quality acceptance remain **NOT VERIFIED**.
 - Next: inspect the accepted retry attempts. If a runner starts, complete the agreed final full build + CTest and packaging validation; otherwise the Actions runner/account execution path remains the blocker. Continue production changes only when a concrete defect is demonstrated.
+
+
+### CI retry outcome — 2026-12-10 (parallel checkpoint)
+
+- The VST3 retry for run `48587706503` completed as failed in both jobs; the locked-GUI retry for run `48587705924` also failed. All job records still have `steps: null` and `logs_url: null`. The AAX retry request for run `48572425455` likewise exposes a failed job with no steps or logs.
+- No runner step, checkout, compiler, CTest, GUI check, VST3 artifact upload, AAX packaging, or DigiShell validation executed. These retries therefore still provide no source-level diagnostic and do not establish a code/test failure.
+- The status document update is saved on `main` as commit `5e688e86e47e0b64be87d2da0c6987c070fc8935`. All engineering/host acceptance gates remain **NOT VERIFIED** until a functioning runner and DAW-host validation are available.
