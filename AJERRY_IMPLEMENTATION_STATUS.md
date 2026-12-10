@@ -1566,3 +1566,21 @@ The requested GUI pass was reviewed as one eight-page system against
 - Added direct regression coverage for accepted, not-ready, expired-source, and too-late grain decisions. Removed a duplicate reacquisition-counter reset in `reset()`.
 - This is a bounded scheduler-safety correction, not proof of hole-free OLA coverage or predictive low latency. The current approximately 61 ms host latency remains unchanged.
 - Build/CTest and audio/DAW acceptance remain NOT VERIFIED: the latest Actions runs on the preceding head failed before runner allocation (runner ID 0, zero steps). Do not claim compile or test success until a real runner executes.
+
+
+
+## Work session checkpoint — 2026-12-10 12:25 UTC
+
+### SPOT period-prediction batch saved to main
+- Added `Source/DSP/SpotPeriodPredictor.h`, a fixed-storage predictor using the median of up to eight accepted source-period observations.
+- Period candidates more than 12% from the established median are held outside the accepted history. Six mutually consistent observations are required before treating a sustained rapid pitch change as genuine and replacing the old history.
+- Integrated the predictor into `SpotProEngine`. Unvoiced/invalid telemetry clears predictor history. The source-period slew is limited to 5% per 10 ms of audio using a per-sample bound, and new observations are taken on a fixed 10 ms sample-clock cadence so host block size does not change the observation rate.
+- Added deterministic predictor tests for the eight-period median, five rejected outliers, six-observation leap confirmation, reset, NaN, and non-positive input.
+- Preserved the existing fixed host latency calculation, `kWetThreshold = 1.0e-5f`, locked GUI, CMake, Catch2, and signal-chain order.
+- Commits: `5346c2d` (predictor and tests), `269442b` (block-size-independent observation cadence), `c1dba4f` (remove superseded smoother).
+- GitHub Actions runs for the predictor commit failed with no usable step records/logs. Compilation and CTest remain NOT VERIFIED; do not describe these tests as passing until a runner executes them.
+
+### Next batch — latency and audio-quality validation
+- Keep the current truthful fixed host latency unchanged. Do not reduce the reported latency based on the predictor alone.
+- Continue the scheduler audit for causal source residency, output deadlines, guaranteed OLA coverage through catch-up, transient/onset handling, rapid-leap recovery, and phase-continuous fallback.
+- No GUI changes. Full build and CTest remain reserved for the final validation stage once a real runner is available.
