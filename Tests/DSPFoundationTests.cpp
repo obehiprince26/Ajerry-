@@ -79,6 +79,27 @@ struct SpotProEngineTestAccess
     {
         return static_cast<int>(e.scheduleGrain(sourceMark, period, synthesisCentre));
     }
+    static void forceMissedDeadline(Engine& e) noexcept
+    {
+        e.sampleClock_ = 1025;
+        e.outputClock_ = 1025;
+        e.activeChannels_ = 1;
+        for (auto& channel : e.inputRing_)
+            std::fill(channel.begin(), channel.end(), 0.0f);
+        e.inputRing_[0][Engine::ringIndex(999, e.inputRingSize_)] = 0.25f;
+        e.inputRing_[0][Engine::ringIndex(1000, e.inputRingSize_)] = 0.5f;
+        e.inputRing_[0][Engine::ringIndex(1001, e.inputRingSize_)] = 0.25f;
+        e.haveAnalysisMark_ = true;
+        e.expectedAnalysisMark_ = 1000.0;
+        e.haveSourceMark_ = true;
+        e.previousSourceMark_ = 800.0;
+        e.latestSourceMark_ = 900.0;
+        e.nextSynthesisSourceTime_ = -2000.0;
+        e.reacquisitionObservations_ = 6;
+        e.updatePitchMarksAndSchedule(0.0f, 200.0f, 200.0f);
+    }
+    static bool hasSourceMark(const Engine& e) noexcept { return e.haveSourceMark_; }
+    static int reacquisitionCount(const Engine& e) noexcept { return e.reacquisitionObservations_; }
     static constexpr int accepted = static_cast<int>(Engine::GrainDecision::Accepted);
     static constexpr int notReady = static_cast<int>(Engine::GrainDecision::NotReady);
     static constexpr int tooLate = static_cast<int>(Engine::GrainDecision::TooLate);
@@ -92,6 +113,22 @@ namespace
 
 constexpr double rate441 = 44100.0;
 constexpr double rate48 = 48000.0;
+
+void testSpotMissedDeadlineForcesFreshPhaseAnchor()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::forceMissedDeadline(engine);
+
+    // A bounded catch-up skip invalidates the old phase proof. The scheduler
+    // must not reuse a nearby source mark or keep the old six-observation gate.
+    CHECK(!Access::hasSourceMark(engine));
+    CHECK(Access::reacquisitionCount(engine) == 0);
+    CHECK(!Access::hasPendingCurrentOla(engine));
+}
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
 {
@@ -1880,6 +1917,7 @@ int main()
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
+    testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
