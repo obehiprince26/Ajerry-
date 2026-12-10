@@ -954,6 +954,61 @@ void testSpotPsolaLowF0Boundary()
 }
 
 template <double sampleRate>
+void testSpotWetOlaCoverageDuringSteadyVoicedTone()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr float inputHz = 220.0f;
+    constexpr int blockSize = 1;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 0.9);
+    constexpr int measurementStart = static_cast<int>(sampleRate * 0.7);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    int measuredSamples = 0;
+    int uncoveredSamples = 0;
+    int longestUncoveredRun = 0;
+    int currentUncoveredRun = 0;
+
+    // Inspect the OLA slot immediately before each one-sample process call.
+    // This measures actual positive current-generation OLA weight, not the
+    // smoothed wet/dry availability or the audible dry fallback.
+    for (int sample = 0; sample < totalSamples; ++sample)
+    {
+        const bool hasWetOla = Access::nextOutputHasWet(engine);
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 9, 0, false);
+
+        if (sample >= measurementStart)
+        {
+            ++measuredSamples;
+            if (hasWetOla)
+            {
+                currentUncoveredRun = 0;
+            }
+            else
+            {
+                ++uncoveredSamples;
+                ++currentUncoveredRun;
+                longestUncoveredRun = std::max(longestUncoveredRun,
+                                                 currentUncoveredRun);
+            }
+        }
+    }
+
+    CHECK(measuredSamples > static_cast<int>(sampleRate * 0.19));
+    CHECK(uncoveredSamples == 0);
+    CHECK(longestUncoveredRun == 0);
+}
+
+template <double sampleRate>
 void testSpotWetAndDryShareReportedLatency()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -2516,6 +2571,8 @@ int main()
     testSpotPsolaPitchCorrection<512>();
     testSpotPsolaLowF0Boundary<rate441>();
     testSpotPsolaLowF0Boundary<rate48>();
+    testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
+    testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetAndDryShareReportedLatency<rate441>();
     testSpotWetAndDryShareReportedLatency<rate48>();
     testSpotWetPeakStaysWithinInputHeadroom<rate441>();
