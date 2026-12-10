@@ -618,32 +618,37 @@ private:
                     selectedSourceMark, period,
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
 
-                // A source tap may not be ready yet. Keep this synthesis epoch
-                // pending and retry on the next sample instead of silently
-                // consuming it and creating an avoidable OLA coverage gap.
-                if (decision == GrainDecision::NotReady)
+                // The decision transition owns cursor advancement: NotReady
+                // retains the exact epoch, Accepted consumes it once, and an
+                // expired/late span invalidates phase continuity.
+                if (!commitGrainDecision(decision, synthesisPeriod))
                     break;
-
-                // A source span that has left the input ring cannot be repaired
-                // by retrying. Drop predictor continuity and reacquire rather
-                // than advancing from an invalid grain.
-                if (decision == GrainDecision::OutOfRange
-                    || decision == GrainDecision::TooLate)
-                {
-                    // A rejected source span or missed output deadline breaks
-                    // the phase proof. Resume only from a fresh causal anchor.
-                    haveSourceMark_ = false;
-                    reacquisitionObservations_ = 0;
-                    break;
-                }
-                // Only Accepted consumes this synthesis epoch; NotReady
-                // retains it for retry and all other outcomes reacquire.
             }
-            nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
+            else if (!commitGrainDecision(GrainDecision::Accepted, synthesisPeriod))
+            {
+                break;
+            }
             ++scheduled;
         }
 
         expectedAnalysisMark_ = detectedEpoch + period;
+    }
+
+    bool commitGrainDecision(GrainDecision decision, float synthesisPeriod) noexcept
+    {
+        if (decision == GrainDecision::NotReady)
+            return false;
+
+        if (decision == GrainDecision::TooLate
+            || decision == GrainDecision::OutOfRange)
+        {
+            haveSourceMark_ = false;
+            reacquisitionObservations_ = 0;
+            return false;
+        }
+
+        nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
+        return true;
     }
 
     GrainDecision validateGrain(double sourceStart,
