@@ -1616,6 +1616,24 @@ void testTransportDiscontinuityTracker()
     CHECK(tracker.observe(true, false, false, 0, 128));
 }
 
+void testGateListenSampleRateConversionBounds()
+{
+    using Statistics = ajerry::dsp::GateListenStatistics;
+
+    CHECK(Statistics::captureSamples(0.0) == 0);
+    CHECK(Statistics::captureSamples(-48000.0) == 0);
+    CHECK(Statistics::captureSamples(std::numeric_limits<double>::quiet_NaN()) == 0);
+    CHECK(Statistics::captureSamples(std::numeric_limits<double>::infinity()) == 0);
+    CHECK(Statistics::captureSamples(48000.0) == 2880000);
+    CHECK(Statistics::samplesPerFrame(48000.0) == 480);
+    CHECK(Statistics::samplesPerFrame(44100.0) == 441);
+    CHECK(Statistics::samplesPerFrame(0.0) == 0);
+    CHECK(Statistics::samplesPerFrame(-1.0) == 0);
+    CHECK(Statistics::samplesPerFrame(std::numeric_limits<double>::quiet_NaN()) == 0);
+    CHECK(Statistics::samplesPerFrame(std::numeric_limits<double>::infinity()) == 0);
+    CHECK(Statistics::samplesPerFrame(1.0e30) == 0);
+}
+
 void testGateListenStatistics()
 {
     using ajerry::dsp::GateListenStatistics;
@@ -2391,6 +2409,7 @@ int main()
     testSpotStereoOlaGapRecoversWithoutChannelSkew();
     testSpotStereoAntiPhasePitchCorrection();
     testFifoFullEmptyAndOrder();
+    testGateListenSampleRateConversionBounds();
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
