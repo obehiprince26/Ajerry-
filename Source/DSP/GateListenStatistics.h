@@ -37,11 +37,13 @@ public:
 
         const long double rounded = static_cast<long double>(sampleRate)
             * static_cast<long double>(captureSeconds) + 0.5L;
-        // Reject the rounded upper boundary too: on MSVC, long double
-        // has double precision and UINT64_MAX rounds to 2^64, whose cast is
-        // outside the representable uint64_t range.
-        if (rounded >= static_cast<long double>(
-                std::numeric_limits<std::uint64_t>::max()))
+        // Compare with the exclusive upper bound. On MSVC, long double
+        // has double precision and UINT64_MAX rounds to 2^64; on platforms
+        // with extended precision, UINT64_MAX itself is still a valid value.
+        // In both cases 2^64 is exactly representable and must be rejected.
+        const long double upperExclusive = static_cast<long double>(
+            std::numeric_limits<std::uint64_t>::max()) + 1.0L;
+        if (rounded >= upperExclusive)
             return 0;
         return static_cast<std::uint64_t>(rounded);
     }
