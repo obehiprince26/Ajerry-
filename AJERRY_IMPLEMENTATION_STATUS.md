@@ -1992,3 +1992,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - This is still a CI job/runner-startup failure, not a compiler or test diagnostic. Do not modify DSP or GUI source speculatively. The approximately 61 ms causal PSOLA latency remains unchanged; lowering the reported delay without a proven predictive source/deadline design would be unsafe.
 - Locked editor source remains unchanged at the previously verified baseline blobs. No DSP, GUI, or build configuration changes were made in this pass.
 - Build + CTest, VST3/AAX artifacts, DigiShell, GUI rendering, DAW integration, and measured wet-latency/audio acceptance remain **NOT VERIFIED**. Next action is to restore a functioning Actions runner or obtain actionable runner logs; then execute the full validation gate.
+
+
+
+## Work-session checkpoint — 2026-12-10 (continued CI and GUI integrity check)
+
+- Rechecked current `main`. It is three documentation-only commits ahead of the preset-identity source commit; the comparison confirms no DSP, GUI, or build files changed in those three commits.
+- Rechecked the latest recorded VST3, locked-GUI, and AAX retry jobs (runs `48595644991`, `48595644949`, and `48595645152`). The job-step endpoint returns an empty step list for all four job records; fetching logs returns no stored log blob. There is still no compiler/test output to diagnose.
+- Verified the current `PluginEditor.cpp` blob is `e70ef06323883d499548c22a8fae173dfab13b0a` and `PluginEditor.h` is `97cb06e39aeb51b443403ad52f92023351e3a631`. The editor .cpp differs from the older baseline because the preset-identity fix reads/writes the existing preset label's text; the commit diff confirms no layout, control, colour, or tab redesign. The header remains unchanged.
+- Re-read the production engine and DSP regression registrations. No new safely actionable defect was established from source inspection alone. No speculative real-time DSP edit was made.
+- Current latency remains the causal prepared value derived from the 45 Hz minimum period and epoch-search bound (about 61 ms at 48 kHz). This cannot safely be reduced by changing only the host-reported number. A shorter-latency redesign still requires proof of source availability, continuous OLA coverage, bounded scheduling, and measured wet audio.
+- Full build + CTest, VST3/AAX packaging, DigiShell, GUI rendering, DAW-host verification, and measured audio/latency acceptance remain **NOT VERIFIED**. The immediate blocker is the GitHub Actions runner/job startup producing no steps or logs.
