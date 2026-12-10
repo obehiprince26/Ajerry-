@@ -258,7 +258,13 @@ public:
                 sourcePeriod_ += delta;
             }
             else
+            {
+                // A waveform-level unvoiced decision invalidates predictor
+                // history as well as epoch continuity; stale pitch periods
+                // must not survive noise, silence, or a transient dropout.
+                periodPredictor_.reset();
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
+            }
 
             const bool shouldSchedule = locallyVoiced && !bypass && amountTarget > 0.0001f;
             if (!shouldSchedule)
