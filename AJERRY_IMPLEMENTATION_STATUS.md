@@ -1945,3 +1945,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-fetched the locked editor files. `PluginEditor.cpp` remains blob `c5f8722eb0796e4c34f2eb754e9a10e075086985`; `PluginEditor.h` remains `97cb06e39aeb51b443403ad52f92023351e3a631`. No GUI source or layout was changed.
 - The latest VST3 run `48594265593` and locked-GUI run `48594265557` both failed before any job steps were recorded (`steps: null`, `logs_url: null`). Requested retries for both, and for AAX run `48572425455`; GitHub accepted the retry requests. The VST3 and GUI retries are currently queued. A retry request is not evidence of a successful build or test.
 - Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI, DAW-host integration, and real audio-quality acceptance remain **NOT VERIFIED**. Preserve the approximately 61 ms reported SPOT latency and defer full build + CTest to the final validation gate when a functioning runner executes.
+
+
+### CI retry result — 2026-12-10 (latest attempt)
+
+- VST3 run `48594265593` attempt 2 and locked-GUI run `48594265557` attempt 2 have now completed as failures. Their jobs still report `steps: null` and `logs_url: null`; no runner step, checkout, compiler, CTest, or GUI verification executed.
+- The AAX retry request for run `48572425455` was accepted, but the exposed job record also remains failed with no steps or logs. No AAX compile, package, or DigiShell check ran.
+- These results do not diagnose a source-code failure. The build/test and host-acceptance gates remain **NOT VERIFIED** pending a functioning Actions runner and actual DAW/audio validation.
