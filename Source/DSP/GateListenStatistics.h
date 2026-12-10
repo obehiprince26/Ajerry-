@@ -52,8 +52,12 @@ public:
             return 0;
 
         const long double rounded = static_cast<long double>(sampleRate) / 100.0L + 0.5L;
-        if (rounded > static_cast<long double>(
-                std::numeric_limits<std::uint32_t>::max()))
+        // Compare against max + 1, not max: on MSVC long double has
+        // double precision, so UINT32_MAX rounds up to 2^32. The exclusive
+        // bound remains exactly representable on both MSVC and IEEE doubles.
+        const long double upperExclusive = static_cast<long double>(
+            std::numeric_limits<std::uint32_t>::max()) + 1.0L;
+        if (rounded >= upperExclusive)
             return 0;
         return static_cast<std::uint32_t>(rounded);
     }
