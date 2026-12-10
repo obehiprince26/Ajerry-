@@ -1212,6 +1212,50 @@ void testStereoAnalysisPolaritySelection()
     CHECK(updateStereoAnalysisPolarity(0.0, 0.0, 0.0, 1) == 1);
 }
 
+void testSpotStereoOlaUsesSharedScheduleAndWeight()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 1.25);
+    constexpr float inputHz = 233.0819f;
+
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(2, blockSize);
+    double phase = 0.0;
+    float maximumChannelDifference = 0.0f;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float value = 0.35f * std::sin(static_cast<float>(phase));
+            block.setSample(0, i, value);
+            block.setSample(1, i, value);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float left = block.getSample(0, i);
+            const float right = block.getSample(1, i);
+            CHECK(std::isfinite(left));
+            CHECK(std::isfinite(right));
+            maximumChannelDifference = std::max(maximumChannelDifference,
+                                                 std::abs(left - right));
+        }
+    }
+
+    // Identical source channels must use the same accepted source marks,
+    // synthesis centres, OLA weights and dry-delay samples throughout startup,
+    // wet scheduling and any dry fallback transition.
+    CHECK(maximumChannelDifference < 1.0e-6f);
+}
+
 void testSpotStereoAntiPhasePitchCorrection()
 {
     constexpr double sampleRate = 44100.0;
@@ -2093,6 +2137,7 @@ int main()
     testSpotResetFlushesPreDiscontinuityAudio();
     testSpotStereoLinkAndInvalidTelemetry();
     testStereoAnalysisPolaritySelection();
+    testSpotStereoOlaUsesSharedScheduleAndWeight();
     testSpotStereoAntiPhasePitchCorrection();
     testFifoFullEmptyAndOrder();
     testGateListenStatistics();
