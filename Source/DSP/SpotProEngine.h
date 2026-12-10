@@ -208,11 +208,8 @@ public:
             haveSourceMark_ = false;
         }
 
-        // Smooth in sample time, not once per host block. A per-block 20%
-        // update makes pitch-period response depend on the DAW block size.
-        const float sourcePeriodCoefficient = 1.0f - std::exp(
-            -1.0f / static_cast<float>(sampleRate_ * 0.010));
-
+        // Period observations are taken on a fixed 10 ms sample-clock cadence,
+        // independent of the host's processBlock() size.
         const auto periodObservationInterval = std::max<std::int64_t>(
             1, static_cast<std::int64_t>(std::llround(sampleRate_ * 0.010)));
 
