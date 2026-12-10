@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 namespace ajerry::dsp
 {
@@ -27,9 +28,14 @@ public:
             if (playing && previousPlaying_ && hasSamplePosition
                 && previousPositionValid_)
             {
-                const auto expected = previousSamplePosition_
-                    + static_cast<std::int64_t>(previousBlockSize_);
-                if (samplePosition > expected + 1 || samplePosition < expected - 1)
+                const auto maximum = std::numeric_limits<std::int64_t>::max();
+                const auto minimum = std::numeric_limits<std::int64_t>::min();
+                const auto previousBlock = static_cast<std::int64_t>(previousBlockSize_);
+                const auto expected = previousSamplePosition_ > maximum - previousBlock
+                    ? maximum : previousSamplePosition_ + previousBlock;
+                const auto earliest = expected > minimum ? expected - 1 : minimum;
+                const auto latest = expected < maximum ? expected + 1 : maximum;
+                if (samplePosition < earliest || samplePosition > latest)
                     discontinuity = true;
             }
         }
