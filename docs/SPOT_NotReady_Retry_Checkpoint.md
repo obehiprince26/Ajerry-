@@ -56,3 +56,12 @@
 - Remaining small fixes in this batch: add stereo recovery/forced-OLA-gap coverage and production-scheduler `NotReady`/deadline interleaving assertions. Then final build + CTest once, with actual logs.
 
 - Follow-up: extended the stereo regression to inject eight deterministic transient `NotReady` decisions before wet recovery. It now also asserts the retry injection is exhausted and current-generation OLA data is pending, while identical channels remain sample-aligned. Follow-up test commit: `54faa295250fdd06de398c4ed7a729443edb662d`.
+
+
+## Stereo OLA gap and retry/deadline regressions — 2026-12-10
+- Added `testSpotStereoOlaGapRecoversWithoutChannelSkew()`: waits for a real scheduled wet sample, clears the next shared OLA slot to force a deterministic one-sample hole, then checks finite/equal stereo output and renewed current-generation OLA scheduling.
+- Added `testSpotProductionRetriesThenDeadlineReanchors()`: exercises transient retry injection through `processBlock()`, then forces a bounded missed deadline and asserts stale OLA is invalidated and phase reacquisition is required.
+- The deadline test seam now invalidates the current OLA generation before constructing its deterministic late-epoch fixture, preventing stale scheduled samples from masking the assertion.
+- Test source committed on `main` as `d64c3f11c3376fbad9a59f37c7b7a5159705447f`.
+- Validation is source-level only (insertion anchors, registrations, and test-seam wiring inspected). Compilation and execution remain NOT VERIFIED. Hosted Actions have previously failed before runner execution; no cause is inferred. Full JUCE/VST3 build and CTest remain deferred to the final validation stage.
+- Stereo OLA recovery/retry small-fix checklist is now implemented in source. Next work moves to the next DSP batch; preserve GUI, CMake, and Catch2 locks.
