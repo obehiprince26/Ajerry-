@@ -2145,3 +2145,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Parallel CI diagnosis: latest VST3, locked-GUI, and AAX jobs still report completed failure with null/empty steps and no runner execution. No compiler, CTest, packaging, or DigiShell result exists. Retrying cannot substitute for a functioning Actions runner.
 - No DSP, processor, or editor GUI source was changed. The locked GUI remains untouched. Prepared PSOLA latency remains approximately 61 ms at 48 kHz; no latency reduction is claimed.
 - Still NOT VERIFIED: hosted runner startup; full build and CTest; VST3/AAX artifacts; DigiShell; rendered GUI/DAW host; measured wet latency and audio-quality acceptance.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel outstanding-work audit)
+
+- Rechecked the only branch returned by GitHub: `main`.
+- Re-inspected the active VST3 build, locked-GUI verification, AAX build, and manual AAX publisher workflow definitions. The VST3 workflow includes CMake configure, DSP test build, CTest, VST3 compile, and artifact upload. The GUI workflow checks the locked editor-source baseline before compiling and running DSP tests. The AAX workflow requires the private AAX SDK release asset and runs DigiShell validation before release. The publisher is manual-dispatch only and requires a successful AAX build for the exact current `main` SHA.
+- The workflows are registered as active in GitHub. However, the latest available VST3 run (48668234845, attempt 11), locked-GUI run (48668234939), and AAX run (48595645152, attempt 13) all remain completed failures. Their job records expose no steps and no downloadable job logs. No checkout, compiler, CTest, artifact build, GUI comparison, or DigiShell validation ran.
+- The workflow definitions contain the expected build/test commands; this audit did not establish a source or YAML defect. Repository Actions runner/account execution remains the blocker. The repository Actions permissions endpoint could not be inspected through the available GitHub access, so no claim is made about account-level settings.
+- No production DSP, processor, CMake, workflow, or editor files were changed in this pass. The locked GUI remains unchanged. Source-only PSOLA review remains distinct from runtime proof; prepared causal latency remains approximately 61 ms at 48 kHz.
+- Still NOT VERIFIED: successful runner execution; full build and CTest; VST3/AAX artifacts; DigiShell; rendered GUI verification; DAW-host integration; measured wet latency and vocal-quality acceptance.
+- Next actionable step is for a repository administrator to inspect Actions runner availability/organization or repository policy and restore job execution. Once a job actually starts, run the complete build + CTest and resolve all real diagnostics together, then complete artifact, GUI, DAW, and audio acceptance.
