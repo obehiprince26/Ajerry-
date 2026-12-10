@@ -1616,3 +1616,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - No full build or CTest was run locally in this session. Compilation, CTest, VST3 packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED.
 - Preserved constraints: keep the approximately 61 ms fixed host latency; do not alter GUI, CMake, Catch2, or signal-chain order; full build + CTest remain deferred to the final validation stage.
 - Next engineering action remains a reviewed coverage-preserving catch-up/recovery design with tests for onset, transient, rapid leap, repeated deadline misses, ring wrap, and phase continuity. Do not mark the latency/quality batch complete until that design is implemented and validated.
+
+
+## Work-session checkpoint — 2026-12-10 (SPOT coverage/recovery batch)
+
+- Continued from the latest `main` head and re-audited the actual scheduler, regression suite, and predictive-latency audit.
+- Confirmed the outstanding scheduler behaviour: `NotReady` is retried, `OutOfRange` invalidates predictor continuity, but `TooLate` consumes the synthesis epoch. The aligned dry fallback protects output continuity but must not be described as hole-free wet OLA coverage.
+- Saved the explicit coverage/recovery contract and adversarial test matrix in `docs/SPOT_Predictive_Latency_Audit.md` (commit `cd5d68d5746377de62902e1ab84a730eac9db5ca`). It separates finite latency-aligned output continuity from positive-weight wet OLA coverage and defines safe handling for Accepted, NotReady, OutOfRange, and TooLate decisions.
+- No speculative scheduler source edit was made: a replacement grain after a deadline miss still requires a proven causal, resident source span, a future output interval, and a valid phase anchor. Guessing a mark could read overwritten input or introduce phase discontinuity.
+- Preserved fixed approximately 61 ms host latency, locked GUI, CMake/Catch2, and signal-chain order. Full build and CTest remain deferred to final validation.
+- Validation remains NOT VERIFIED: no functioning Actions runner/compiler/test log has been obtained; VST3/AAX packaging, visual GUI, and DAW-host acceptance are also NOT VERIFIED.
+- Next engineering batch: implement the reviewed scheduler recovery state machine and add adversarial tests for repeated deadline misses, NotReady retry, ring wrap, onset/transients, unvoiced noise, rapid pitch leaps, stereo coherence, and all supported sample-rate/block-size latency combinations. Do not mark the latency/quality batch complete until a real build and tests pass.
