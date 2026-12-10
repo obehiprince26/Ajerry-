@@ -1687,3 +1687,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Their job records expose no usable step execution records (`steps: null`); no compiler, CTest, or GUI diagnostic was produced. Treat these as unresolved Actions startup failures, not confirmed source failures or passes.
 - The retry request for AAX run `48553846794` was accepted, but a new AAX attempt was not present in the latest workflow-run listing at the time of this check. AAX remains unverified.
 - No source changes were made in response because there is no diagnostic evidence to fix. The next action is to obtain a runner/usable workflow log while continuing independent source audits; do not change DSP code to guess at infrastructure failures.
+
+
+## Work-session checkpoint — 2026-12-10 (production NotReady/deadline interleaving)
+
+- Re-audited the live SPOT scheduler, its grain validator, the regression suite, processor latency publication, locked-GUI workflow, and current GitHub Actions runs on `main`.
+- Added and registered `testSpotProductionNotReadyRetriesReachDeadlineRecovery()`. It drives the real one-sample `processBlock()` path with transient `NotReady` decisions held long enough for the pending synthesis epoch to pass its output deadline. It requires the scheduler to invalidate the old phase anchor, enter reacquisition, and leave no stale current-generation OLA contribution. This complements the existing helper-level NotReady→TooLate/OutOfRange tests and the production-path transient retry test.
+- Test commit: `933353fc9d8678e1d030db9c8cb3375ecb849e0d`. The updated test file was re-fetched from `main`; the new test and its `main()` registration are present. The test has **not** been compiled or executed in this session.
+- Rechecked processor integration: `prepareToPlay()` still publishes `spotProEngine.getLatencySamples()` through JUCE `setLatencySamples()`; the approximately 61 ms fixed latency remains unchanged. No GUI, CMake, Catch2, signal-chain, or latency changes were made.
+- Rechecked the latest Actions attempts for this commit: VST3/DSP run `48556572936` and locked-GUI run `48556572802` both failed with `steps: null`; no checkout, compiler, CTest, or GUI verification output is available. These records do not diagnose a source failure. AAX was not triggered by this test-only change and remains unverified.
+- The source audit still does not establish continuous wet OLA coverage after deadline recovery. The aligned dry fallback remains output-continuity protection, not wet-coverage proof. A replacement grain is still gated on a causal resident source span, an un-emitted output interval, and a valid phase anchor; no speculative replacement was added.
+- Current `main` head at this checkpoint: `933353fc9d8678e1d030db9c8cb3375ecb849e0d`. Full JUCE build + CTest, VST3/AAX packaging, locked-GUI execution, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Preserve the agreed final-stage full validation gate.
