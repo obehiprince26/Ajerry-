@@ -22,8 +22,29 @@ jobs:
           $baseline = "36b7b754a15303bb5ee1dab60e82ad01ee7d1c30"
           git fetch --no-tags --depth=1 origin $baseline
           if ($LASTEXITCODE -ne 0) { throw "Could not fetch the locked GUI baseline commit." }
-          git diff --exit-code $baseline -- Source/PluginEditor.cpp Source/PluginEditor.h
-          if ($LASTEXITCODE -ne 0) { throw "Locked GUI source differs from the approved baseline." }
+
+          # The only approved editor-source delta is preset-name state persistence.
+          # Keep the header byte-for-byte locked and reject every other editor.cpp edit.
+          git diff --exit-code $baseline -- Source/PluginEditor.h
+          if ($LASTEXITCODE -ne 0) { throw "Locked GUI header differs from the approved baseline." }
+
+          $editorDiff = @(git diff --unified=0 $baseline -- Source/PluginEditor.cpp)
+          if ($LASTEXITCODE -ne 0) { throw "Could not compare locked GUI source." }
+          $changed = @($editorDiff | Where-Object {
+            $_ -match '^[+-]' -and $_ -notmatch '^(---|\+\+\+)'
+          })
+          $expected = @(
+            '+    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();'
+            '+                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);'
+          )
+          if ($changed.Count -ne $expected.Count) {
+            throw "PluginEditor.cpp contains an unapproved GUI-source change."
+          }
+          for ($i = 0; $i -lt $expected.Count; ++$i) {
+            if ($changed[$i] -cne $expected[$i]) {
+              throw "PluginEditor.cpp differs from the approved preset-state-only delta."
+            }
+          }
 
       - name: Install CMake and MSVC
         uses: microsoft/setup-msbuild@v2
