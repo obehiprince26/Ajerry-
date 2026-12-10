@@ -1732,3 +1732,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - The retry results leave compilation, CTest, VST3/AAX packaging, visual GUI rendering, and DAW-host acceptance **NOT VERIFIED**. Do not mark any of these as passed. Full build + CTest remain deferred to the agreed final validation stage.
 - No GUI, master-reference, CMake, Catch2, latency, or DSP signal-chain changes were made. The approximately 61 ms reported SPOT latency is preserved.
 - Next parallel work: keep the CI/runner blocker isolated from source engineering; continue only concrete DSP/host acceptance work supported by a reproducible defect or meaningful regression. The remaining wet-OLA coverage guarantee and real host validation remain open.
+
+
+## Work-session checkpoint — 2026-12-10 (steady-state wet OLA coverage regression)
+
+- Added `testSpotWetOlaCoverageDuringSteadyVoicedTone()` for both 44.1 kHz and 48 kHz. It drives the real `SpotProEngine::processBlock()` path one sample at a time with a stable, valid 220 Hz voiced signal, then inspects the next output slot's current-generation OLA weight before each emitted sample during the steady-state measurement interval.
+- The regression distinguishes actual wet OLA coverage from the smoothed wet-availability control and latency-matched dry fallback. It requires zero uncovered output samples in the measured steady-state interval. It does not claim wet coverage through deliberately forced deadline misses or the six-observation reacquisition window; those paths must retain safe dry fallback.
+- Test commit: `789ce0d1f1b6b6a3d692c64204b89affc72b6dc8`. The updated test source was re-fetched from `main`; both sample-rate instantiations and registrations are present.
+- **Validation NOT VERIFIED:** this regression has not been compiled or executed. The latest hosted build and locked-GUI workflows continue to fail with no step records, so no C++/CTest result is available. Do not treat the new assertion as passing until a real runner executes it.
+- No production DSP, GUI, master reference, CMake, Catch2, latency, or signal-chain changes were made. The approximately 61 ms reported SPOT latency is preserved.
+- Next: inspect the new CI attempts; if a runner starts, fix the first concrete compile/test issue. Otherwise keep the runner-startup blocker separate and continue with the final reviewed PSOLA recovery/host-acceptance work without weakening causal grain validation.
