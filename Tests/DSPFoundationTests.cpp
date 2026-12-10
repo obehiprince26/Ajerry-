@@ -1218,9 +1218,12 @@ void testSpotStereoOlaUsesSharedScheduleAndWeight()
     constexpr int blockSize = 128;
     constexpr int totalSamples = static_cast<int>(sampleRate * 1.25);
     constexpr float inputHz = 233.0819f;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
 
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
+    // Force a short, deterministic retry sequence before normal wet recovery.
+    Access::injectNotReadyRetries(engine, 8);
     juce::AudioBuffer<float> block(2, blockSize);
     double phase = 0.0;
     float maximumChannelDifference = 0.0f;
@@ -1253,6 +1256,8 @@ void testSpotStereoOlaUsesSharedScheduleAndWeight()
     // Identical source channels must use the same accepted source marks,
     // synthesis centres, OLA weights and dry-delay samples throughout startup,
     // wet scheduling and any dry fallback transition.
+    CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
+    CHECK(Access::hasPendingCurrentOla(engine));
     CHECK(maximumChannelDifference < 1.0e-6f);
 }
 
