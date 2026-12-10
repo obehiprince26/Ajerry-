@@ -212,6 +212,28 @@ void testSpotNotReadyThenDeadlineInvalidatesPendingEpoch()
     CHECK(Access::reacquisitionCount(engine) == 0);
 }
 
+void testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::setPendingSynthesisEpoch(engine, 3600.0);
+    const double pending = Access::pendingSynthesisEpoch(engine);
+
+    // A source tap may become unavailable while the epoch is pending. Once
+    // the ring has overwritten its source span, OutOfRange must invalidate
+    // phase continuity rather than retrying or consuming the stale epoch.
+    CHECK(!Access::applyDecision(engine, Access::notReady, 160.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+    CHECK(!Access::applyDecision(engine, Access::outOfRange, 160.0f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+    CHECK(!Access::hasSourceMark(engine));
+    CHECK(Access::reacquisitionCount(engine) == 0);
+    CHECK(!Access::hasPendingCurrentOla(engine));
+}
+
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
 {
     using Access = ajerry::dsp::SpotProEngineTestAccess;
@@ -2003,6 +2025,7 @@ int main()
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
     testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
+    testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
     testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
