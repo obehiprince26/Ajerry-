@@ -118,3 +118,13 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - No speculative production scheduler change was made in this checkpoint. The fixed host latency, dry/PDC alignment, predictor policy, stereo linkage, GUI, CMake, and signal-chain order remain locked.
 - GitHub Actions push runs for the current head (`48547352545`, GUI verification; `48547352648`, VST3/DSP build) both report failure. The associated job-log blobs currently return 404, so the failure cause cannot be established from available logs. Build, CTest, packaging, GUI, and DAW acceptance remain NOT VERIFIED.
 - Next batch is still open; do not mark it complete until the focused scheduler regression is implemented and executable validation is available. Full build and CTest remain deferred to final validation.
+
+
+## Batch 3 — latency and quality regression coverage — 2026-12-10
+- Preserved the fixed reactive host latency. At 48 kHz, the 45 Hz minimum period is 1066.67 samples, the rounded 12% search radius is 128 samples, and `ceil(2.5P + 2R + 4)` reports 2934 samples (61.125 ms). At 44.1 kHz the same contract reports 2690 samples (about 61.0 ms).
+- Confirmed `AJERRYAudioProcessor::prepareToPlay()` reports exactly `spotProEngine.getLatencySamples()` through `setLatencySamples()`; no dynamic latency change or 12 ms claim was introduced.
+- Added `testSpotWetAndDryShareReportedLatency()` for 44.1 and 48 kHz. It runs a unity-ratio A3 wet PSOLA signal, verifies wet availability is reached, and checks correlation against the input delayed by the exact reported latency.
+- Added `testSpotWetPeakStaysWithinInputHeadroom()` for 44.1 and 48 kHz. It verifies finite wet output and that normalized OLA/dry fallback does not exceed the 0.95 input peak beyond a small floating-point tolerance.
+- Existing coverage remains in place for 45 Hz low-F0 operation, pitch correction, formant envelope, transient pass-through, stereo anti-phase preservation, fixed dry impulse latency across 44.1/48 kHz and block sizes 64/128/256/512, and finite bypass/invalid-control output.
+- Test source committed on `main` as `5ade9124a967b87d003d9d3e226649b180d49fbb` (wet/dry latency alignment) and `53846483d1fbeb3a0824117bfc3ac3880fd4fed5` (headroom quality coverage).
+- Validation is source-level only. No compilation or DSP test execution is claimed; full JUCE/VST3 build and CTest remain deferred to final validation. The new correlation/headroom thresholds must be confirmed by that execution before Batch 3 can be marked runtime-verified.
