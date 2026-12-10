@@ -2045,3 +2045,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - GitHub accepted failed-job retries for those three runs (VST3 `48668234845`, locked-GUI `48668234939`, AAX `48595645152`). Acceptance is not a successful rerun; inspect resulting attempts separately.
 - No production DSP, processor, GUI, or workflow source was changed in this pass: no reproducible source defect or runner diagnostic was established. The master GUI remains locked. Build + CTest and all release/host/audio acceptance gates remain **NOT VERIFIED**.
 - Next: inspect retry attempts. If they again terminate before steps, the actionable blocker is GitHub Actions job/runner startup or repository Actions configuration, not a demonstrated C++ defect. Once a runner executes, address actual diagnostics and complete the requested final build + CTest and packaging/host/audio validation.
+
+
+## Work-session checkpoint — 2026-12-11 (retry outcome)
+
+- Inspected the latest retry attempts after GitHub accepted the rerun requests. VST3 run `48668234845`, locked-GUI run `48668234939`, and AAX run `48595645152` all remain completed failures.
+- Queried the job-step endpoint for all four resulting jobs. Each returned an empty step list (`steps: []`); no runner command, checkout, build, test, GUI verification, or AAX validation executed. This confirms the retry did not expose a compiler/test failure to fix.
+- No further retry loop or speculative source edit was made. The remaining actionable requirement is to restore GitHub Actions job execution / inspect repository Actions settings or GitHub runner service status. The project source, GUI lock, and approximately 61 ms causal latency declaration remain unchanged; all build, CTest, package, host, and measured audio gates remain **NOT VERIFIED**.
