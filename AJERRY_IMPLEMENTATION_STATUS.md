@@ -1834,3 +1834,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - Re-verified locked editor source blobs remain exactly `PluginEditor.cpp: c5f8722eb0796e4c34f2eb754e9a10e075086985` and `PluginEditor.h: 97cb06e39aeb51b443403ad52f92023351e3a631`.
 - Latest VST3 run `48574087401` and locked-GUI run `48574087350` failed with completed jobs but `steps: null`, no runner allocation details, and no logs. Requested failed-job retries for both; GitHub accepted both requests. Also requested a retry for the latest AAX run `48572425455`; GitHub accepted it. Acceptance of retries is not a successful build/test.
 - The full build + CTest, VST3/AAX artifact and DigiShell validation, rendered GUI, DAW-host integration, and real audio acceptance remain **NOT VERIFIED**. Preserve the approximately 61 ms reported SPOT latency, locked GUI, CMake/Catch2 setup, and signal-chain order. Full build + CTest remain the final validation stage.
+
+
+### CI retry outcome — 2026-12-10 (checkpoint `ad61614`)
+
+- The two VST3/locked-GUI failed-job retries were accepted by GitHub but again completed immediately with `steps: null` and no runner logs (runs `48574408030` and `48574408129`). No checkout, compiler, CTest, or GUI verification step ran.
+- The retry request for AAX run `48572425455` was also accepted; its current attempt/result is recorded separately by GitHub Actions. No successful AAX build or DigiShell result is claimed.
+- The workflow definitions use standard GitHub-hosted Windows/Linux runners (`windows-latest`, `ubuntu-latest`, and `windows-2022`). The repeated pre-step failures are therefore an Actions runner/service availability or account quota/permissions blocker to investigate in GitHub Actions settings; there is no source-level compiler diagnostic to fix from these runs.
+- Do not keep changing C++ or workflow YAML to mask a runner allocation failure. The next valid engineering gate is to obtain a functioning runner, then run the full build + CTest once and complete VST3/AAX artifact validation.
