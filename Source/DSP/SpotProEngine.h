@@ -627,14 +627,17 @@ private:
                 // A source span that has left the input ring cannot be repaired
                 // by retrying. Drop predictor continuity and reacquire rather
                 // than advancing from an invalid grain.
-                if (decision == GrainDecision::OutOfRange)
+                if (decision == GrainDecision::OutOfRange
+                    || decision == GrainDecision::TooLate)
                 {
+                    // A rejected source span or missed output deadline breaks
+                    // the phase proof. Resume only from a fresh causal anchor.
                     haveSourceMark_ = false;
                     reacquisitionObservations_ = 0;
                     break;
                 }
-                // TooLate is a bounded catch-up skip; Accepted has populated
-                // the OLA ring. Both decisions consume this synthesis epoch.
+                // Only Accepted consumes this synthesis epoch; NotReady
+                // retains it for retry and all other outcomes reacquire.
             }
             nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
             ++scheduled;
