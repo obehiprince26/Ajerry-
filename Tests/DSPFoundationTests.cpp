@@ -244,6 +244,54 @@ void testSpotProductionSchedulerRetriesTransientNotReady()
     CHECK(Access::hasPendingCurrentOla(engine));
 }
 
+void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr double sampleRate = 48000.0;
+    constexpr float inputHz = 220.0f;
+
+    Engine engine;
+    engine.prepare(sampleRate, 1);
+
+    // Keep the production scheduler in NotReady long enough for its original
+    // synthesis epoch to pass the output deadline. Unlike direct decision
+    // helper tests, this drives processBlock() and the real epoch search.
+    Access::injectNotReadyRetries(engine, 256);
+
+    juce::AudioBuffer<float> sample(1, 1);
+    double phase = 0.0;
+    bool observedSourceAnchor = false;
+    bool observedDeadlineRecovery = false;
+
+    for (int i = 0; i < static_cast<int>(sampleRate * 0.25); ++i)
+    {
+        sample.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+
+        engine.processBlock(sample, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+
+        observedSourceAnchor = observedSourceAnchor || Access::hasSourceMark(engine);
+        if (observedSourceAnchor && !Access::hasSourceMark(engine))
+        {
+            observedDeadlineRecovery = true;
+            break;
+        }
+    }
+
+    // NotReady must retain the epoch until its output deadline is no longer
+    // satisfiable; the production scheduler then drops phase continuity and
+    // enters fresh-anchor reacquisition without publishing stale OLA data.
+    CHECK(observedDeadlineRecovery);
+    CHECK(Access::remainingInjectedNotReadyRetries(engine) > 0);
+    CHECK(Access::reacquisitionCount(engine) == 0);
+    CHECK(!Access::hasPendingCurrentOla(engine));
+}
+
 void testSpotProductionRetriesThenDeadlineReanchors()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -2458,6 +2506,7 @@ int main()
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
     testSpotProductionSchedulerRetriesTransientNotReady();
+    testSpotProductionNotReadyRetriesReachDeadlineRecovery();
     testSpotProductionRetriesThenDeadlineReanchors();
     testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
     testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
