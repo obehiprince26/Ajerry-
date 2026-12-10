@@ -771,6 +771,75 @@ void testSpotPredictiveUnvoicedNoiseKill()
     CHECK(!Access::hasPendingCurrentOla(engine));
 }
 
+void testSpotRevoicingRequiresFreshPhaseReacquisition()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    // Establish a mature voiced phase history before the unvoiced transition.
+    for (int b = 0; b < 60; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        engine.processBlock(block, 220.0f, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+    CHECK(Access::hasPendingCurrentOla(engine));
+    CHECK(Access::periodHistorySize(engine) == 8);
+
+    // Let the unvoiced transition invalidate the old OLA and predictor state.
+    for (int b = 0; b < 48; ++b)
+    {
+        block.clear();
+        engine.processBlock(block, 0.0f, 0.10f, false,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+    CHECK(!Access::hasPendingCurrentOla(engine));
+    CHECK(Access::periodHistorySize(engine) == 0);
+    CHECK(!Access::hasSourceMark(engine));
+
+    // Re-voicing must establish a new anchor and collect six fresh intervals.
+    // No wet OLA may be published while the reacquisition gate is incomplete.
+    bool observedPartialReacquisition = false;
+    for (int b = 0; b < 120; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            block.setSample(0, i, 0.4f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        engine.processBlock(block, 220.0f, 0.99f, true,
+                            100.0f, 100.0f, 0, 0, false);
+
+        const int reacquisition = Access::reacquisitionCount(engine);
+        if (reacquisition > 0 && reacquisition < 6)
+        {
+            observedPartialReacquisition = true;
+            CHECK(!Access::hasPendingCurrentOla(engine));
+        }
+    }
+
+    CHECK(observedPartialReacquisition);
+    CHECK(Access::reacquisitionCount(engine) >= 6);
+    CHECK(Access::hasPendingCurrentOla(engine));
+}
+
+
 template <double SampleRate>
 void testTone(float hz)
 {
@@ -2642,6 +2711,7 @@ int main()
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
+    testSpotRevoicingRequiresFreshPhaseReacquisition();
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
