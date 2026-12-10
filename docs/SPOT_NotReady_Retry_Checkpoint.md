@@ -17,3 +17,8 @@
 ## Next batch
 - Add a scheduler-level controlled fixture that exercises a pending epoch through repeated NotReady, later Accepted, and input-ring expiry without bypassing the production causal-readiness invariant.
 - Then test NotReady/deadline interleaving and stereo OLA coherence.
+
+## Follow-on expiry regression — 2026-12-10
+- Added a deterministic transition regression for NotReady followed by OutOfRange (source-ring expiry): the pending synthesis cursor is not consumed, phase continuity is invalidated, reacquisition resets, and no current-generation OLA data is introduced.
+- Test source is committed; execution remains NOT VERIFIED.
+- Next unresolved work is a production-scheduler fixture that can model retry timing without injecting impossible future source marks or weakening causal source-readiness checks.
