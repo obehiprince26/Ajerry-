@@ -1679,3 +1679,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - No speculative PSOLA replacement grain was added: a safe recovery design must establish a resident causal source span, future un-emitted output interval, and valid phase anchor. Existing dry fallback is continuity protection and is not evidence of continuous wet OLA coverage.
 - Validation remains NOT VERIFIED until a real runner executes the jobs and produces compiler/test/GUI logs. Full build + CTest remain deferred to the final validation stage.
 - Next actions: inspect all three rerun attempts; independently continue the remaining GUI/host and DSP acceptance audits; implement only a reviewed, testable coverage-preserving recovery design; save each concrete change to `main` and verify the resulting commit before advancing.
+
+
+### Parallel retry outcome — 2026-12-10
+
+- The retry-triggered VST3 workflow `48556141657` and locked-GUI workflow `48556141543` both completed as failures on checkpoint commit `91962c1bb7393583ed8efc3ce5ec7d5d71699a40`.
+- Their job records expose no usable step execution records (`steps: null`); no compiler, CTest, or GUI diagnostic was produced. Treat these as unresolved Actions startup failures, not confirmed source failures or passes.
+- The retry request for AAX run `48553846794` was accepted, but a new AAX attempt was not present in the latest workflow-run listing at the time of this check. AAX remains unverified.
+- No source changes were made in response because there is no diagnostic evidence to fix. The next action is to obtain a runner/usable workflow log while continuing independent source audits; do not change DSP code to guess at infrastructure failures.
