@@ -1698,3 +1698,13 @@ The requested GUI pass was reviewed as one eight-page system against
 - Rechecked the latest Actions attempts for this commit: VST3/DSP run `48556572936` and locked-GUI run `48556572802` both failed with `steps: null`; no checkout, compiler, CTest, or GUI verification output is available. These records do not diagnose a source failure. AAX was not triggered by this test-only change and remains unverified.
 - The source audit still does not establish continuous wet OLA coverage after deadline recovery. The aligned dry fallback remains output-continuity protection, not wet-coverage proof. A replacement grain is still gated on a causal resident source span, an un-emitted output interval, and a valid phase anchor; no speculative replacement was added.
 - Current `main` head at this checkpoint: `933353fc9d8678e1d030db9c8cb3375ecb849e0d`. Full JUCE build + CTest, VST3/AAX packaging, locked-GUI execution, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Preserve the agreed final-stage full validation gate.
+
+
+## Work-session checkpoint — 2026-12-10 (locked GUI source guard)
+
+- Compared the live `Source/PluginEditor.cpp` and `Source/PluginEditor.h` blob SHAs with the versions at approved GUI baseline commit `36b7b754a15303bb5ee1dab60e82ad01ee7d1c30`. Both files are byte-for-byte identical to that baseline; no GUI source was changed.
+- Strengthened `.github/workflows/verify-vst3-locked-gui.yml` with an explicit baseline guard. The workflow now fetches the approved GUI baseline and fails if either editor source file differs, before proceeding to the existing VST3 build, DSP tests, and artifact-presence check.
+- Workflow guard commit: `0f3683220e6812f383356ada3ad997352764aa2a`. The updated workflow was re-fetched from `main` and the guard is present.
+- Limitation: this enforces source immutability, not pixel-perfect visual rendering. The workflow still does not launch a DAW/editor screenshot comparison against the master reference; visual GUI acceptance remains NOT VERIFIED.
+- Actions triggered by this commit: VST3/DSP run `48556786805` failed with no step records; locked-GUI run `48556786759` was queued at the last inspection. No build, CTest, or GUI-render result is claimed.
+- Current `main` head at this checkpoint: `0f3683220e6812f383356ada3ad997352764aa2a`. Keep the GUI source locked; do not treat the new guard as a substitute for a successful build or visual host validation.
