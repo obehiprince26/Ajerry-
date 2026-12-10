@@ -1742,3 +1742,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - **Validation NOT VERIFIED:** this regression has not been compiled or executed. The latest hosted build and locked-GUI workflows continue to fail with no step records, so no C++/CTest result is available. Do not treat the new assertion as passing until a real runner executes it.
 - No production DSP, GUI, master reference, CMake, Catch2, latency, or signal-chain changes were made. The approximately 61 ms reported SPOT latency is preserved.
 - Next: inspect the new CI attempts; if a runner starts, fix the first concrete compile/test issue. Otherwise keep the runner-startup blocker separate and continue with the final reviewed PSOLA recovery/host-acceptance work without weakening causal grain validation.
+
+
+## Work-session checkpoint — 2026-12-10 (parallel scheduler, GUI, and CI re-audit)
+
+- Re-fetched the live `main` branch before this pass. Starting head: `427792b3005728d87dabff87002a077d4a36cd0a`.
+- Re-inspected the production `SpotProEngine::updatePitchMarksAndSchedule()`, `scheduleGrain()`, decision commit path, and the corresponding DSP tests. The scheduler retains `NotReady` epochs, consumes accepted epochs once, and invalidates phase continuity on `TooLate`/`OutOfRange`. No safe replacement-grain implementation was established: any recovery must prove a resident causal source interval, an un-emitted output interval, and a valid phase anchor. No speculative DSP change was made.
+- Confirmed the steady-state wet-OLA regression is registered for both 44.1 kHz and 48 kHz. It measures positive current-generation OLA weight directly, separately from the smoothed latency-aligned dry fallback. It does not prove wet coverage during deliberate deadline recovery/reacquisition.
+- Compared the live `Source/PluginEditor.cpp` and `Source/PluginEditor.h` blob SHAs with approved GUI baseline `36b7b754a15303bb5ee1dab60e82ad01ee7d1c30`. Both files remain byte-identical to the baseline. This is source immutability only, not visual DAW-host acceptance.
+- Requested retries for VST3/DSP run `48558108741`, locked-GUI run `48558108982`, and AAX run `48553846794`. GitHub accepted the requests. The latest VST3/DSP attempt and locked-GUI attempt again completed as failures with `steps: null`; the AAX run's fifth attempt also failed with `steps: null`. No runner execution, compiler diagnostics, CTest output, or DigiShell validation output was provided. These results remain an Actions runner/job-startup blocker, not evidence of a C++ source failure.
+- Preserved the approximately 61 ms reported SPOT latency, locked GUI, master reference, CMake/Catch2 configuration, and signal-chain order. No production source change was justified by this audit.
+- Build, CTest, VST3/AAX packaging, visual GUI, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Full build + CTest remain reserved for the final validation stage once a runner actually executes the workflow.
+- Next engineering batch remains the independently reviewed wet-coverage/recovery design and adversarial tests. Do not fabricate source marks or claim uninterrupted wet coverage based on dry fallback.
