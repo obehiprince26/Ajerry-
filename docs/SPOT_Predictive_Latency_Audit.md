@@ -52,3 +52,34 @@ GUI is locked. No GUI edits are permitted as part of this work.
 ## Status
 
 This is an engineering audit/decision record, not a claim that predictive PSOLA has been implemented or that new DSP tests/builds have passed. Keep the existing reactive latency until a complete implementation passes the gates above.
+
+
+## Work-session engineering checkpoint — 2026-12-10 (coverage/recovery batch)
+
+### Re-audit result
+- Re-read the live `main` versions of `SpotProEngine.h`, `DSPFoundationTests.cpp`, and this audit before proposing a scheduler change.
+- The scheduler retries `NotReady`, invalidates predictor continuity for `OutOfRange`, and consumes `TooLate` by advancing `nextSynthesisSourceTime_`. The latter is the remaining coverage/recovery gap: a missed wet grain is not replaced by another causal grain.
+- `processBlock()` has a latency-matched dry sample available and applies the wet-availability smoother when OLA weight is absent. This protects the audible output from an uninitialized OLA read, but it is a dry fallback, not proof of uninterrupted wet OLA coverage.
+- The current design must not manufacture a replacement grain from a guessed source epoch. A safe grain requires (a) every source tap plus interpolation guard already written and still resident, (b) the complete output interval strictly at or after `outputClock_`, and (c) a phase anchor whose relation to the latest accepted waveform marks is known.
+
+### Coverage contract for the next implementation
+1. Define two separate properties in tests and telemetry: **output continuity** (every emitted sample has a finite, latency-aligned dry or wet value) and **wet OLA coverage** (the OLA accumulator has valid positive weight for the sample). Do not call dry fallback “hole-free OLA.”
+2. Preserve the current single fixed host latency and the exact dry delay. No runtime latency changes and no 12 ms claim.
+3. On `Accepted`, commit the grain and advance the synthesis cursor. On `NotReady`, retain the same pending epoch and retry without advancing. On `OutOfRange`, invalidate phase/predictor continuity and reacquire from a fresh causal anchor. On `TooLate`, record a deadline miss, do not write behind `outputClock_`, and enter/continue the aligned dry fallback until a fresh valid wet schedule is established.
+4. A recovery grain may be emitted only after a fresh phase anchor and period history satisfy the reacquisition rule, and only if the authoritative grain validator accepts its entire source and output spans. Do not select a nearest old mark after a missed deadline unless a phase-continuity proof is added.
+5. Bound all retry/recovery work per sample/block. No allocation, locks, unbounded loops, or audio-thread logging.
+6. Keep stereo channels on the same accepted source mark, output interval, and OLA weight; preserve the existing linked stereo analysis/polarity behaviour.
+
+### Required adversarial regression matrix before scheduler edits are accepted
+- Repeated `TooLate` decisions: output remains finite and latency-aligned; no write touches an emitted OLA slot; wet is not re-enabled until a validated recovery grain is scheduled.
+- Repeated `NotReady` decisions: the same synthesis epoch remains pending; it is neither consumed nor duplicated after readiness.
+- Input-ring wrap while a grain is pending: the validator rejects an expired source span and forces reacquisition without reading overwritten samples.
+- Onset/transient bursts and unvoiced white noise: no fabricated epochs, stale wet grain, or pitched buzz; dry fallback remains aligned.
+- Rapid genuine period leap and five-block octave-like outliers: preserve the predictor's existing rejection/confirmation policy and prove phase recovery separately from period estimation.
+- Stereo in-phase and anti-phase signals: no channel-skewed coverage or polarity-induced discontinuity.
+- Sample rates 44.1/48 kHz and block sizes 64/128/256/512: exact reported latency and dry/PDC alignment remain unchanged.
+
+### Current decision and scope
+- This checkpoint deliberately changes no scheduler source and adds no claim of completed latency/quality acceptance. The available source evidence is insufficient to choose a replacement source mark safely after a missed deadline.
+- The next code change must be a separately reviewed state-machine implementation plus focused tests for the contract above. Keep GUI, CMake, Catch2 configuration, signal-chain order, and the approximately 61 ms host latency unchanged.
+- Full project build and CTest remain deferred to final validation; Actions must first allocate a real runner and provide actual logs. Compilation, CTest, plugin packaging, visual GUI, and DAW-host acceptance remain NOT VERIFIED.
