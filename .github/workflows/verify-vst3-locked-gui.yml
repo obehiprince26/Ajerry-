@@ -16,6 +16,15 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
+      - name: Enforce locked GUI source baseline
+        shell: pwsh
+        run: |
+          $baseline = "36b7b754a15303bb5ee1dab60e82ad01ee7d1c30"
+          git fetch --no-tags --depth=1 origin $baseline
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch the locked GUI baseline commit." }
+          git diff --exit-code $baseline -- Source/PluginEditor.cpp Source/PluginEditor.h
+          if ($LASTEXITCODE -ne 0) { throw "Locked GUI source differs from the approved baseline." }
+
       - name: Install CMake and MSVC
         uses: microsoft/setup-msbuild@v2
 
