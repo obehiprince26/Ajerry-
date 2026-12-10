@@ -1806,3 +1806,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - The VST3 rerun `48573521474` and locked-GUI rerun `48573521477` both completed as failures immediately after queueing. Their jobs again report `runner_id: 0`, empty runner names, and empty step arrays. No source checkout, compiler, CTest, or GUI step ran.
 - The AAX rerun request was accepted, but no newer AAX workflow run appeared in the subsequent run listing; the most recent AAX attempt remains `48572425455` and failed without a usable runner log.
 - These are runner-allocation/startup failures, not source-level build diagnostics. The validation gate remains open; do not infer a code pass or failure from these attempts.
+
+
+## Work-session checkpoint — 2026-12-10 (unvoiced-to-voiced PSOLA reacquisition)
+
+- Re-fetched live `main` and reviewed the production scheduler, grain validation, wet/dry output path, unvoiced transition, existing deadline/retry regressions, and wet-OLA coverage tests.
+- Added and registered `testSpotRevoicingRequiresFreshPhaseReacquisition()`. It first establishes mature 220 Hz PSOLA state, transitions through enough unvoiced blocks to invalidate pending OLA and clear the eight-period predictor, then returns to voiced audio. It asserts that partial reacquisition (observations 1–5) never publishes current-generation wet OLA and that wet OLA returns only after the six-observation gate is satisfied.
+- Test source commit: `8d4d35d6fda130bdceb60c866c8e2afa1b4443c2`. The test source was re-fetched from `main` and its registration confirmed.
+- **Validation NOT VERIFIED:** the new regression has not been compiled or executed. The current VST3 and locked-GUI workflow attempts still fail before runner allocation (`runner_id: 0`, no job steps); there are no compiler or CTest logs. Do not mark this test as passing until a runner executes it.
+- No production DSP, GUI, master-reference, CMake/Catch2, latency, or signal-chain changes were made. The editor source files remain byte-identical to the approved locked GUI baseline. The approximately 61 ms reported SPOT latency is preserved.
+- The scheduler audit found no new production defect that justified speculative changes. Wet OLA is measured independently from dry fallback; deadline/reacquisition paths intentionally retain dry continuity rather than fabricating a replacement source epoch.
+- Remaining gates: run the complete build + CTest when a functioning runner is available; verify VST3 and AAX artifacts (including DigiShell); then perform rendered GUI and DAW-host/audio-quality acceptance. These remain **NOT VERIFIED**.
