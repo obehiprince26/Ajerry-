@@ -30,6 +30,7 @@ public:
     static constexpr float minimumClarity = 0.80f;
     static constexpr float minimumFrequencyHz = 45.0f;
     static constexpr float maximumFrequencyHz = 1000.0f;
+    static constexpr float kWetThreshold = 1.0e-5f;
 
     void prepare(double sampleRate, int /*maxBlockSize*/)
     {
@@ -276,7 +277,7 @@ public:
             const size_t outputIndex = ringIndex(outputClock_, outputRingSize_);
             const float weight = outputWeight_[outputIndex];
             const bool hasWet = outputGeneration_[outputIndex] == olaGeneration_
-                             && weight > 1.0e-5f;
+                             && weight > kWetThreshold;
 
             // A skipped/late grain can leave an OLA hole. Crossfade the wet
             // contribution back to the latency-matched dry path instead of
