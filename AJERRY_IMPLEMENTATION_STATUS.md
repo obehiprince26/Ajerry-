@@ -1627,3 +1627,16 @@ The requested GUI pass was reviewed as one eight-page system against
 - Preserved fixed approximately 61 ms host latency, locked GUI, CMake/Catch2, and signal-chain order. Full build and CTest remain deferred to final validation.
 - Validation remains NOT VERIFIED: no functioning Actions runner/compiler/test log has been obtained; VST3/AAX packaging, visual GUI, and DAW-host acceptance are also NOT VERIFIED.
 - Next engineering batch: implement the reviewed scheduler recovery state machine and add adversarial tests for repeated deadline misses, NotReady retry, ring wrap, onset/transients, unvoiced noise, rapid pitch leaps, stereo coherence, and all supported sample-rate/block-size latency combinations. Do not mark the latency/quality batch complete until a real build and tests pass.
+
+
+## Work-session checkpoint — 2026-12-10 (DSP utility / worker safety batch)
+
+- Continued from the current `main` head after the transport-boundary and GATE sample-rate hardening work.
+- Re-audited the bounded SPSC FIFO, MPM tracker/worker generation paths, GATE statistics/worker event protocol, and EQ worker capture/FFT ownership. The FIFO remains fixed-capacity, allocation-free, and explicitly SPSC; worker-owned statistical/FFT work remains off the audio callback. No speculative concurrency or DSP algorithm rewrite was made.
+- Found and fixed a concrete portability boundary in `GateListenStatistics::samplesPerFrame()`: comparing the rounded value to a cast `UINT32_MAX` with a strict greater-than check can permit an out-of-range cast on MSVC, where `long double` has double precision and `UINT32_MAX` rounds to (2^{32}). The conversion now checks the exactly representable exclusive upper bound (2^{32}) before casting.
+- Added a regression for a sample rate that would round to (2^{32}) samples per frame, alongside existing normal 44.1/48 kHz, zero, negative, NaN, infinity, and oversized-rate cases.
+- Commits on `main`: `8aee727cac910e7a76dec4063ac79874764d517d` (GATE conversion bound) and `e3033228625b4542b5d2dcfc519975346bb5b20d` (boundary regression).
+- The transport expected-position calculation is also hardened with saturating signed-64-bit arithmetic and minimum/maximum boundary regression coverage.
+- Validation so far is source-level only: file re-fetch, insertion/registration checks, and boundary logic inspection. Compilation and test execution remain NOT VERIFIED. Full build + CTest remain reserved for the final validation stage; do not claim the new regression passed at runtime.
+- GUI, CMake, Catch2 configuration, host latency, and DSP signal-chain order remain unchanged. The approximately 61 ms reported SPOT latency is preserved.
+- Next small-fix review should continue with capture lifecycle and worker event/session invalidation. The final predictive PSOLA coverage/recovery state machine remains a separate hard engineering batch and must not be shortcut.
