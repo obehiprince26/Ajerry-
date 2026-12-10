@@ -100,3 +100,11 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 
 - Added deterministic regression `testSpotMissedDeadlineForcesFreshPhaseAnchor()` in `Tests/DSPFoundationTests.cpp`. It forces the bounded catch-up deadline path and asserts that the prior source mark is invalidated, the six-observation reacquisition count is cleared, and no current-generation wet OLA contribution is left pending.
 - Test commit: `94651c4d2f172d1cbd48995ccd33225e930f30df`. The test is committed but has not executed yet.
+
+
+## Work-session engineering checkpoint — 2026-12-10 (repeated deadline regression)
+
+- Added `testSpotRepeatedMissedDeadlinesStayInReacquisition()` to `Tests/DSPFoundationTests.cpp`. It drives eight consecutive forced missed-deadline recoveries and checks that the source-phase anchor remains invalid, the six-observation reacquisition count remains cleared, and no current-generation OLA contribution survives each miss.
+- Test commit: `82502a52ec7baac7aa2a5f7d895c118af502d3af`. The test is committed and the file was re-fetched from `main`; execution is still NOT VERIFIED because no build/test runner has been available in this session.
+- Existing tests already cover grain-validator classification at input-ring wrap boundaries, single-call `NotReady` decision propagation, stereo anti-phase correction, and unvoiced OLA invalidation. The next focused gap is scheduler-level proof that a pending `NotReady` synthesis epoch is retained without being consumed or duplicated, followed by repeated `NotReady`/deadline interleaving.
+- Do not claim hole-free wet OLA coverage from the dry fallback. Keep the fixed approximately 61 ms host latency, dry/PDC alignment, and GUI lock unchanged. Full build and CTest remain deferred to final validation.
