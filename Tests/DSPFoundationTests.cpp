@@ -79,6 +79,17 @@ struct SpotProEngineTestAccess
     {
         return e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1;
     }
+    static bool findWaveformEpochForTest(Engine& e, double expected,
+                                         int radius, double& epoch) noexcept
+    {
+        return e.findWaveformEpoch(expected, radius, epoch);
+    }
+    static void seedInputRingForEpochTest(Engine& e, std::int64_t newestSample) noexcept
+    {
+        e.sampleClock_ = newestSample;
+        e.activeChannels_ = 1;
+        std::fill(e.inputRing_[0].begin(), e.inputRing_[0].end(), 0.1f);
+    }
     static std::int64_t inputRingSize(const Engine& e) noexcept { return e.inputRingSize_; }
     static std::int64_t outputRingSize(const Engine& e) noexcept { return e.outputRingSize_; }
     static int validate(const Engine& e, double sourceStart, double sourceEnd,
@@ -368,6 +379,27 @@ void testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch()
     CHECK(!Access::hasSourceMark(engine));
     CHECK(Access::reacquisitionCount(engine) == 0);
     CHECK(!Access::hasPendingCurrentOla(engine));
+}
+
+void testSpotWaveformEpochRejectsOverwrittenRingSamples()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    const auto newest = Access::inputRingSize(engine) + 100;
+    Access::seedInputRingForEpochTest(engine, newest);
+
+    // The search window wraps onto populated physical slots, but its absolute
+    // samples are older than the ring's resident interval. It must not mistake
+    // those overwritten slots for a current waveform epoch.
+    double epoch = -1.0;
+    CHECK(!Access::findWaveformEpochForTest(engine, 100.0, 4, epoch));
+
+    // A fully resident interval remains searchable through the same path.
+    CHECK(Access::findWaveformEpochForTest(engine, 200.0, 4, epoch));
+    CHECK(std::isfinite(epoch));
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
@@ -2610,6 +2642,7 @@ int main()
     testSpotPredictiveOutlierRejection();
     testSpotPendingOlaInvalidatedOnBypass();
     testSpotPredictiveUnvoicedNoiseKill();
+    testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
