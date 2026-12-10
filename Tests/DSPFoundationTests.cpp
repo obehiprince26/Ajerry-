@@ -866,7 +866,6 @@ void testSpotPsolaLowF0Boundary()
     Engine engine;
     engine.prepare(sampleRate, blockSize);
     juce::AudioBuffer<float> block(1, blockSize);
-    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
     double phase = 0.0;
     int written = 0;
 
@@ -956,7 +955,6 @@ void testSpotWetAndDryShareReportedLatency()
             const int absolute = offset + i;
             const float value = block.getSample(0, i);
             CHECK(std::isfinite(value));
-            output[static_cast<std::size_t>(absolute)] = value;
 
             if (wetActive && absolute >= latency + static_cast<int>(sampleRate * 0.75)
                 && absolute < totalSamples - blockSize)
@@ -976,6 +974,59 @@ void testSpotWetAndDryShareReportedLatency()
     CHECK(normalizer > 1.0e-9);
     const double correlation = crossEnergy / normalizer;
     CHECK(correlation > 0.97);
+}
+
+template <double sampleRate>
+void testSpotWetPeakStaysWithinInputHeadroom()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 220.0f;
+    constexpr float inputPeak = 0.95f;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    float maximumOutput = 0.0f;
+    int wetBlocks = 0;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, inputPeak * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 9, 0, false);
+        if (Access::wetAvailability(engine) > 0.95f)
+            ++wetBlocks;
+
+        if (offset >= static_cast<int>(sampleRate * 0.75))
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                const float value = block.getSample(0, i);
+                CHECK(std::isfinite(value));
+                maximumOutput = std::max(maximumOutput, std::abs(value));
+            }
+        }
+    }
+
+    // With unity pitch ratio, normalized positive Hann OLA weights and the
+    // aligned dry fallback must not create peaks beyond the input headroom.
+    CHECK(wetBlocks > 10);
+    CHECK(maximumOutput > 0.85f);
+    CHECK(maximumOutput <= inputPeak + 1.0e-4f);
 }
 
 template <double sampleRate, int blockSize>
@@ -2307,6 +2358,8 @@ int main()
     testSpotPsolaLowF0Boundary<rate48>();
     testSpotWetAndDryShareReportedLatency<rate441>();
     testSpotWetAndDryShareReportedLatency<rate48>();
+    testSpotWetPeakStaysWithinInputHeadroom<rate441>();
+    testSpotWetPeakStaysWithinInputHeadroom<rate48>();
     testSpotFixedLatency<rate441, 64>();
     testSpotFixedLatency<rate441, 128>();
     testSpotFixedLatency<rate441, 256>();
