@@ -1754,3 +1754,14 @@ The requested GUI pass was reviewed as one eight-page system against
 - Preserved the approximately 61 ms reported SPOT latency, locked GUI, master reference, CMake/Catch2 configuration, and signal-chain order. No production source change was justified by this audit.
 - Build, CTest, VST3/AAX packaging, visual GUI, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Full build + CTest remain reserved for the final validation stage once a runner actually executes the workflow.
 - Next engineering batch remains the independently reviewed wet-coverage/recovery design and adversarial tests. Do not fabricate source marks or claim uninterrupted wet coverage based on dry fallback.
+
+
+## Work-session checkpoint — 2026-12-10 (parallel wet-coverage and CI pass)
+
+- Re-fetched live `main` at `ea7ec7067efa86e278765b308c90dfcf8fa52a99` and independently audited the SPOT scheduler, grain validator, OLA emission/mix, host latency publication, locked GUI source, and all three build/verification workflow definitions.
+- Added `testSpotWetOlaCoverageDuringPitchCorrection()` for both 44.1 kHz and 48 kHz. Unlike the existing steady 220 Hz unity-ratio coverage regression, this drives A#4 toward A4 in C major and checks current-generation OLA weight directly during active pitch correction. It distinguishes true wet-grain coverage from the latency-aligned dry fallback.
+- Test commit: `7c59d242a02129b1a5dd8d665edd3196857939d8`. The test source was saved directly to `main`; execution is pending a functioning Actions runner.
+- Latest VST3/DSP run `48559268200` and locked-GUI run `48559267993` both failed immediately with `runner_id: 0`, empty runner name, and zero job steps. No checkout, compiler, CTest, or GUI step ran. This is a GitHub Actions runner-allocation/startup failure, not a diagnosed source failure. The AAX workflow has no newer run in the latest run listing; its last recorded attempt remains unverified.
+- The locked editor files still match approved baseline `36b7b754a15303bb5ee1dab60e82ad01ee7d1c30`; processor `prepareToPlay()` still publishes `spotProEngine.getLatencySamples()`. No GUI, latency, CMake, Catch2, signal-chain, or speculative production DSP changes were made.
+- The scheduler still invalidates phase after missed output deadlines and requires fresh waveform reacquisition; no replacement grain was added without proving source residency, future output space, and phase continuity. The existing dry fallback is not represented as wet-coverage success.
+- The new regression is source-level only. Full build, CTest, VST3/AAX artifacts, visual GUI verification, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**. Continue parallel independent acceptance work; run the full build + CTest only at the agreed final validation stage.
