@@ -2015,3 +2015,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - The locked-GUI workflow was updated in commit `edf50d0e75ceaa0af1c483f5c87e15ab50d474f7` to permit only the two approved preset-name persistence lines in `PluginEditor.cpp`, while keeping `PluginEditor.h` byte-for-byte locked. This is a workflow policy change, not a GUI redesign.
 - No production source edit is justified by these results. Keep the master GUI locked and the approximately 61 ms causal SPOT latency unchanged until a lower-latency source/deadline design is proven and measured.
 - Remaining acceptance gates: functioning Actions runner with usable logs; final full build + CTest; VST3/AAX artifacts and DigiShell; locked-GUI rendered verification; DAW-host integration; measured wet latency and audio-quality acceptance. All remain NOT VERIFIED.
+
+
+## Work-session checkpoint — 2026-12-11 (parallel CI recovery attempt)
+
+- Rechecked the latest VST3 and locked-GUI workflow runs for commit `3ac87a9c0cc919fad803c0222b44ebe4c905a699`. Both jobs completed as failures with empty step arrays. Direct job-log retrieval returned GitHub `BlobNotFound`; there is no checkout, build, CTest, or GUI diagnostic to act on.
+- Re-requested failed-job retries in parallel for the latest available locked-GUI run (`48668234939`), VST3 build run (`48668234845`), and latest AAX run (`48595645152`). GitHub accepted all three retry requests. This confirms only that the retry requests were accepted; outcomes remain pending inspection.
+- Confirmed the branch search returns only `main`.
+- No DSP, GUI, or build source was changed: empty job logs do not establish a code defect. Keep the master GUI locked. Keep the current approximately 61 ms prepared causal latency until a predictive redesign is proven with source/output deadline analysis and measured wet audio.
+- Full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI verification, DAW-host integration, and measured latency/audio acceptance remain NOT VERIFIED. Continue by inspecting the retry attempts; when a runner provides diagnostics, address the actual failures across build/test/package tracks together.
