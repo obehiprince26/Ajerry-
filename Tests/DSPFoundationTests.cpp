@@ -130,6 +130,26 @@ void testSpotMissedDeadlineForcesFreshPhaseAnchor()
     CHECK(!Access::hasPendingCurrentOla(engine));
 }
 
+void testSpotRepeatedMissedDeadlinesStayInReacquisition()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+
+    // Repeated deadline misses must repeatedly invalidate the phase proof.
+    // In particular, a previous miss must not leave an old OLA generation
+    // or a completed reacquisition count that can reopen wet scheduling.
+    for (int miss = 0; miss < 8; ++miss)
+    {
+        Access::forceMissedDeadline(engine);
+        CHECK(!Access::hasSourceMark(engine));
+        CHECK(Access::reacquisitionCount(engine) == 0);
+        CHECK(!Access::hasPendingCurrentOla(engine));
+    }
+}
+
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
 {
     using Access = ajerry::dsp::SpotProEngineTestAccess;
@@ -1918,6 +1938,7 @@ int main()
     testSpotPredictiveUnvoicedNoiseKill();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
+    testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotOlaHoleCrossfade<128>();
     testSpotPsolaPitchCorrection<64>();
     testSpotPsolaPitchCorrection<256>();
