@@ -1787,3 +1787,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - Source commit: `aa235577e53a5aac3b7062c2d2b77d4616d9bca9`. Regression commit: `a8dda15147f73c3f56a40cf485d5698d7814fa89`.
 - The regression is saved to `main` but has **NOT BEEN COMPILED OR EXECUTED**. Full build + CTest remain deferred to the agreed final validation stage. The latest preceding CI jobs failed before runner allocation (`runner_id: 0`, `steps: null`); this is not a source compilation result.
 - No GUI, master-reference, CMake/Catch2, host latency, or signal-chain changes. The approximately 61 ms reported SPOT latency remains unchanged. Visual DAW-host and VST3/AAX acceptance remain NOT VERIFIED.
+
+
+## Work-session checkpoint — 2026-12-10 (parallel scheduler, locked-GUI, and CI pass)
+
+- Re-fetched live `main` at `151163716e459fbcc06fdd9af8dacc50e831953c`. Re-read the current SPOT scheduler, grain validation, wet/dry output mix, regression registrations, VST3/AAX workflows, and locked editor sources.
+- Reconfirmed the scheduler's production state transitions: `NotReady` retains the pending epoch; accepted grains advance once; deadline misses invalidate phase and require waveform re-acquisition. Grain validation checks source residency, interpolation guard, future output interval, and output-ring bounds. The new waveform-epoch guard rejects overwritten absolute ring windows before modulo reads.
+- The suite now includes production-path NotReady-to-deadline recovery, repeated deadline/reacquisition, input-ring wrap, stale waveform-window rejection, predictor leap consistency, and direct wet-OLA coverage checks during steady voiced tone and active pitch correction at 44.1/48 kHz. These remain source-level regressions until a runner compiles and executes them.
+- Independently verified `PluginEditor.cpp` and `PluginEditor.h` still match the approved locked GUI baseline blob SHAs `c5f8722eb0796e4c34f2eb754e9a10e075086985` and `97cb06e39aeb51b443403ad52f92023351e3a631`. This is source immutability, not rendered GUI/DAW acceptance.
+- Latest VST3 and locked-GUI runs (`48572471608`, `48572471617`) failed in under three seconds with `runner_id: 0`, empty runner names, and zero steps. No checkout, compiler, CTest, or GUI command ran. The latest AAX run (`48572425455`) was also failed. Requested reruns of all three failed runs; GitHub accepted each request. Acceptance of the rerun requests is not a passing build.
+- No production DSP edit was justified by this audit: replacing a missed grain still requires a proven resident causal source interval, a future un-emitted output interval, and a valid phase anchor. The dry fallback remains continuity protection and is not wet-OLA coverage proof.
+- Preserved the approximately 61 ms reported host latency, locked GUI, CMake/Catch2 configuration, and signal-chain order. No full build or CTest was run outside the unavailable Actions runners. VST3/AAX packaging, executed tests, visual GUI, and DAW-host/audio-quality acceptance remain **NOT VERIFIED**.
+- Next: inspect all three rerun attempts; continue only concrete regression-backed changes. Full build + CTest remain the final validation stage.
