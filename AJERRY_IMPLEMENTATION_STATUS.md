@@ -1661,3 +1661,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - Commits: `7a8159e52091894ce5a47d17cdde40b54c5f4896` (comment clarification), `ea695d2fbf7d1a34ae1390e3a980e646cf0d9df2` (regression test).
 - Together with the ring-wrap regression, this closes two remaining small SPOT coverage/documentation gaps found in this pass. The onset/transient, stereo, repeated-deadline, NotReady, unvoiced-noise, pitch-leap, and supported sample-rate/block-size cases have existing dedicated coverage; this pass did not establish a new production defect in those paths.
 - No full build or CTest has been run. These are source-level changes and regression additions only; final validation remains outstanding.
+
+### GATE uint64 capture-duration boundary hardening — 2026-12-10
+- Found a portability inconsistency in `GateListenStatistics::captureSamples()`: its guard compared the rounded sample count with `UINT64_MAX` using `>=`. On platforms with extended-precision `long double`, that rejects the exactly representable and valid `UINT64_MAX` value, while on MSVC the cast of `UINT64_MAX` rounds to the exclusive boundary (2^{64}).
+- Changed the guard to compare against the exclusive upper bound `UINT64_MAX + 1`, which is exactly representable as (2^{64}) on both precision models. The out-of-range boundary remains rejected without unnecessarily excluding the maximum valid integer on extended-precision platforms.
+- Added a regression proving the largest representable double sample-rate input immediately below the (2^{64})-sample boundary remains accepted, while the boundary itself is rejected.
+- Commits: `c27365cfa87b2944a5afb824783fab67e27e7e80` (implementation) and `e4a633e3c05295718e3da0df0ba504af71cb012e` (regression).
+- Source-level checks only; full compilation and CTest remain reserved for final validation.
