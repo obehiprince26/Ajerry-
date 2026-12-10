@@ -1817,3 +1817,10 @@ The requested GUI pass was reviewed as one eight-page system against
 - No production DSP, GUI, master-reference, CMake/Catch2, latency, or signal-chain changes were made. The editor source files remain byte-identical to the approved locked GUI baseline. The approximately 61 ms reported SPOT latency is preserved.
 - The scheduler audit found no new production defect that justified speculative changes. Wet OLA is measured independently from dry fallback; deadline/reacquisition paths intentionally retain dry continuity rather than fabricating a replacement source epoch.
 - Remaining gates: run the complete build + CTest when a functioning runner is available; verify VST3 and AAX artifacts (including DigiShell); then perform rendered GUI and DAW-host/audio-quality acceptance. These remain **NOT VERIFIED**.
+
+
+### Revoicing regression expansion — 2026-12-10
+
+- Expanded `testSpotRevoicingRequiresFreshPhaseReacquisition()` into a sample-rate template and registered it at both 44.1 kHz and 48 kHz.
+- Follow-up test commit: `91887a30376e1ad0f8785e485bccff2e3b6a55a0`. Re-fetched `Tests/DSPFoundationTests.cpp` from `main`; both instantiations are present.
+- The new regression remains **NOT EXECUTED**. The VST3 and locked-GUI workflows triggered by the commits are not yet providing compiler or CTest output; the previous completed attempts had no runner steps. The validation status remains open.
