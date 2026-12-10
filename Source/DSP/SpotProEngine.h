@@ -242,9 +242,9 @@ public:
             {
                 centsSmoothed_ += (targetCents - centsSmoothed_) * correctionCoefficient;
 
-                // Publish one period observation per host block. The estimator
-                // uses the median of eight accepted observations and requires
-                // six consistent observations before accepting a genuine leap.
+                // Observe at the fixed sample-clock cadence above, independent
+                // of host block boundaries. The estimator uses the median of
+                // eight accepted observations and confirms genuine leaps.
                 if (sampleClock_ % periodObservationInterval == 0)
                     periodPredictor_.observe(targetSourcePeriod);
 
