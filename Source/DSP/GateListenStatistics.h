@@ -37,7 +37,10 @@ public:
 
         const long double rounded = static_cast<long double>(sampleRate)
             * static_cast<long double>(captureSeconds) + 0.5L;
-        if (rounded > static_cast<long double>(
+        // Reject the rounded upper boundary too: on MSVC, long double
+        // has double precision and UINT64_MAX rounds to 2^64, whose cast is
+        // outside the representable uint64_t range.
+        if (rounded >= static_cast<long double>(
                 std::numeric_limits<std::uint64_t>::max()))
             return 0;
         return static_cast<std::uint64_t>(rounded);
