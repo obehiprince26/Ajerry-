@@ -23,6 +23,8 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
     spotKeyParameter = parameters.getRawParameterValue(AjerryParameters::spotKey);
     spotScaleParameter = parameters.getRawParameterValue(AjerryParameters::spotScale);
     spotBypassParameter = parameters.getRawParameterValue(AjerryParameters::spotBypass);
+    spotRangeParam_ = parameters.getRawParameterValue(AjerryParameters::spotRange);
+    jassert(spotRangeParam_ != nullptr);
     eqHighPassParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
     eqLowPassParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
     gateThresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
