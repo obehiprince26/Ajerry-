@@ -78,6 +78,12 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     eqListenWorker.resetSession();
     eqListenWorker.start();
     spotProEngine.prepare(activeSampleRate, samplesPerBlock);
+    const int initialSpotRange = spotRangeParam_ != nullptr
+        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
+    const auto initialSpotMode = initialSpotRange == 1
+        ? AjerryParameters::SpotRangeMode::Extended
+        : AjerryParameters::SpotRangeMode::LiveVocal;
+    spotProEngine.setMinimumFrequencyHz(AjerryParameters::getSpotMinFrequencyHz(initialSpotMode));
     setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
@@ -910,6 +916,15 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? static_cast<int>(spotScaleParameter->load(std::memory_order_relaxed)) : 0;
     const bool spotBypassed = spotBypassParameter != nullptr
         && spotBypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    // Apply range automation on the audio thread. The engine setter only
+    // updates scalar tracking state and invalidates stale phase/OLA history;
+    // host latency remains the conservative 45 Hz prepared value.
+    const int currentSpotRange = spotRangeParam_ != nullptr
+        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
+    const auto currentSpotMode = currentSpotRange == 1
+        ? AjerryParameters::SpotRangeMode::Extended
+        : AjerryParameters::SpotRangeMode::LiveVocal;
+    spotProEngine.setMinimumFrequencyHz(AjerryParameters::getSpotMinFrequencyHz(currentSpotMode));
     spotProEngine.processBlock(buffer, spotHz, spotClarity, spotPitchValid,
                                spotAmount, spotSpeed, spotKey, spotScale, spotBypassed,
                                mpmStereoPolarity);
