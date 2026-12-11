@@ -1019,6 +1019,7 @@ void testSpotPsolaLowF0Boundary()
     double phase = 0.0;
     int written = 0;
     int observedWetOlaSlots = 0;
+    double previousSynthesisEpoch = -1.0;
 
     for (int offset = 0; offset < totalSamples; offset += blockSize)
     {
@@ -1034,7 +1035,14 @@ void testSpotPsolaLowF0Boundary()
             block.clear(0, count, blockSize - count);
 
         if (offset >= static_cast<int>(sampleRate))
+        {
             observedWetOlaSlots += Access::nextOutputHasWet(engine) ? 1 : 0;
+            const double synthesisEpoch = Access::pendingSynthesisEpoch(engine);
+            if (synthesisEpoch >= 0.0 && previousSynthesisEpoch >= 0.0)
+                CHECK(synthesisEpoch + 1.0e-6 >= previousSynthesisEpoch);
+            if (synthesisEpoch >= 0.0)
+                previousSynthesisEpoch = synthesisEpoch;
+        }
 
         engine.processBlock(block, inputHz, 0.99f, true,
                             100.0f, 100.0f, 0, 2, false);
