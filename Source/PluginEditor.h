@@ -36,6 +36,7 @@ public:
 private:
     void timerCallback() override;
     void setActiveTab(int index);
+    void clearSpotLockOnManualEdit();
     void drawHeader(juce::Graphics&);
     void drawGate(juce::Graphics&);
     void drawSpot(juce::Graphics&);
@@ -89,6 +90,7 @@ private:
     juce::ValueTree savedPresetState;
     std::unique_ptr<juce::FileChooser> presetFileChooser;
     juce::String currentPresetName { "---" };
+    bool isProgrammaticSpotKeyUpdate_ = false;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessorEditor)
