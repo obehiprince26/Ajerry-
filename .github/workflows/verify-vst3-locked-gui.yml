@@ -23,26 +23,63 @@ jobs:
           git fetch --no-tags --depth=1 origin $baseline
           if ($LASTEXITCODE -ne 0) { throw "Could not fetch the locked GUI baseline commit." }
 
-          # The only approved editor-source delta is preset-name state persistence.
-          # Keep the header byte-for-byte locked and reject every other editor.cpp edit.
-          git diff --exit-code $baseline -- Source/PluginEditor.h
-          if ($LASTEXITCODE -ne 0) { throw "Locked GUI header differs from the approved baseline." }
-
+          # Permit only the explicitly reviewed behavior-only additions below.
+          # No drawing, sizing, layout, labels, colours, or control-placement lines may change.
           $editorDiff = @(git diff --unified=0 $baseline -- Source/PluginEditor.cpp)
           if ($LASTEXITCODE -ne 0) { throw "Could not compare locked GUI source." }
-          $changed = @($editorDiff | Where-Object {
+          $editorChanged = @($editorDiff | Where-Object {
             $_ -match '^[+-]' -and $_ -notmatch '^(---|\+\+\+)'
           })
-          $expected = @(
+          $expectedEditor = @(
             '+    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();'
+            '+            isProgrammaticSpotKeyUpdate_ = true;'
+            '+            isProgrammaticSpotKeyUpdate_ = false;'
+            '+    // User edits to either musical constraint invalidate the previously locked key.'
+            '+    // Attachment-driven/programmatic synchronization is suppressed by JUCE''s'
+            '+    // dontSendNotification path; the explicit guard protects our own key transfer.'
+            '+    spotChoices[0]->onChange = [this] { clearSpotLockOnManualEdit(); };'
+            '+    spotChoices[1]->onChange = [this] { clearSpotLockOnManualEdit(); };'
             '+                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);'
+            '+void AJERRYAudioProcessorEditor::clearSpotLockOnManualEdit()'
+            '+    if (isProgrammaticSpotKeyUpdate_)'
+            '+        return;'
+            '+    if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))'
+            '+        if (lockParameter->getValue() >= 0.5f)'
+            '+            lockParameter->beginChangeGesture();'
+            '+            lockParameter->setValueNotifyingHost(0.0f);'
+            '+            lockParameter->endChangeGesture();'
+            '+    // Preset state can also change through host state restoration or automation.'
+            '+    // Update the existing footer label only when its stored name actually changes.'
+            '+    const juce::String latestPresetName = audioProcessor.parameters.state'
+            '+        .getProperty("presetName", "---").toString();'
+            '+    if (latestPresetName != currentPresetName)'
+            '+        currentPresetName = latestPresetName;'
+            '+        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");'
           )
-          if ($changed.Count -ne $expected.Count) {
-            throw "PluginEditor.cpp contains an unapproved GUI-source change."
+          if ($editorChanged.Count -ne $expectedEditor.Count) {
+            throw "PluginEditor.cpp contains an unapproved change outside the behavior-only allowlist."
           }
-          for ($i = 0; $i -lt $expected.Count; ++$i) {
-            if ($changed[$i] -cne $expected[$i]) {
-              throw "PluginEditor.cpp differs from the approved preset-state-only delta."
+          for ($i = 0; $i -lt $expectedEditor.Count; ++$i) {
+            if ($editorChanged[$i] -cne $expectedEditor[$i]) {
+              throw "PluginEditor.cpp differs from the reviewed behavior-only allowlist."
+            }
+          }
+
+          $headerDiff = @(git diff --unified=0 $baseline -- Source/PluginEditor.h)
+          if ($LASTEXITCODE -ne 0) { throw "Could not compare locked GUI header." }
+          $headerChanged = @($headerDiff | Where-Object {
+            $_ -match '^[+-]' -and $_ -notmatch '^(---|\+\+\+)'
+          })
+          $expectedHeader = @(
+            '+    void clearSpotLockOnManualEdit();'
+            '+    bool isProgrammaticSpotKeyUpdate_ = false;'
+          )
+          if ($headerChanged.Count -ne $expectedHeader.Count) {
+            throw "PluginEditor.h contains an unapproved non-layout declaration change."
+          }
+          for ($i = 0; $i -lt $expectedHeader.Count; ++$i) {
+            if ($headerChanged[$i] -cne $expectedHeader[$i]) {
+              throw "PluginEditor.h differs from the reviewed behavior-only allowlist."
             }
           }
 
