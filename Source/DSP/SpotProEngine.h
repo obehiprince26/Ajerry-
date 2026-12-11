@@ -559,6 +559,7 @@ private:
 
         previousSourceMark_ = latestSourceMark_;
         latestSourceMark_ = detectedEpoch;
+        const bool completingReacquisition = reacquisitionObservations_ == 5;
         if (reacquisitionObservations_ < 6)
             ++reacquisitionObservations_;
         if (reacquisitionObservations_ < 6)
@@ -573,7 +574,7 @@ private:
         // noticeably at low F0). Start from the newest confirmed source mark;
         // the prepared fixed latency still leaves the complete causal grain
         // ahead of the output cursor, without skipping stale epochs.
-        if (reacquisitionObservations_ == 6)
+        if (completingReacquisition)
             nextSynthesisSourceTime_ = latestSourceMark_;
 
         // Generate synthesis epochs at the corrected period. For upward
