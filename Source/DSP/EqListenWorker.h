@@ -65,8 +65,13 @@ public:
     {
         if (session == 0)
             return false;
+
+        std::uint32_t expectedSession = 0;
+        if (!activeSession_.compare_exchange_strong(expectedSession, session,
+                                                     std::memory_order_acq_rel))
+            return false; // A previous completed capture is still draining.
+
         failedSession_.store(0, std::memory_order_release);
-        activeSession_.store(session, std::memory_order_release);
         Event event;
         event.type = EventType::begin;
         event.session = session;
@@ -74,7 +79,8 @@ public:
         if (fifo_.push(event))
             return true;
         failedSession_.store(session, std::memory_order_release);
-        activeSession_.store(0, std::memory_order_release);
+        std::uint32_t expected = session;
+        activeSession_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
         return false;
     }
 
@@ -105,11 +111,16 @@ public:
         event.complete = complete;
         if (fifo_.push(event))
         {
-            activeSession_.store(0, std::memory_order_release);
+            if (!complete)
+            {
+                std::uint32_t expected = session;
+                activeSession_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
+            }
             return true;
         }
         failedSession_.store(session, std::memory_order_release);
-        activeSession_.store(0, std::memory_order_release);
+        std::uint32_t expected = session;
+        activeSession_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
         return false;
     }
 
@@ -361,6 +372,13 @@ private:
                 publishSuggestions(event.session);
             else
                 clearAnalysis();
+
+            // Keep completed sessions reserved until all finish-event work is
+            // done. Compare-exchange prevents an old event clearing a newer
+            // session after reset/cancellation.
+            std::uint32_t expectedSession = event.session;
+            activeSession_.compare_exchange_strong(expectedSession, 0,
+                                                    std::memory_order_acq_rel);
             workerSession_ = 0;
         }
     }
