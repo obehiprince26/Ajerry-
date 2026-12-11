@@ -111,6 +111,26 @@ public:
 
     int getLatencySamples() const noexcept { return latencySamples_; }
 
+    // Range selection changes the accepted lower F0 boundary only. The host
+    // latency remains prepared for the full 45 Hz range, so automation never
+    // changes plugin delay compensation from the real-time audio callback.
+    void setMinimumFrequencyHz(double minimumHz) noexcept
+    {
+        const float selected = static_cast<float>(std::clamp(
+            std::isfinite(minimumHz) ? minimumHz : static_cast<double>(minimumFrequencyHz),
+            static_cast<double>(minimumFrequencyHz), 200.0));
+        if (std::abs(selected - minimumFrequencyHz_) <= 0.01f)
+            return;
+        minimumFrequencyHz_ = selected;
+        invalidatePendingOla();
+        periodPredictor_.reset();
+        haveAnalysisMark_ = false;
+        haveSourceMark_ = false;
+        reacquisitionObservations_ = 0;
+    }
+
+    float getMinimumFrequencyHz() const noexcept { return minimumFrequencyHz_; }
+
     // Scale modes: 0 = Major, 1 = Natural Minor, 2 = Chromatic.
     static float computeTargetCents(float hz, int rootKey, int scaleMode) noexcept
     {
@@ -172,7 +192,7 @@ public:
 
         const bool voiced = pitchValid && std::isfinite(detectedHz)
             && std::isfinite(clarity) && clarity >= minimumClarity
-            && detectedHz >= minimumFrequencyHz && detectedHz <= maximumFrequencyHz;
+            && detectedHz >= minimumFrequencyHz_ && detectedHz <= maximumFrequencyHz;
 
         if (!voiced)
             periodPredictor_.reset();
@@ -508,7 +528,7 @@ private:
     {
         return std::clamp(sourcePeriod_,
             static_cast<float>(sampleRate_ / maximumFrequencyHz),
-            static_cast<float>(sampleRate_ / minimumFrequencyHz));
+            static_cast<float>(sampleRate_ / minimumFrequencyHz_));
     }
 
     void updatePitchMarksAndSchedule(float /*mono*/, float period,
@@ -783,6 +803,7 @@ private:
     }
 
     double sampleRate_ = 44100.0;
+    float minimumFrequencyHz_ = minimumFrequencyHz;
     int inputRingSize_ = 0;
     int outputRingSize_ = 0;
     int latencySamples_ = 0;
