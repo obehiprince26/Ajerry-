@@ -2526,9 +2526,10 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     }
 
     // Cover representative controls from every stage, including choice parameters.
-    const std::array<const char*, 19> stageParameterIds {
+    const std::array<const char*, 20> stageParameterIds {
         AjerryParameters::gateThreshold, AjerryParameters::gateRange,
         AjerryParameters::spotSpeed, AjerryParameters::spotKey, AjerryParameters::spotScale,
+        AjerryParameters::spotRange,
         AjerryParameters::eqHighPass, AjerryParameters::eqLowPass,
         "eq.low.gain", "eq.low.freq", "eq.low.q",
         AjerryParameters::compThreshold, AjerryParameters::compGain,
@@ -2537,10 +2538,10 @@ void testProcessorParameterAutomationAndStateRoundTrip()
         AjerryParameters::delayTime, AjerryParameters::delayAmount,
         AjerryParameters::reverbAmount
     };
-    const std::array<float, 19> stageParameterValues {
-        0.42f, 0.63f, 0.71f, 8.0f / 11.0f, 0.50f, 0.44f, 0.82f,
-        0.57f, 0.31f, 0.68f, 0.38f, 0.69f, 0.57f, 0.50f,
-        0.66f, 0.75f, 0.31f, 0.84f, 0.62f
+    const std::array<float, 20> stageParameterValues {
+        0.42f, 0.63f, 0.71f, 8.0f / 11.0f, 0.50f, 1.0f,
+        0.44f, 0.82f, 0.57f, 0.31f, 0.68f, 0.38f, 0.69f,
+        0.57f, 0.50f, 0.66f, 0.75f, 0.31f, 0.84f, 0.62f
     };
     for (std::size_t i = 0; i < stageParameterIds.size(); ++i)
     {
