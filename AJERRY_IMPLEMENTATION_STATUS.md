@@ -2185,3 +2185,15 @@ The requested GUI pass was reviewed as one eight-page system against
 - Added a monotonic synthesis-cursor assertion to the low-F0 production regression test. The test checks the pending synthesis epoch does not move backwards during its measurement window, in addition to requiring observed OLA output.
 - Engine correction commit: `5a6afa05d040bc73e130957a34f71d2bc37f2652`. Regression commit: `ab1d75724c93fc0cc5fd78c67fab836747d95207`. Both saved on `main`.
 - These changes are source-reviewed only. CI still needs a functioning runner before compilation and CTest can establish whether the regression passes.
+
+
+## Work-session checkpoint — 2026-12-11 (runner allocation cross-platform audit)
+
+- Re-fetched current `main`: HEAD is `2277bb99ffe83dba8f548a6b924c699c67785af8`; the branch listing contains only `main`.
+- Inspected the active VST3 build workflow: it defines both `windows-latest` and `ubuntu-latest` jobs. The locked-GUI workflow uses `windows-latest`; the AAX workflow uses `windows-2022`.
+- Queried the latest VST3 and locked-GUI job records. The Windows build job, Linux DSP job, and GUI job all completed as failures in approximately 2–3 seconds with `runner_id: 0`, empty runner names, and empty step arrays. No checkout, dependency installation, CMake configure, compiler, CTest, GUI comparison, artifact packaging, or DigiShell step ran.
+- This confirms the observed failure is not isolated to one operating-system runner label. The available connector cannot read repository Actions administration/permissions endpoints, so the underlying account/repository runner policy or GitHub-side allocation cause remains unconfirmed. Do not claim a root cause or change DSP/build configuration speculatively.
+- Re-read `SpotProEngine.h` and `DSPFoundationTests.cpp` at current `main`: the one-shot reacquisition transition and monotonic synthesis-cursor regression assertion are present. These remain source-reviewed only; they have not been compiled or executed.
+- No production DSP, processor, CMake, workflow, or editor source was changed in this audit. The locked GUI remains untouched. Prepared causal PSOLA latency remains approximately 61 ms at 48 kHz; no latency reduction is claimed.
+- Still NOT VERIFIED: a real Actions runner; full C++20 build and CTest; VST3/AAX artifacts; DigiShell; rendered GUI and DAW-host verification; measured wet latency and audio-quality acceptance.
+- Next: repository owner must inspect GitHub Actions availability, account billing/usage restrictions, repository Actions policy, and any organization-level runner restrictions in GitHub Settings. Once a job actually starts, use its compiler/test output to finish the remaining fixes and run the final acceptance gate.
