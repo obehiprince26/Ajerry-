@@ -567,6 +567,15 @@ private:
             return;
         }
 
+        // The original phase anchor is deliberately held while six fresh
+        // waveform intervals establish continuity. It is therefore too old
+        // to be the first synthesis epoch when reacquisition completes (most
+        // noticeably at low F0). Start from the newest confirmed source mark;
+        // the prepared fixed latency still leaves the complete causal grain
+        // ahead of the output cursor, without skipping stale epochs.
+        if (reacquisitionObservations_ == 6)
+            nextSynthesisSourceTime_ = latestSourceMark_;
+
         // Generate synthesis epochs at the corrected period. For upward
         // correction a source grain can be reused; for downward correction
         // some source epochs are skipped. Source grains themselves remain
