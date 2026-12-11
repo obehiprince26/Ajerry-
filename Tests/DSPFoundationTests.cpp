@@ -2698,6 +2698,27 @@ void testSpotRangeParameterMetadata()
     CHECK(AjerryParameters::getSpotRangeChoices().size() == 2);
 }
 
+void testSpotEngineRangeSelectionKeepsConservativeLatency()
+{
+    ajerry::dsp::SpotProEngine engine;
+    engine.prepare(rate48, 128);
+    const int preparedLatency = engine.getLatencySamples();
+
+    engine.setMinimumFrequencyHz(105.0);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
+    CHECK(engine.getLatencySamples() == preparedLatency);
+
+    engine.setMinimumFrequencyHz(45.0);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
+    CHECK(engine.getLatencySamples() == preparedLatency);
+
+    // Out-of-range and non-finite settings cannot widen the supported range.
+    engine.setMinimumFrequencyHz(10.0);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
+    engine.setMinimumFrequencyHz(std::numeric_limits<double>::quiet_NaN());
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -2732,6 +2753,7 @@ int main()
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
     testSpotRangeParameterMetadata();
+    testSpotEngineRangeSelectionKeepsConservativeLatency();
     testSpotEightPeriodPredictor();
     testSpotPredictorRejectsInconsistentLeapCandidates();
     testSpotPredictiveOutlierRejection();
