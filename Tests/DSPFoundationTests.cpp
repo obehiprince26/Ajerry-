@@ -2286,6 +2286,58 @@ void testMpmWorkerGenerationAndOverflowProtocol()
 }
 
 
+void testEqListenWorkerRejectsOverlappingCaptureUntilDrain()
+{
+    using ajerry::dsp::EqListenWorker;
+    constexpr double sampleRate = 48000.0;
+    constexpr std::uint32_t session1 = 101;
+    constexpr std::uint32_t session2 = 102;
+
+    EqListenWorker worker;
+    worker.setSampleRate(sampleRate);
+
+    // The worker is not started by its constructor. Queue the entire first
+    // session before starting it, so the finish event cannot be consumed yet.
+    CHECK(worker.beginCapture(session1));
+    constexpr int sampleCount = 10240; // Four complete FFT analysis frames.
+    for (int i = 0; i < sampleCount; ++i)
+    {
+        const float sample = static_cast<float>(0.5 * std::sin(
+            2.0 * juce::MathConstants<double>::pi * 440.0
+            * static_cast<double>(i) / sampleRate));
+        CHECK(worker.pushSample(session1, sample));
+    }
+
+    CHECK(worker.finishCapture(session1, true));
+    CHECK(!worker.beginCapture(session2));
+
+    worker.start();
+    const auto deadline = juce::Time::getMillisecondCounter() + 5000;
+    while (worker.completedSession() != session1
+           && worker.failedSession() != session1
+           && juce::Time::getMillisecondCounter() < deadline)
+        juce::Thread::sleep(1);
+
+    CHECK(worker.completedSession() == session1);
+    CHECK(worker.failedSession() != session1);
+
+    // completedSession is published just before activeSession is released.
+    // Retry briefly to avoid testing that intentional tiny publication window.
+    bool session2Accepted = false;
+    const auto releaseDeadline = juce::Time::getMillisecondCounter() + 1000;
+    while (!session2Accepted && juce::Time::getMillisecondCounter() < releaseDeadline)
+    {
+        session2Accepted = worker.beginCapture(session2);
+        if (!session2Accepted)
+            juce::Thread::sleep(1);
+    }
+    CHECK(session2Accepted);
+    if (session2Accepted)
+        CHECK(worker.finishCapture(session2, false));
+
+    worker.stop();
+}
+
 void testEqListenWorkerUsesMeasuredSpectrum()
 {
     using ajerry::dsp::EqListenWorker;
@@ -2808,6 +2860,7 @@ int main()
     testGateListenStatistics();
     testGateListenStatisticsSessionIsolation();
     testGateListenWorkerEventProtocol();
+    testEqListenWorkerRejectsOverlappingCaptureUntilDrain();
     testEqListenWorkerUsesMeasuredSpectrum();
     testEqListenIsNonDestructive();
     testEqListenReleaseClearsStaleSuggestion();
