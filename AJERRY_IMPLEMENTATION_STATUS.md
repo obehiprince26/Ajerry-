@@ -2177,3 +2177,11 @@ The requested GUI pass was reviewed as one eight-page system against
 - Verified the latest source and test blobs contain the change and assertion. Confirmed the editor source SHA is unchanged (`e70ef06323883d499548c22a8fae173dfab13b0a)); the only listed branch remains `main`.
 - GitHub Actions runs triggered by the regression commit (VST3 run `48744425395`, locked-GUI run `48744425399`) both failed before any runner steps. Their job records still have `steps: null` and `logs_url: null`; therefore the new regression has NOT been compiled or executed. No build, CTest, plugin packaging, GUI rendering, DAW validation, or audio acceptance is claimed.
 - Prepared PSOLA latency remains approximately 61 ms at 48 kHz. This correction does not reduce host latency; it addresses startup/reacquisition scheduling. Further validation and any lower-latency predictive redesign remain outstanding.
+
+## Follow-up correction — one-shot reacquisition cursor reset
+
+- Follow-up review found the first low-F0 correction used `reacquisitionObservations_ == 6` as its trigger. Because the counter saturates at six, that condition remained true on every later source epoch and could repeatedly reset the synthesis cursor.
+- Corrected the transition to capture `completingReacquisition` only when the count is five, then perform the cursor re-anchor once as the sixth interval is confirmed.
+- Added a monotonic synthesis-cursor assertion to the low-F0 production regression test. The test checks the pending synthesis epoch does not move backwards during its measurement window, in addition to requiring observed OLA output.
+- Engine correction commit: `5a6afa05d040bc73e130957a34f71d2bc37f2652`. Regression commit: `ab1d75724c93fc0cc5fd78c67fab836747d95207`. Both saved on `main`.
+- These changes are source-reviewed only. CI still needs a functioning runner before compilation and CTest can establish whether the regression passes.
