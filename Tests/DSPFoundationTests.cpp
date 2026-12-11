@@ -1011,12 +1011,14 @@ void testSpotPsolaLowF0Boundary()
     constexpr float inputHz = 45.0f;
     constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
     using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
 
     Engine engine;
     engine.prepare(sampleRate, blockSize);
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
     int written = 0;
+    int observedWetOlaSlots = 0;
 
     for (int offset = 0; offset < totalSamples; offset += blockSize)
     {
@@ -1030,6 +1032,9 @@ void testSpotPsolaLowF0Boundary()
         }
         if (count < blockSize)
             block.clear(0, count, blockSize - count);
+
+        if (offset >= static_cast<int>(sampleRate))
+            observedWetOlaSlots += Access::nextOutputHasWet(engine) ? 1 : 0;
 
         engine.processBlock(block, inputHz, 0.99f, true,
                             100.0f, 100.0f, 0, 2, false);
@@ -1050,6 +1055,7 @@ void testSpotPsolaLowF0Boundary()
     const float measuredHz = static_cast<float>(crossings) * static_cast<float>(sampleRate)
                            / static_cast<float>(end - begin);
     CHECK(std::abs(measuredHz - expectedHz) < 1.5f);
+    CHECK(observedWetOlaSlots > 0);
     for (int i = begin; i < end; ++i)
         CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
 }
