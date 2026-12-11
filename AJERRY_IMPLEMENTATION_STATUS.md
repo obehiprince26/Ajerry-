@@ -2197,3 +2197,12 @@ The requested GUI pass was reviewed as one eight-page system against
 - No production DSP, processor, CMake, workflow, or editor source was changed in this audit. The locked GUI remains untouched. Prepared causal PSOLA latency remains approximately 61 ms at 48 kHz; no latency reduction is claimed.
 - Still NOT VERIFIED: a real Actions runner; full C++20 build and CTest; VST3/AAX artifacts; DigiShell; rendered GUI and DAW-host verification; measured wet latency and audio-quality acceptance.
 - Next: repository owner must inspect GitHub Actions availability, account billing/usage restrictions, repository Actions policy, and any organization-level runner restrictions in GitHub Settings. Once a job actually starts, use its compiler/test output to finish the remaining fixes and run the final acceptance gate.
+
+
+## Work-session checkpoint — 2026-12-11 (fresh runner verification requested)
+
+- User reports GitHub Actions is now working. The previous runs on the current main SHA still show `startup_failure` and contain no jobs, so those historical results do not verify the reported recovery.
+- Confirmed both the VST3 build and locked-GUI verification workflows trigger on pushes to `main` and include manual dispatch. A documentation-only checkpoint is being committed to `main` to request fresh CI runs without touching production code or the locked GUI.
+- The fresh run must be judged by actual job allocation and step logs. Only after checkout/CMake/compiler/CTest steps execute can build and regression status be reported.
+- No DSP, processor, CMake, workflow, or editor source is changed in this checkpoint. PSOLA latency remains approximately 61 ms at 48 kHz until a predictive implementation is measured and accepted.
+- Outstanding acceptance remains: successful full build + CTest, VST3/AAX artifacts, DigiShell, rendered GUI/DAW-host verification, measured wet latency, and vocal-quality acceptance.
