@@ -2690,6 +2690,13 @@ void testSpotPredictorRejectsInconsistentLeapCandidates()
     CHECK(std::abs(predictor.value(0.0f) - 150.0f) < 0.01f);
 }
 
+void testSpotRangeParameterMetadata()
+{
+    CHECK(AjerryParameters::getSpotMinFrequencyHz(AjerryParameters::SpotRangeMode::LiveVocal) == 105.0);
+    CHECK(AjerryParameters::getSpotMinFrequencyHz(AjerryParameters::SpotRangeMode::Extended) == 45.0);
+    CHECK(AjerryParameters::getSpotRangeChoices().size() == 2);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -2723,6 +2730,7 @@ int main()
     testSpotGrainValidator();
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
+    testSpotRangeParameterMetadata();
     testSpotEightPeriodPredictor();
     testSpotPredictorRejectsInconsistentLeapCandidates();
     testSpotPredictiveOutlierRejection();
