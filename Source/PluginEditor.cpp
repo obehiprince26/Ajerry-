@@ -350,9 +350,11 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
                 audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
         {
+            isProgrammaticSpotKeyUpdate_ = true;
             keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(static_cast<float>(candidateKey)));
             if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
                 lockParameter->setValueNotifyingHost(1.0f);
+            isProgrammaticSpotKeyUpdate_ = false;
             spotLockButton.setToggleState(true, juce::dontSendNotification);
         }
     };
@@ -376,6 +378,12 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
         spotChoiceAttachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
             audioProcessor.parameters, spotChoiceIds[i], *spotChoices[i]);
     }
+    // User edits to either musical constraint invalidate the previously locked key.
+    // Attachment-driven/programmatic synchronization is suppressed by JUCE's
+    // dontSendNotification path; the explicit guard protects our own key transfer.
+    spotChoices[0]->onChange = [this] { clearSpotLockOnManualEdit(); };
+    spotChoices[1]->onChange = [this] { clearSpotLockOnManualEdit(); };
+
     const char* modeIds[] { AjerryParameters::softenMode, AjerryParameters::doublerMode };
     const juce::StringArray modeItems[] {
         { "Guitar", "Vocals", "Mix Bus" },
@@ -709,6 +717,22 @@ AJERRYAudioProcessorEditor::~AJERRYAudioProcessorEditor()
             knob->setLookAndFeel(nullptr);
 }
 
+void AJERRYAudioProcessorEditor::clearSpotLockOnManualEdit()
+{
+    if (isProgrammaticSpotKeyUpdate_)
+        return;
+
+    if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
+    {
+        if (lockParameter->getValue() >= 0.5f)
+        {
+            lockParameter->beginChangeGesture();
+            lockParameter->setValueNotifyingHost(0.0f);
+            lockParameter->endChangeGesture();
+        }
+    }
+}
+
 void AJERRYAudioProcessorEditor::timerCallback()
 {
     const bool listening = audioProcessor.spotListenEnabled.load(std::memory_order_relaxed);
@@ -734,6 +758,16 @@ void AJERRYAudioProcessorEditor::timerCallback()
     // The master reference keeps the LISTEN label and red circular control unchanged.
     // A completed capture is indicated in the detector status, not by changing the button.
     spotListenButton.setButtonText("LISTEN");
+
+    // Preset state can also change through host state restoration or automation.
+    // Update the existing footer label only when its stored name actually changes.
+    const juce::String latestPresetName = audioProcessor.parameters.state
+        .getProperty("presetName", "---").toString();
+    if (latestPresetName != currentPresetName)
+    {
+        currentPresetName = latestPresetName;
+        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");
+    }
 
     // Keep choice controls synchronized with host automation and restored state.
     if (reverbRoomKnob != nullptr)
