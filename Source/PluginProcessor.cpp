@@ -888,8 +888,16 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ajerry::dsp::MpmPitchTracker::windowSize + ajerry::dsp::MpmAnalysisWorker::hopSize;
     const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
         mpmAudioSamplePosition, pitchSamplePosition, maximumPitchAgeSamples);
+    const int spotRangeChoice = spotRangeParam_ != nullptr
+        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
+    const auto spotRangeMode = spotRangeChoice == 1
+        ? AjerryParameters::SpotRangeMode::Extended
+        : AjerryParameters::SpotRangeMode::LiveVocal;
+    const float spotMinimumHz = static_cast<float>(
+        AjerryParameters::getSpotMinFrequencyHz(spotRangeMode));
     const bool spotPitchValid = pitchGenerationCurrent && workerHasPitch && pitchResultFresh
-        && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity;
+        && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity
+        && std::isfinite(spotHz) && spotHz >= spotMinimumHz;
     spotPitchHz.store(spotHz, std::memory_order_relaxed);
     spotPitchClarity.store(spotClarity, std::memory_order_relaxed);
     const float spotAmount = spotAmountParameter != nullptr
