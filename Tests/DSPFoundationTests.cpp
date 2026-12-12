@@ -14,6 +14,7 @@
 #endif
 #include "../Source/PluginProcessor.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cmath>
@@ -91,20 +92,22 @@ struct SpotProEngineTestAccess
     }
     static std::int64_t oldestInputSample(const Engine& e) noexcept
     {
-        return e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1;
+        return std::max<std::int64_t>(
+            0, e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_));
     }
     static bool findWaveformEpochForTest(Engine& e, double expected,
                                          int radius, double& epoch) noexcept
     {
         return e.findWaveformEpoch(expected, radius, e.sampleClock_ - 1,
-            e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1, epoch);
+            std::max<std::int64_t>(0, e.sampleClock_
+                - static_cast<std::int64_t>(e.inputRingSize_)), epoch);
     }
     static bool findWaveformEpochCausalForTest(Engine& e, double expected,
                                                int radius, std::int64_t causalRightLimit,
                                                double& epoch) noexcept
     {
-        const auto oldest = e.sampleClock_
-                          - static_cast<std::int64_t>(e.inputRingSize_) + 1;
+        const auto oldest = std::max<std::int64_t>(
+            0, e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_));
         return e.findWaveformEpoch(expected, radius, causalRightLimit, oldest, epoch);
     }
     static void seedInputRingForEpochTest(Engine& e, std::int64_t newestSample) noexcept
@@ -174,6 +177,46 @@ struct SpotProEngineTestAccess
     }
     static bool hasSourceMark(const Engine& e) noexcept { return e.haveSourceMark_; }
     static int reacquisitionCount(const Engine& e) noexcept { return e.reacquisitionObservations_; }
+    static bool hasEpochPrediction(const Engine& e, int count) noexcept
+    {
+        return e.epochPeriodPredictor_.hasPrediction(count);
+    }
+    static double resolveMappedSourceMark(const Engine& e, double synthesisTime,
+                                          float period) noexcept
+    {
+        return e.resolveMappedSourceMark(synthesisTime, period);
+    }
+    static void seedEpochMapping(Engine& e, std::int64_t sampleClock,
+                                 double latestMark, double pendingEpoch,
+                                 float lockedPeriod, int observations) noexcept
+    {
+        e.sampleClock_ = sampleClock;
+        e.outputClock_ = sampleClock / 2;
+        e.activeChannels_ = 1;
+        e.haveSourceMark_ = true;
+        e.latestSourceMark_ = latestMark;
+        e.previousSourceMark_ = latestMark - lockedPeriod;
+        e.nextSynthesisSourceTime_ = pendingEpoch;
+        e.reacquisitionObservations_ = observations;
+        e.epochPeriodPredictor_.reset();
+        for (int i = 0; i < observations; ++i)
+            e.epochPeriodPredictor_.observe(lockedPeriod);
+        for (auto& channel : e.inputRing_)
+            std::fill(channel.begin(), channel.end(), 0.0f);
+    }
+    static void poisonInputSlot(Engine& e, std::int64_t sample, float value) noexcept
+    {
+        for (auto& channel : e.inputRing_)
+            channel[Engine::ringIndex(sample, e.inputRingSize_)] = value;
+    }
+    static float maximumCurrentOlaMagnitude(const Engine& e) noexcept
+    {
+        float maximum = 0.0f;
+        for (std::size_t i = 0; i < e.outputAccum_[0].size(); ++i)
+            if (e.outputGeneration_[i] == e.olaGeneration_)
+                maximum = std::max(maximum, std::abs(e.outputAccum_[0][i]));
+        return maximum;
+    }
     static constexpr int accepted = static_cast<int>(Engine::GrainDecision::Accepted);
     static constexpr int notReady = static_cast<int>(Engine::GrainDecision::NotReady);
     static constexpr int tooLate = static_cast<int>(Engine::GrainDecision::TooLate);
@@ -727,16 +770,14 @@ void testSpotGrainValidator()
     CHECK(outputClock > 0);
     CHECK(oldestInput > 0);
 
-    // A fractional position below the newest written sample is valid:
-    // floor(position) + 1 resolves to sampleClock_, which is resident.
-    const double newestFractionalPosition = static_cast<double>(sampleClock) - 0.5;
-    CHECK(Access::validate(engine, newestFractionalPosition,
-                           newestFractionalPosition,
+    // The right interpolation tap may reach the newest written sample
+    // (sampleClock_ - 1), but must never touch the next-write slot.
+    const double newestAcceptedPosition = static_cast<double>(sampleClock - 2);
+    CHECK(Access::validate(engine, newestAcceptedPosition,
+                           newestAcceptedPosition,
                            outputClock, outputClock + 1) == Access::accepted);
-
-    // At the newest sample itself, interpolation's +1 tap has not arrived.
-    CHECK(Access::validate(engine, static_cast<double>(sampleClock),
-                           static_cast<double>(sampleClock),
+    CHECK(Access::validate(engine, static_cast<double>(sampleClock - 1),
+                           static_cast<double>(sampleClock - 1),
                            outputClock, outputClock + 1) == Access::notReady);
 
     // The oldest retained sample is valid; one sample before it has expired.
@@ -773,6 +814,107 @@ void testSpotGrainValidator()
                            outputClock, outputClock + 1) == Access::outOfRange);
 }
 
+
+void testSpotFractionalTapBoundaries()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    Engine engine;
+    engine.prepare(rate48, 128);
+    juce::AudioBuffer<float> block(1, 128);
+    for (int n = 0; n < 100; ++n)
+    {
+        block.clear();
+        engine.processBlock(block, 0.0f, 0.0f, false,
+                            100.0f, 100.0f, 0, 0, false);
+    }
+
+    const auto clock = Access::sampleClock(engine);
+    const auto output = Access::outputClock(engine);
+    const auto oldest = Access::oldestInputSample(engine);
+
+    // floor(sourceEnd)+1 == sampleClock_-1 is the final readable tap.
+    CHECK(Access::validate(engine, static_cast<double>(clock - 2),
+                           static_cast<double>(clock - 2),
+                           output, output + 1) == Access::accepted);
+    // Crossing the integer boundary makes the interpolation guard unwritten.
+    CHECK(Access::validate(engine, static_cast<double>(clock - 1),
+                           static_cast<double>(clock - 1),
+                           output, output + 1) == Access::notReady);
+
+    CHECK(Access::validate(engine, static_cast<double>(oldest),
+                           static_cast<double>(oldest),
+                           output, output + 1) == Access::accepted);
+    CHECK(Access::validate(engine, static_cast<double>(oldest) - 0.001,
+                           static_cast<double>(oldest),
+                           output, output + 1) == Access::outOfRange);
+}
+
+void testSpotPoisonedLookaheadIsNeverRead()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    Engine engine;
+    engine.prepare(rate48, 128);
+
+    constexpr std::int64_t clock = 8192;
+    Access::seedEpochMapping(engine, clock, 8000.0, 8000.0, 200.0f, 6);
+    Access::poisonInputSlot(engine, clock, 100.0f);
+    Access::poisonInputSlot(engine, clock + 1, std::numeric_limits<float>::quiet_NaN());
+
+    const float period = 200.0f;
+    const int half = static_cast<int>(std::ceil(period * 0.75f));
+    const double sourceMark = static_cast<double>(clock - 2);
+    const double synthesisCentre = static_cast<double>(Access::outputClock(engine)
+                                                        + 2 * half + 64);
+    CHECK(Access::schedule(engine, sourceMark, period, synthesisCentre) == Access::accepted);
+    CHECK(Access::maximumCurrentOlaMagnitude(engine) == 0.0f);
+}
+
+void testSpotPredictiveMappingPhaseAndReadiness()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    Engine engine;
+    engine.prepare(rate48, 128);
+
+    constexpr std::int64_t clock = 10000;
+    constexpr double latest = 9999.5;
+    constexpr double period = 100.0;
+    Access::seedEpochMapping(engine, clock, latest, latest + 25.0f,
+                             static_cast<float>(period), 5);
+    CHECK(!Access::hasEpochPrediction(engine, 6));
+    const double unlocked = Access::resolveMappedSourceMark(
+        engine, latest + 25.0, 20.0f);
+    CHECK(std::abs(unlocked - (latest + 25.0)) < 1.0e-9);
+
+    Access::seedEpochMapping(engine, clock, latest, latest + 25.0,
+                             static_cast<float>(period), 6);
+    CHECK(Access::hasEpochPrediction(engine, 6));
+    const double expected = (latest - period) + 0.25 * period;
+    const double mapped = Access::resolveMappedSourceMark(
+        engine, latest + 25.0, 20.0f);
+    // The primary projected phase is one fractional tap beyond the causal
+    // edge, so the resolver must retry one full locked cycle earlier.
+    CHECK(std::abs(mapped - (expected - period)) < 1.0e-6);
+
+    const double beyondHorizon = Access::resolveMappedSourceMark(
+        engine, latest + 2.01 * period, 20.0f);
+    CHECK(std::abs(beyondHorizon - (latest + 2.01 * period)) < 1.0e-6);
+}
+
+void testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::setPendingSynthesisEpoch(engine, 4321.25);
+    const double pending = Access::pendingSynthesisEpoch(engine);
+    CHECK(!Access::applyDecision(engine, Access::notReady, 173.5f));
+    CHECK(Access::pendingSynthesisEpoch(engine) == pending);
+    CHECK(Access::hasSourceMark(engine));
+}
 
 void testSpotScheduleGrainDecisionPropagation()
 {
@@ -3025,6 +3167,10 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotFractionalTapBoundaries();
+    testSpotPoisonedLookaheadIsNeverRead();
+    testSpotPredictiveMappingPhaseAndReadiness();
+    testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch();
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
     testSpotRangeParameterMetadata();
