@@ -28,6 +28,22 @@ namespace ajerry::dsp
 class SpotProEngine final
 {
 public:
+    struct TestTelemetry
+    {
+        std::uint64_t epochNotReady = 0;
+        std::uint64_t epochDetections = 0;
+        std::uint64_t epochMisses = 0;
+        std::uint64_t acceptedGrains = 0;
+        std::uint64_t retriedNotReady = 0;
+        std::uint64_t rejectedTooLate = 0;
+        std::uint64_t rejectedOutOfRange = 0;
+        std::uint64_t wetOutputSamples = 0;
+        std::uint64_t voicedDryFallbacks = 0;
+
+        void reset() noexcept { *this = {}; }
+    };
+
+    void setTestTelemetry(TestTelemetry* telemetry) noexcept { telemetry_ = telemetry; }
     static constexpr float minimumClarity = 0.80f;
     static constexpr float minimumFrequencyHz = 45.0f;
     static constexpr float maximumFrequencyHz = 1000.0f;
@@ -355,6 +371,14 @@ public:
                 if (ch < channels)
                 {
                     const float mix = amount * active * voicedMix * wetAvailability;
+                    if (ch == 0 && telemetry_ != nullptr)
+                    {
+                        if (hasWet && mix > 0.001f)
+                            ++telemetry_->wetOutputSamples;
+                        if (delayedInputTime >= 0
+                            && amount * active * voicedMix > 0.001f && !hasWet)
+                            ++telemetry_->voicedDryFallbacks;
+                    }
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
                 }
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
@@ -580,7 +604,14 @@ private:
             const auto completeWindowRightLimit =
                 expectedCentre + static_cast<std::int64_t>(radius) + 1;
             if (causalRightLimit < completeWindowRightLimit)
+            {
+                if (telemetry_ != nullptr)
+                    ++telemetry_->epochNotReady;
                 return;
+            }
+
+            if (telemetry_ != nullptr)
+                ++telemetry_->epochMisses;
 
             // A completed search window with no valid positive waveform peak
             // breaks predictor continuity. Never infer an interval across it.
@@ -589,6 +620,9 @@ private:
             expectedAnalysisMark_ += period;
             return;
         }
+
+        if (telemetry_ != nullptr)
+            ++telemetry_->epochDetections;
 
         if (!haveSourceMark_)
         {
@@ -703,11 +737,22 @@ private:
     bool commitGrainDecision(GrainDecision decision, float synthesisPeriod) noexcept
     {
         if (decision == GrainDecision::NotReady)
+        {
+            if (telemetry_ != nullptr)
+                ++telemetry_->retriedNotReady;
             return false;
+        }
 
         if (decision == GrainDecision::TooLate
             || decision == GrainDecision::OutOfRange)
         {
+            if (telemetry_ != nullptr)
+            {
+                if (decision == GrainDecision::TooLate)
+                    ++telemetry_->rejectedTooLate;
+                else
+                    ++telemetry_->rejectedOutOfRange;
+            }
             haveSourceMark_ = false;
             reacquisitionObservations_ = 0;
             return false;
@@ -826,6 +871,8 @@ private:
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] += source * window;
             }
         }
+        if (telemetry_ != nullptr)
+            ++telemetry_->acceptedGrains;
         return GrainDecision::Accepted;
     }
 
@@ -847,6 +894,7 @@ private:
     std::array<float, kMaxChannels> lastWetOutput_ {};
 
     int testNotReadyRetriesRemaining_ = 0;
+    TestTelemetry* telemetry_ = nullptr;
     float sourcePeriod_ = 200.0f;
     SpotPeriodPredictor periodPredictor_;
     float centsSmoothed_ = 0.0f;
