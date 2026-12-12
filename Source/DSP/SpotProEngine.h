@@ -573,6 +573,38 @@ private:
             && synthesisTime <= latestSourceMark;
     }
 
+    double resolveMappedSourceMark(double synthesisTime, float period) const noexcept
+    {
+        if (synthesisTime <= latestSourceMark_
+            || !epochPeriodPredictor_.hasPrediction(6))
+            return synthesisTime;
+
+        const double lockedPeriod = static_cast<double>(epochPeriodPredictor_.value());
+        const double offset = synthesisTime - latestSourceMark_;
+        if (!(std::isfinite(lockedPeriod) && lockedPeriod > 0.0
+              && std::isfinite(offset) && offset > 0.0
+              && offset <= 2.0 * lockedPeriod))
+            return synthesisTime;
+
+        const double cyclesAhead = offset / lockedPeriod;
+        const double fractionalPhase = cyclesAhead - std::floor(cyclesAhead);
+        double mappedSourceMark = (latestSourceMark_ - lockedPeriod)
+                                + fractionalPhase * lockedPeriod;
+
+        const int halfLength = std::clamp(
+            static_cast<int>(std::ceil(period * 0.75f)), 8,
+            static_cast<int>(inputRingSize_ / 3));
+        const double sourceStart = mappedSourceMark
+                                 - 2.0 * static_cast<double>(halfLength);
+
+        // If the interpolation guard is not resident yet, use the previous
+        // completed cycle at the identical fractional waveform phase.
+        if (checkInputTapBounds(sourceStart, mappedSourceMark) == GrainDecision::NotReady)
+            mappedSourceMark -= lockedPeriod;
+
+        return mappedSourceMark;
+    }
+
     float getSelectedPeriod() const noexcept
     {
         return std::clamp(sourcePeriod_,
@@ -598,8 +630,8 @@ private:
         // interpolation guard are already resident. This permits partial
         // right-half windows without reading a future sample.
         const auto causalRightLimit = sampleClock_ - 1;
-        const auto oldestInputSample = sampleClock_
-                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
+        const auto oldestInputSample = std::max<std::int64_t>(
+            0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
         double detectedEpoch = 0.0;
         if (!findWaveformEpoch(expectedAnalysisMark_, radius,
                                causalRightLimit, oldestInputSample, detectedEpoch))
@@ -675,7 +707,6 @@ private:
             {
                 previousSourceMark_ = detectedEpoch;
                 latestSourceMark_ = detectedEpoch;
-                nextSynthesisSourceTime_ = detectedEpoch;
             }
             expectedAnalysisMark_ = detectedEpoch + period;
             return;
@@ -689,14 +720,12 @@ private:
             reacquisitionObservations_ = 0;
             previousSourceMark_ = detectedEpoch;
             latestSourceMark_ = detectedEpoch;
-            nextSynthesisSourceTime_ = detectedEpoch;
             expectedAnalysisMark_ = detectedEpoch + period;
             return;
         }
 
         previousSourceMark_ = latestSourceMark_;
         latestSourceMark_ = detectedEpoch;
-        const bool completingReacquisition = reacquisitionObservations_ == 5;
         if (reacquisitionObservations_ < 6)
             ++reacquisitionObservations_;
         if (reacquisitionObservations_ < 6)
@@ -705,21 +734,24 @@ private:
             return;
         }
 
-        // The original phase anchor is deliberately held while six fresh
-        // waveform intervals establish continuity. It is therefore too old
-        // to be the first synthesis epoch when reacquisition completes (most
-        // noticeably at low F0). Start from the newest confirmed source mark;
-        // the prepared fixed latency still leaves the complete causal grain
-        // ahead of the output cursor, without skipping stale epochs.
-        if (completingReacquisition)
-            nextSynthesisSourceTime_ = latestSourceMark_;
+        // Keep the synthesis cursor's fractional phase through lock acquisition.
+        // Predictive scheduling may extend only two locked waveform periods
+        // beyond the newest confirmed source mark.
+        const bool predictiveReady = epochPeriodPredictor_.hasPrediction(6)
+            && haveSourceMark_;
+        const double lockedEpochPeriod = predictiveReady
+            ? static_cast<double>(epochPeriodPredictor_.value()) : 0.0;
 
         // Generate synthesis epochs at the corrected period. For upward
         // correction a source grain can be reused; for downward correction
         // some source epochs are skipped. Source grains themselves remain
         // un-resampled, preserving their local spectral envelope.
         int scheduled = 0;
-        while (nextSynthesisSourceTime_ <= latestSourceMark_ && scheduled < 4)
+        while (scheduled < 4 && haveSourceMark_
+               && (nextSynthesisSourceTime_ <= latestSourceMark_
+                   || (predictiveReady
+                       && nextSynthesisSourceTime_ <= latestSourceMark_
+                           + 2.0 * lockedEpochPeriod)))
         {
             // If a correction jump makes a synthesis epoch too old to emit, skip
             // that epoch rather than writing into already-consumed OLA memory.
@@ -751,11 +783,15 @@ private:
                 break;
             }
 
-            // Catch-up can move beyond the newest detected source epoch. The
-            // outer while condition was evaluated before skipping, so recheck
-            // here instead of scheduling a grain from an epoch that does not
-            // yet exist in the source stream.
-            if (!hasAvailableSourceEpoch(nextSynthesisSourceTime_, latestSourceMark_))
+            // Deadline catch-up may have moved the virtual cursor outside the
+            // bounded predictive horizon. Never consume a synthesis hop unless
+            // a source epoch can be resolved inside the current causal window.
+            const bool canResolvePredictively = predictiveReady
+                && nextSynthesisSourceTime_ > latestSourceMark_
+                && nextSynthesisSourceTime_ <= latestSourceMark_
+                    + 2.0 * lockedEpochPeriod;
+            if (nextSynthesisSourceTime_ > latestSourceMark_
+                && !canResolvePredictively)
                 break;
 
             const auto finalCentre = static_cast<std::int64_t>(std::llround(
@@ -763,11 +799,12 @@ private:
                 - std::ceil(static_cast<double>(period) * 0.75)));
             const int finalHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
 
-            // Catch-up may have advanced the synthesis epoch. Select its
-            // nearest source epoch only after skipping, otherwise the grain
-            // can be copied from the source mark belonging to a stale epoch.
-            const double selectedSourceMark = selectSourceMarkForSynthesisEpoch(
-                nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
+            // Resolve the source mark using the same right-hand waveform-peak
+            // convention as scheduleGrain(). When the synthesis cursor is
+            // ahead, project its fractional cycle phase onto the latest
+            // completed source cycle; never read beyond resident input taps.
+            const double selectedSourceMark = resolveMappedSourceMark(
+                nextSynthesisSourceTime_, period);
 
             if (finalCentre - finalHalf >= outputClock_)
             {
