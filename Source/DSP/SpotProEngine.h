@@ -109,6 +109,7 @@ public:
         centsSmoothed_ = 0.0f;
         sourcePeriod_ = sampleRate_ / 220.0f;
         periodPredictor_.reset();
+        epochPeriodPredictor_.reset();
         reacquisitionObservations_ = 0;
         expectedAnalysisMark_ = 0.0;
         previousSourceMark_ = 0.0;
@@ -140,6 +141,7 @@ public:
         minimumFrequencyHz_ = selected;
         invalidatePendingOla();
         periodPredictor_.reset();
+        epochPeriodPredictor_.reset();
         haveAnalysisMark_ = false;
         haveSourceMark_ = false;
         reacquisitionObservations_ = 0;
@@ -300,6 +302,7 @@ public:
                 // history as well as epoch continuity; stale pitch periods
                 // must not survive noise, silence, or a transient dropout.
                 periodPredictor_.reset();
+                epochPeriodPredictor_.reset();
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
             }
 
@@ -314,6 +317,8 @@ public:
                     invalidatePendingOla();
                 haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
+                epochPeriodPredictor_.reset();
+                reacquisitionObservations_ = 0;
             }
             wasScheduling_ = shouldSchedule;
 
@@ -497,8 +502,8 @@ private:
 
         // Never read outside the resident input interval, even when the
         // physical ring slot contains data from an earlier wrap.
-        const auto oldestInputSample = sampleClock_
-                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
+        const auto oldestInputSample = std::max<std::int64_t>(
+            0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
         const auto newestWrittenSample = sampleClock_ - 1;
         if (first < oldestInputSample || last + 1 > newestWrittenSample
             || last + 1 > causalRightLimit)
@@ -616,6 +621,7 @@ private:
             // A completed search window with no valid positive waveform peak
             // breaks predictor continuity. Never infer an interval across it.
             haveSourceMark_ = false;
+            epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
             expectedAnalysisMark_ += period;
             return;
@@ -629,11 +635,58 @@ private:
             // The first epoch is only a phase anchor, never a period
             // measurement. Six subsequent waveform-to-waveform observations
             // are required before the scheduler is allowed to emit wet grains.
+            epochPeriodPredictor_.reset();
             previousSourceMark_ = detectedEpoch;
             latestSourceMark_ = detectedEpoch;
             nextSynthesisSourceTime_ = detectedEpoch;
             haveSourceMark_ = true;
             reacquisitionObservations_ = 0;
+            expectedAnalysisMark_ = detectedEpoch + period;
+            return;
+        }
+
+        // Feed only intervals between strictly increasing, confirmed waveform
+        // peaks. Any discontinuity starts a fresh run; pitch-tracker estimates
+        // never enter this independent waveform phase/period history.
+        const double measuredInterval = detectedEpoch - latestSourceMark_;
+        const double minimumPeriodSamples =
+            sampleRate_ / static_cast<double>(maximumFrequencyHz);
+        const double maximumPeriodSamples =
+            sampleRate_ / static_cast<double>(minimumFrequencyHz_);
+        const bool validInterval = std::isfinite(measuredInterval)
+            && detectedEpoch > latestSourceMark_
+            && measuredInterval >= minimumPeriodSamples
+            && measuredInterval <= maximumPeriodSamples;
+        const double activeEpochPeriod = epochPeriodPredictor_.value(
+            static_cast<float>(measuredInterval));
+        const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
+            || (std::isfinite(activeEpochPeriod) && activeEpochPeriod > 0.0
+                && std::abs(measuredInterval - activeEpochPeriod)
+                    <= 0.15 * activeEpochPeriod);
+
+        if (!validInterval || !withinActiveEpochLock)
+        {
+            epochPeriodPredictor_.reset();
+            reacquisitionObservations_ = 0;
+            if (detectedEpoch > latestSourceMark_)
+            {
+                previousSourceMark_ = detectedEpoch;
+                latestSourceMark_ = detectedEpoch;
+                nextSynthesisSourceTime_ = detectedEpoch;
+            }
+            expectedAnalysisMark_ = detectedEpoch + period;
+            return;
+        }
+
+        if (!epochPeriodPredictor_.observe(static_cast<float>(measuredInterval)))
+        {
+            // The robust predictor can reject a transient 12% outlier even
+            // inside the broader 15% epoch-lock tolerance.
+            epochPeriodPredictor_.reset();
+            reacquisitionObservations_ = 0;
+            previousSourceMark_ = detectedEpoch;
+            latestSourceMark_ = detectedEpoch;
+            nextSynthesisSourceTime_ = detectedEpoch;
             expectedAnalysisMark_ = detectedEpoch + period;
             return;
         }
@@ -690,6 +743,7 @@ private:
             if (skipped > 0)
             {
                 haveSourceMark_ = false;
+                epochPeriodPredictor_.reset();
                 reacquisitionObservations_ = 0;
                 break;
             }
@@ -754,12 +808,36 @@ private:
                     ++telemetry_->rejectedOutOfRange;
             }
             haveSourceMark_ = false;
+            epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
             return false;
         }
 
         nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
         return true;
+    }
+
+    GrainDecision checkInputTapBounds(double sourceStart,
+                                      double sourceEnd) const noexcept
+    {
+        if (!std::isfinite(sourceStart) || !std::isfinite(sourceEnd)
+            || sourceEnd < sourceStart || sourceStart < 0.0)
+            return GrainDecision::OutOfRange;
+
+        // sampleClock_ is the next-write cursor: [oldest, newest] is resident.
+        const auto oldestInputSample = std::max<std::int64_t>(
+            0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+        const auto newestInputSample = sampleClock_ - 1;
+
+        // readInputLinear() accesses floor(position) and floor(position) + 1.
+        const auto minReadIndex = static_cast<std::int64_t>(std::floor(sourceStart));
+        const auto maxReadIndex = static_cast<std::int64_t>(std::floor(sourceEnd)) + 1;
+
+        if (minReadIndex < oldestInputSample)
+            return GrainDecision::OutOfRange;
+        if (maxReadIndex > newestInputSample)
+            return GrainDecision::NotReady;
+        return GrainDecision::Accepted;
     }
 
     GrainDecision validateGrain(double sourceStart,
@@ -774,32 +852,9 @@ private:
             || sourceEnd < sourceStart)
             return GrainDecision::OutOfRange;
 
-        if (sourceStart < 0.0)
-            return GrainDecision::OutOfRange;
-
-        // processBlock writes sampleClock_ before scheduling. Linear
-        // interpolation reads floor(position) and floor(position) + 1.
-        // Validate the actual second tap: a fractional position in
-        // (sampleClock_ - 1, sampleClock_) is valid because its +1 tap is the
-        // newest sample already written. A position at sampleClock_ is not.
-        if (sourceEnd > static_cast<double>(sampleClock_))
-            return GrainDecision::NotReady;
-
-        const auto maxReadIndex =
-            static_cast<std::int64_t>(std::floor(sourceEnd)) + 1;
-        if (maxReadIndex > sampleClock_)
-            return GrainDecision::NotReady;
-
-        // The oldest resident input sample is sampleClock_ - ringSize + 1.
-        const auto oldestInputSample = sampleClock_
-                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
-        if (sourceStart < static_cast<double>(oldestInputSample))
-            return GrainDecision::OutOfRange;
-
-        const auto minReadIndex =
-            static_cast<std::int64_t>(std::floor(sourceStart));
-        if (minReadIndex < oldestInputSample)
-            return GrainDecision::OutOfRange;
+        const auto tapBounds = checkInputTapBounds(sourceStart, sourceEnd);
+        if (tapBounds != GrainDecision::Accepted)
+            return tapBounds;
 
         // outputClock_ is the next OLA sample consumed below. The scheduling
         // offset is already included in synthesisCentre; do not
@@ -848,6 +903,10 @@ private:
         if (decision != GrainDecision::Accepted)
             return decision;
 
+        const auto extractionBounds = checkInputTapBounds(sourceStart, sourceEnd);
+        if (extractionBounds != GrainDecision::Accepted)
+            return extractionBounds;
+
         for (int offset = -halfLength; offset <= halfLength; ++offset)
         {
             const float normalized = static_cast<float>(offset) / static_cast<float>(halfLength);
@@ -882,7 +941,7 @@ private:
     int outputRingSize_ = 0;
     int latencySamples_ = 0;
     int inputWritePosition_ = 0;
-    std::int64_t sampleClock_ = 0; // newest input sample written in current iteration
+    std::int64_t sampleClock_ = 0; // next input sample write position; newest is sampleClock_ - 1
     std::int64_t outputClock_ = 0; // next OLA output sample to be emitted
 
     std::array<std::vector<float>, kMaxChannels> inputRing_;
@@ -897,6 +956,7 @@ private:
     TestTelemetry* telemetry_ = nullptr;
     float sourcePeriod_ = 200.0f;
     SpotPeriodPredictor periodPredictor_;
+    SpotPeriodPredictor epochPeriodPredictor_;
     float centsSmoothed_ = 0.0f;
     double expectedAnalysisMark_ = 0.0;
     double previousSourceMark_ = 0.0;
