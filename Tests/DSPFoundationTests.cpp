@@ -27,6 +27,19 @@ struct SpotProEngineTestAccess
 {
     using Engine = SpotProEngine;
 
+    static void attachTelemetry(Engine& e, Engine::TestTelemetry* telemetry) noexcept
+    {
+        e.setTestTelemetry(telemetry);
+    }
+    static void setAnalysisWindow(Engine& e, double expected) noexcept
+    {
+        e.haveAnalysisMark_ = true;
+        e.expectedAnalysisMark_ = expected;
+    }
+    static void updateAnalysis(Engine& e, float period) noexcept
+    {
+        e.updatePitchMarksAndSchedule(0.0f, period, period);
+    }
     static std::int64_t sampleClock(const Engine& e) noexcept { return e.sampleClock_; }
     static double selectSourceMark(double synthesisTime, double previousMark,
                                     double latestMark) noexcept
@@ -447,6 +460,80 @@ void testSpotWaveformEpochUsesOnlyCausalPartialWindow()
     for (std::int64_t sample = 0; sample < Access::inputRingSize(silent); ++sample)
         Access::setInputSampleForEpochTest(silent, sample, 0.0f);
     CHECK(!Access::findWaveformEpochCausalForTest(silent, 200.0, 8, 204, epoch));
+}
+
+void testSpotTelemetrySeparatesPendingAndCompletedEpochWindows()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine pending;
+    pending.prepare(rate48, 128);
+    Engine::TestTelemetry pendingTelemetry;
+    Access::attachTelemetry(pending, &pendingTelemetry);
+    Access::seedInputRingForEpochTest(pending, 205);
+    Access::setAnalysisWindow(pending, 200.0);
+    Access::updateAnalysis(pending, 32.0f);
+    CHECK(pendingTelemetry.epochNotReady == 1);
+    CHECK(pendingTelemetry.epochMisses == 0);
+    CHECK(pendingTelemetry.epochDetections == 0);
+
+    Engine silent;
+    silent.prepare(rate48, 128);
+    Engine::TestTelemetry silentTelemetry;
+    Access::attachTelemetry(silent, &silentTelemetry);
+    Access::seedInputRingForEpochTest(silent, 300);
+    for (std::int64_t sample = 0; sample < Access::inputRingSize(silent); ++sample)
+        Access::setInputSampleForEpochTest(silent, sample, 0.0f);
+    Access::setAnalysisWindow(silent, 200.0);
+    Access::updateAnalysis(silent, 32.0f);
+    CHECK(silentTelemetry.epochMisses == 1);
+    CHECK(silentTelemetry.epochDetections == 0);
+}
+
+void testSpotTelemetrySteadyStateVoicedTone()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 1;
+    constexpr float inputHz = 220.0f;
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
+    constexpr int measuredSamples = static_cast<int>(sampleRate * 0.25);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    engine.setTestTelemetry(&telemetry);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    for (int sample = 0; sample < warmupSamples; ++sample)
+    {
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 9, 0, false);
+    }
+
+    telemetry.reset();
+    for (int sample = 0; sample < measuredSamples; ++sample)
+    {
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 9, 0, false);
+    }
+
+    CHECK(telemetry.epochDetections > 0);
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(telemetry.wetOutputSamples > 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.rejectedOutOfRange == 0);
+    CHECK(telemetry.voicedDryFallbacks == 0);
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
@@ -2870,6 +2957,8 @@ int main()
     testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>();
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
+    testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
+    testSpotTelemetrySteadyStateVoicedTone();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
