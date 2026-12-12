@@ -452,27 +452,41 @@ private:
         return periodicity >= 0.55 && rms >= 1.0e-4;
     }
 
-    bool findWaveformEpoch(double expected, int radius, double& epoch) const noexcept
+    bool findWaveformEpoch(double expected, int radius,
+                           std::int64_t causalRightLimit,
+                           std::int64_t minAllowedMark,
+                           double& epoch) const noexcept
     {
-        const auto centre = static_cast<std::int64_t>(std::llround(expected));
-        const auto first = std::max<std::int64_t>(0, centre - radius);
-        const auto last = centre + radius;
-        if (last < first || last - first > 512)
+        if (!std::isfinite(expected) || radius < 1 || inputRingSize_ <= 0)
             return false;
 
-        // The modulo ring accessor is intentionally unchecked for real-time
-        // reads. Reject a search window whose samples have already been
-        // overwritten, rather than treating unrelated newer audio as an epoch.
+        const auto centre = static_cast<std::int64_t>(std::llround(expected));
+        const auto first = std::max<std::int64_t>(
+            { 1, centre - static_cast<std::int64_t>(radius), minAllowedMark });
+        // The right interpolation tap must already have been written. The
+        // causal limit is inclusive, so a candidate peak may be at most one
+        // sample earlier than it.
+        const auto last = std::min(centre + static_cast<std::int64_t>(radius),
+                                   causalRightLimit - 1);
+        if (last <= first || last - first > 512)
+            return false;
+
+        // Never read outside the resident input interval, even when the
+        // physical ring slot contains data from an earlier wrap.
         const auto oldestInputSample = sampleClock_
                                      - static_cast<std::int64_t>(inputRingSize_) + 1;
-        if (first < oldestInputSample || last >= sampleClock_)
+        const auto newestWrittenSample = sampleClock_ - 1;
+        if (first < oldestInputSample || last + 1 > newestWrittenSample
+            || last + 1 > causalRightLimit)
             return false;
 
         float bestValue = -std::numeric_limits<float>::max();
         std::int64_t bestIndex = -1;
+        double energy = 0.0;
         for (auto index = first; index <= last; ++index)
         {
             const float value = readMonoAt(index);
+            energy += static_cast<double>(value) * static_cast<double>(value);
             if (value > bestValue)
             {
                 bestValue = value;
@@ -480,16 +494,19 @@ private:
             }
         }
 
-        if (bestIndex < 1 || bestValue < 1.0e-5f)
+        // Silence and flat/DC windows are not waveform epochs. A strict
+        // interior maximum with negative curvature is required for a peak.
+        if (bestIndex <= first || bestIndex >= last || energy < 1.0e-10)
             return false;
 
         const float left = readMonoAt(bestIndex - 1);
         const float centreValue = readMonoAt(bestIndex);
         const float right = readMonoAt(bestIndex + 1);
         const float denominator = left - 2.0f * centreValue + right;
-        float fractional = 0.0f;
-        if (std::abs(denominator) > 1.0e-12f)
-            fractional = 0.5f * (left - right) / denominator;
+        if (centreValue < 1.0e-5f || denominator >= -1.0e-8f)
+            return false;
+
+        float fractional = 0.5f * (left - right) / denominator;
         fractional = std::clamp(fractional, -0.5f, 0.5f);
         epoch = static_cast<double>(bestIndex) + fractional;
         return true;
@@ -545,15 +562,15 @@ private:
             haveAnalysisMark_ = true;
         }
 
-        // The epoch search is the only look-ahead: the 1.5-period grain itself
-        // is taken entirely from the past. Wait until the full search interval
-        // and one interpolation guard sample have arrived.
-        const double requiredTime = expectedAnalysisMark_ + radius + 1.0;
-        if (static_cast<double>(sampleClock_) < requiredTime)
-            return;
-
+        // Search only the portion of the epoch window whose samples and
+        // interpolation guard are already resident. This permits partial
+        // right-half windows without reading a future sample.
+        const auto causalRightLimit = sampleClock_ - 1;
+        const auto oldestInputSample = sampleClock_
+                                     - static_cast<std::int64_t>(inputRingSize_) + 1;
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, detectedEpoch))
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius,
+                               causalRightLimit, oldestInputSample, detectedEpoch))
         {
             // A missed epoch breaks predictor continuity. Reacquisition starts
             // with a fresh baseline; no interval is inferred across the gap.
