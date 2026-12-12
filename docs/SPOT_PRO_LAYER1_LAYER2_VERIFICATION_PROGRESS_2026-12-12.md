@@ -139,3 +139,11 @@ The latest user-submitted scheduler patch was reviewed against the current engin
 - Verified current `main` head: `e0e65e0535d534b8951700e98b5984364a454af4`.
 - Verification status: the workflows triggered by the source/test commits returned `startup_failure` before jobs ran. GitHub rejected a retry request for the latest failed run with HTTP 403 ("This workflow run cannot be retried"). Therefore **no successful compile or CTest result is claimed**. The newly added tests have been committed but remain unexecuted.
 - Locked GUI files and the prepared host-latency calculation were not edited. No latency reduction is claimed.
+
+
+### Telemetry test follow-up
+
+- Tightened the pending-window fixture so the expected epoch lies beyond the currently resident positive peak; the incomplete partial window must increment `epochNotReady`, not `epochDetections` or `epochMisses`.
+- Added direct decision-transition assertions proving `NotReady`, `TooLate`, and `OutOfRange` update their own counters, while a cursor-only `Accepted` transition does not increment `acceptedGrains` (that counter is reserved for a completed OLA write).
+- Follow-up test commit: `713c99ec87316c6cac2b968c5fbb901fb8439773`.
+- GitHub Actions runs for this commit: build run `48976530848` and locked-GUI verification run `48976531749`; both ended in `startup_failure` with zero jobs created. This is an infrastructure/startup failure, not a compiler or test result.
