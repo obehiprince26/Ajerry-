@@ -622,7 +622,7 @@ void testSpotEmpiricalWetGroupDelay()
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
     constexpr int blockSize = 128;
-    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.2);
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
     const std::array<float, 4> testFrequencies {{ 45.0f, 110.0f, 233.0819f, 1000.0f }};
 
@@ -631,16 +631,22 @@ void testSpotEmpiricalWetGroupDelay()
         Engine engine;
         engine.prepare(sampleRate, blockSize);
         Engine::TestTelemetry telemetry;
+        std::vector<float> pureWetSignal(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakageWeight(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWetSignal;
+        telemetry.capturedDryLeakageWeight = &dryLeakageWeight;
+        telemetry.capturedWetAvailable = &wetAvailable;
         Access::attachTelemetry(engine, &telemetry);
 
         const int declaredLatency = engine.getLatencySamples();
         juce::AudioBuffer<float> block(1, blockSize);
-        std::vector<float> inputEnvelope(static_cast<std::size_t>(totalSamples), 0.0f);
-        std::vector<float> outputEnvelope(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> inputModulation(static_cast<std::size_t>(totalSamples), 0.0f);
         double carrierPhase = 0.0;
         double modPhase = 0.0;
-        constexpr double modHz = 7.0;
+        constexpr double modHz = 6.5;
         bool warmupCleared = false;
+        int warmupStartSample = -1;
 
         for (int offset = 0; offset < totalSamples; offset += blockSize)
         {
@@ -649,7 +655,9 @@ void testSpotEmpiricalWetGroupDelay()
             {
                 const double env = 0.55 + 0.35 * std::sin(modPhase);
                 block.setSample(0, i, static_cast<float>(env * std::sin(carrierPhase)));
-                inputEnvelope[static_cast<std::size_t>(offset + i)] = static_cast<float>(env);
+                inputModulation[static_cast<std::size_t>(offset + i)] =
+                    static_cast<float>(std::sin(modPhase));
+
                 carrierPhase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
                 if (carrierPhase >= 2.0 * 3.14159265358979323846)
                     carrierPhase -= 2.0 * 3.14159265358979323846;
@@ -659,46 +667,96 @@ void testSpotEmpiricalWetGroupDelay()
             }
             if (count < blockSize)
                 block.clear(0, count, blockSize - count);
+
             if (!warmupCleared && offset >= warmupSamples)
             {
-                telemetry.reset();
+                telemetry.reset(); // Retains preallocated capture-buffer pointers.
                 warmupCleared = true;
+                warmupStartSample = offset;
             }
+
             engine.processBlock(block, inputHz, 0.99f, true,
                                 100.0f, 100.0f, 0, 0, false);
             for (int i = 0; i < count; ++i)
-            {
-                const float y = block.getSample(0, i);
-                CHECK(std::isfinite(y));
-                outputEnvelope[static_cast<std::size_t>(offset + i)] = std::abs(y);
-            }
+                CHECK(std::isfinite(block.getSample(0, i)));
         }
 
         CHECK(warmupCleared);
-        CHECK(telemetry.wetOutputSamples > 0);
+        CHECK(warmupStartSample >= warmupSamples);
+        const auto expectedCapturedFrames =
+            static_cast<std::size_t>(totalSamples - warmupStartSample);
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.capturedFrameCount == expectedCapturedFrames);
+        CHECK(telemetry.wetOutputSamples == expectedCapturedFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
+        CHECK(telemetry.rejectedTooLate == 0);
+
+        // Require an actual OLA sample and >=99% wet dominance for every
+        // measured frame. pureWetSignal is captured before the host dry/wet blend.
+        for (std::size_t i = 0; i < expectedCapturedFrames; ++i)
+        {
+            CHECK(wetAvailable[i] == 1u);
+            CHECK(dryLeakageWeight[i] <= 0.01f);
+            CHECK(dryLeakageWeight[i] >= -1.0e-6f);
+            CHECK(std::isfinite(pureWetSignal[i]));
+        }
+
+        // Centered one-period sliding RMS envelope demodulator (not a
+        // Hilbert/quadrature analytic-envelope estimator).
+        const int targetPeriod = std::max(
+            8, static_cast<int>(std::llround(sampleRate / static_cast<double>(inputHz))));
+        const int halfPeriod = targetPeriod / 2;
+        std::vector<double> wetEnvelope(expectedCapturedFrames, 0.0);
+        for (int n = halfPeriod;
+             n < static_cast<int>(expectedCapturedFrames) - halfPeriod; ++n)
+        {
+            double energySum = 0.0;
+            for (int k = -halfPeriod; k <= halfPeriod; ++k)
+            {
+                const double sample = pureWetSignal[static_cast<std::size_t>(n + k)];
+                energySum += sample * sample;
+            }
+            wetEnvelope[static_cast<std::size_t>(n)] =
+                std::sqrt(energySum / static_cast<double>(2 * halfPeriod + 1));
+        }
 
         const int maxPeriod = static_cast<int>(std::ceil(sampleRate / 45.0));
         const int searchMaxLag = declaredLatency + maxPeriod + 128;
+        const int evalStart = searchMaxLag + halfPeriod;
+        const int evalEnd = static_cast<int>(expectedCapturedFrames) - halfPeriod - blockSize;
+        CHECK(evalEnd > evalStart + static_cast<int>(sampleRate * 0.25));
+
+        // Sample evaluation points sparsely for bounded test runtime, but examine
+        // every integer lag so the delay estimate retains single-sample resolution.
+        constexpr int evaluationStride = 16;
+        double meanWetEnvelope = 0.0;
+        int evaluationCount = 0;
+        for (int n = evalStart; n < evalEnd; n += evaluationStride)
+        {
+            meanWetEnvelope += wetEnvelope[static_cast<std::size_t>(n)];
+            ++evaluationCount;
+        }
+        CHECK(evaluationCount > 0);
+        meanWetEnvelope /= static_cast<double>(evaluationCount);
+
         int bestLag = -1;
         double bestScore = -1.0;
-        // Stride sampling keeps this exhaustive lag search practical while
-        // retaining single-sample lag resolution.
         for (int lag = 0; lag <= searchMaxLag; ++lag)
         {
             double cross = 0.0;
-            double inNorm = 0.0;
-            double outNorm = 0.0;
-            for (int n = warmupSamples + searchMaxLag; n < totalSamples - blockSize; n += 16)
+            double inputNorm = 0.0;
+            double wetNorm = 0.0;
+            for (int n = evalStart; n < evalEnd; n += evaluationStride)
             {
-                const double x = inputEnvelope[static_cast<std::size_t>(n - lag)] - 0.55;
-                const double y = outputEnvelope[static_cast<std::size_t>(n)];
+                const double x = inputModulation[static_cast<std::size_t>(
+                    warmupStartSample + n - lag)];
+                const double y = wetEnvelope[static_cast<std::size_t>(n)] - meanWetEnvelope;
                 cross += x * y;
-                inNorm += x * x;
-                outNorm += y * y;
+                inputNorm += x * x;
+                wetNorm += y * y;
             }
-            const double denom = std::sqrt(inNorm * outNorm) + 1.0e-12;
-            const double score = cross / denom;
+            const double denominator = std::sqrt(inputNorm * wetNorm) + 1.0e-12;
+            const double score = cross / denominator;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -706,11 +764,9 @@ void testSpotEmpiricalWetGroupDelay()
             }
         }
 
-        const int localPeriod = static_cast<int>(std::ceil(sampleRate / static_cast<double>(inputHz)));
-        const int lagTolerance = std::max(64, localPeriod + 32);
         CHECK(bestLag >= 0);
-        CHECK(std::abs(bestLag - declaredLatency) <= lagTolerance);
-        CHECK(bestScore > 0.35);
+        CHECK(std::abs(bestLag - declaredLatency) <= 128);
+        CHECK(bestScore > 0.85);
     }
 }
 
