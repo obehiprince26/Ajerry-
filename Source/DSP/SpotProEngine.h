@@ -40,7 +40,24 @@ public:
         std::uint64_t wetOutputSamples = 0;
         std::uint64_t voicedDryFallbacks = 0;
 
-        void reset() noexcept { *this = {}; }
+        // Optional, preallocated test capture. processBlock writes by index only:
+        // no push_back, allocation, or capacity growth is permitted on the audio thread.
+        std::vector<float>* capturedPureWet = nullptr;
+        std::vector<float>* capturedDryLeakageWeight = nullptr;
+        std::vector<std::uint8_t>* capturedWetAvailable = nullptr;
+        std::size_t capturedFrameCount = 0;
+        bool captureOverflow = false;
+
+        void reset() noexcept
+        {
+            auto* wetBuffer = capturedPureWet;
+            auto* leakageBuffer = capturedDryLeakageWeight;
+            auto* availabilityBuffer = capturedWetAvailable;
+            *this = TestTelemetry {};
+            capturedPureWet = wetBuffer;
+            capturedDryLeakageWeight = leakageBuffer;
+            capturedWetAvailable = availabilityBuffer;
+        }
     };
 
     void setTestTelemetry(TestTelemetry* telemetry) noexcept { telemetry_ = telemetry; }
@@ -388,6 +405,42 @@ public:
                             ++telemetry_->voicedDryFallbacks;
                     }
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
+
+                    // Sample-accurate test capture of the pre-blend wet signal and
+                    // actual dry leakage weight. Buffers must be pre-sized by tests;
+                    // bounded indexed writes preserve processBlock's no-allocation rule.
+                    if (ch == 0 && telemetry_ != nullptr
+                        && (telemetry_->capturedPureWet != nullptr
+                            || telemetry_->capturedDryLeakageWeight != nullptr
+                            || telemetry_->capturedWetAvailable != nullptr))
+                    {
+                        const auto captureIndex = telemetry_->capturedFrameCount;
+                        if (telemetry_->capturedPureWet != nullptr)
+                        {
+                            auto& capture = *telemetry_->capturedPureWet;
+                            if (captureIndex < capture.size())
+                                capture[captureIndex] = hasWet ? wet[0] : 0.0f;
+                            else
+                                telemetry_->captureOverflow = true;
+                        }
+                        if (telemetry_->capturedDryLeakageWeight != nullptr)
+                        {
+                            auto& capture = *telemetry_->capturedDryLeakageWeight;
+                            if (captureIndex < capture.size())
+                                capture[captureIndex] = 1.0f - mix;
+                            else
+                                telemetry_->captureOverflow = true;
+                        }
+                        if (telemetry_->capturedWetAvailable != nullptr)
+                        {
+                            auto& capture = *telemetry_->capturedWetAvailable;
+                            if (captureIndex < capture.size())
+                                capture[captureIndex] = hasWet ? 1u : 0u;
+                            else
+                                telemetry_->captureOverflow = true;
+                        }
+                        ++telemetry_->capturedFrameCount;
+                    }
                 }
                 outputAccum_[static_cast<size_t>(ch)][outputIndex] = 0.0f;
             }
