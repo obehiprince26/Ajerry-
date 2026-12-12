@@ -108,3 +108,17 @@ The latest user-submitted scheduler patch was reviewed against the current engin
 **Checkpoint outcome:** this progress document is saved on `main`. No production source or test implementation was changed in this checkpoint. Fixed host latency and the locked GUI remain unchanged. No build, CTest, wet-latency measurement, or DAW-host verification is claimed.
 
 **Next code batch:** implement the predictor reliability accessors and focused tests; then implement causal partial-window epoch search with matching test accessors and boundary tests. Only after those pass should predictive reacquisition and OLA continuity changes be integrated. Keep the existing reactive fallback and declared latency until end-to-end measurements prove the predictive path safe.
+
+
+## 2026-12-12 implementation update — causal epoch search
+
+- Confirmed `SpotPeriodPredictor::observationCount()` and `hasPrediction()` already exist on `main`, backed by `historyCount_`, with predictor reliability assertions in `DSPFoundationTests.cpp`.
+- Updated `SpotProEngine::findWaveformEpoch` to accept an explicit causal right limit and minimum resident sample, read through `readMonoAt()`, require an already-written interpolation guard sample, and reject silence/flat windows.
+- Updated the scheduler to search the currently available partial window. If no peak is found before the complete right boundary arrives, it retains the same expected epoch rather than advancing prematurely. A miss is declared only after the complete search window is available.
+- Added regression coverage for a partial causal window, a poisoned future ring slot, zero-energy input, and the overwritten-ring case. Test input now uses a waveform peak rather than a constant/DC buffer.
+- Source commits: `69e4e9aab6aa2f41a1fdfccb95befcdfde20bddb`, `6e37b65f6b35fdf8f619ef54f04c59c6716390f6`, `3ffc61dec635dd4e7f577993a4e4475107e8df00`.
+- Test commit: `df99e53b78f89af623f4bdb4be1bb6641a338a45`.
+- Final verified blobs: `SpotProEngine.h` = `1275741df5701768c64c05e0d61907d7701af05b`; `DSPFoundationTests.cpp` = `cef6e14579505a3a202465c12ee8e84b5b921717`; `SpotPeriodPredictor.h` = `97c96fdde8428146e1d502e6050754d806de934d`.
+- Verification limitation: GitHub Actions runs triggered by the final source commit ended in `startup_failure` before jobs started. No successful compile or CTest result is claimed.
+- Not yet implemented: the test telemetry interface/counters, guarded Layer 1 telemetry assertions, Layer 2 wet-output pitch-accuracy tests, predictive scheduler changes, and measured OLA continuity work.
+- Locked GUI files were not edited. Prepared host latency calculation was not changed.
