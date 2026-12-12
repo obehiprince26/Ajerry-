@@ -888,19 +888,22 @@ void testSpotPredictiveMappingPhaseAndReadiness()
         engine, latest + 25.0, 20.0f);
     CHECK(std::abs(unlocked - (latest + 25.0)) < 1.0e-9);
 
-    Access::seedEpochMapping(engine, clock, latest, latest + 25.0,
-                             static_cast<float>(period), 6);
+    constexpr double shortLockedPeriod = 2.0;
+    constexpr double aheadOffset = 1.5;
+    Access::seedEpochMapping(engine, clock, latest, latest + aheadOffset,
+                             static_cast<float>(shortLockedPeriod), 6);
     CHECK(Access::hasEpochPrediction(engine, 6));
-    const double expected = (latest - period) + 0.25 * period;
+    const double expected = (latest - shortLockedPeriod)
+                          + 0.75 * shortLockedPeriod;
     const double mapped = Access::resolveMappedSourceMark(
-        engine, latest + 25.0, 20.0f);
-    // The primary projected phase is one fractional tap beyond the causal
-    // edge, so the resolver must retry one full locked cycle earlier.
-    CHECK(std::abs(mapped - (expected - period)) < 1.0e-6);
+        engine, latest + aheadOffset, 20.0f);
+    // The primary projected phase is exactly at the unwritten right-tap
+    // boundary; the resolver retries one full locked cycle earlier.
+    CHECK(std::abs(mapped - (expected - shortLockedPeriod)) < 1.0e-6);
 
     const double beyondHorizon = Access::resolveMappedSourceMark(
-        engine, latest + 2.01 * period, 20.0f);
-    CHECK(std::abs(beyondHorizon - (latest + 2.01 * period)) < 1.0e-6);
+        engine, latest + 2.01 * shortLockedPeriod, 20.0f);
+    CHECK(std::abs(beyondHorizon - (latest + 2.01 * shortLockedPeriod)) < 1.0e-6);
 }
 
 void testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch()
