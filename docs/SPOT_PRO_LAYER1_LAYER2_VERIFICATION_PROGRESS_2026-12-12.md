@@ -70,3 +70,33 @@ The actual engine uses `GrainDecision::{Accepted, NotReady, TooLate, OutOfRange}
 ## Latest save boundary
 
 The Layer 2 guarded measurement design is approved for integration, not yet integrated or executed. The Layer 1 telemetry design is conditionally approved, but its member layout and compile-definition strategy remain blocked by the ODR concern above. No production source, CMake, or test source was changed in this save. GUI files and declared latency remain untouched. No build or test result is claimed.
+
+
+## Progress saved — predictive scheduler patch review
+
+Reviewed the latest proposed changes for `SpotPeriodPredictor.h`, `SpotProEngine.h`, and `Tests/DSPFoundationTests.cpp`.
+
+### Accepted direction
+- Add predictor reliability queries based on the real `historyCount_` member: `observationCount()` and `hasPrediction(minObservations)`.
+- Keep the fixed prepared `latencySamples_`; no host latency reduction is authorized by this patch.
+- Preserve the locked GUI files unchanged.
+- A bounded, causal partial-window epoch search is the right direction for earlier predictive scheduling, provided it never reads samples beyond the current input clock and respects the engine's stereo/mono read path.
+
+### Corrections required before source integration
+- The proposed predictor accessors referenced `count_`; the actual member is `historyCount_`.
+- The proposed telemetry uses `TestTelemetry` and `telemetrySink_` without defining their type, storage, lifecycle, or accessors. It is incomplete and must not be committed as-is.
+- The proposed epoch search reads `inputRing_` directly. It must use the engine's supported sample-read path so channel handling and ring bounds remain consistent.
+- The existing test accessor still calls the old three-argument `findWaveformEpoch`; update it and every affected call site together if the signature changes.
+- Add tests for causal partial-window bounds, no future-sample reads, predictor reliability progression, and reacquisition behavior. The predictor reliability test alone does not verify the scheduler.
+- Inspect the full scheduler against existing engine state and tests before integrating. In particular, preserve OLA coverage and prove that skipped or late grains cannot create unhandled holes.
+
+### Saved status boundary
+This commit records review findings and the safe implementation sequence only. The proposed source patch has **not** been merged into the production files. No source code, test code, CMake file, GUI file, or latency declaration was changed by this save. No build, CTest, wet-latency measurement, or DAW-host result is claimed.
+
+### Next implementation sequence
+1. Add and test predictor reliability accessors using `historyCount_`.
+2. Implement causal partial-window epoch search using the existing ring-read abstraction; update test accessors and all call sites.
+3. Integrate predictive reacquisition only after the partial-window behavior is covered by focused tests.
+4. Prove continuous OLA coverage and source/output deadline safety; retain the reactive fallback on any uncertainty.
+5. Complete Layer 1/Layer 2 telemetry and measured wet-output tests, resolving the previously recorded ODR issue before introducing conditional class members.
+6. Run the full build and CTest at the end of the completed implementation batch.
