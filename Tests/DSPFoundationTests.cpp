@@ -880,8 +880,9 @@ void testSpotPredictiveMappingPhaseAndReadiness()
 
     constexpr std::int64_t clock = 10000;
     constexpr double latest = 9999.5;
-    Access::seedEpochMapping(engine, clock, latest, latest + 25.0f,
-                             static_cast<float>(period), 5);
+    constexpr float lockedPeriod = 200.0f;
+    Access::seedEpochMapping(engine, clock, latest, latest + 25.0,
+                             lockedPeriod, 5);
     CHECK(!Access::hasEpochPrediction(engine, 6));
     const double unlocked = Access::resolveMappedSourceMark(
         engine, latest + 25.0, 20.0f);
@@ -1375,6 +1376,7 @@ void testSpotPsolaLowF0Boundary()
     Engine engine;
     engine.prepare(sampleRate, blockSize);
     juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
     double phase = 0.0;
     int written = 0;
     int observedWetOlaSlots = 0;
