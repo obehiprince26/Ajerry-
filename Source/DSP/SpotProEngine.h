@@ -462,7 +462,7 @@ private:
 
         const auto centre = static_cast<std::int64_t>(std::llround(expected));
         const auto first = std::max<std::int64_t>(
-            { 1, centre - static_cast<std::int64_t>(radius), minAllowedMark });
+            { std::int64_t { 1 }, centre - static_cast<std::int64_t>(radius), minAllowedMark });
         // The right interpolation tap must already have been written. The
         // causal limit is inclusive, so a candidate peak may be at most one
         // sample earlier than it.
