@@ -243,8 +243,11 @@ public:
         else
         {
             // Invalid/unvoiced frames are never used to create new grains.
+            // They also break consecutive waveform-interval observations.
             haveAnalysisMark_ = false;
             haveSourceMark_ = false;
+            epochPeriodPredictor_.reset();
+            reacquisitionObservations_ = 0;
         }
 
         // Period observations are taken on a fixed 10 ms sample-clock cadence,
