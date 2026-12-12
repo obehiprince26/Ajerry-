@@ -100,3 +100,11 @@ This commit records review findings and the safe implementation sequence only. T
 4. Prove continuous OLA coverage and source/output deadline safety; retain the reactive fallback on any uncertainty.
 5. Complete Layer 1/Layer 2 telemetry and measured wet-output tests, resolving the previously recorded ODR issue before introducing conditional class members.
 6. Run the full build and CTest at the end of the completed implementation batch.
+
+## Session checkpoint — 2026-12-12
+
+The latest user-submitted scheduler patch was reviewed against the current engine and test interfaces. The review confirmed that it is not safe to merge verbatim: predictor member naming must match `historyCount_`; telemetry declarations and lifecycle are missing; the epoch-search implementation must use the existing ring-read abstraction; and test accessors/call sites must be updated together. Scheduler coverage must include causal partial-window behavior, reacquisition, and OLA continuity—not only predictor reliability.
+
+**Checkpoint outcome:** this progress document is saved on `main`. No production source or test implementation was changed in this checkpoint. Fixed host latency and the locked GUI remain unchanged. No build, CTest, wet-latency measurement, or DAW-host verification is claimed.
+
+**Next code batch:** implement the predictor reliability accessors and focused tests; then implement causal partial-window epoch search with matching test accessors and boundary tests. Only after those pass should predictive reacquisition and OLA continuity changes be integrated. Keep the existing reactive fallback and declared latency until end-to-end measurements prove the predictive path safe.
