@@ -122,3 +122,20 @@ The latest user-submitted scheduler patch was reviewed against the current engin
 - Verification limitation: GitHub Actions runs triggered by the final source commit ended in `startup_failure` before jobs started. No successful compile or CTest result is claimed.
 - Not yet implemented: the test telemetry interface/counters, guarded Layer 1 telemetry assertions, Layer 2 wet-output pitch-accuracy tests, predictive scheduler changes, and measured OLA continuity work.
 - Locked GUI files were not edited. Prepared host latency calculation was not changed.
+
+
+## 2026-12-12 implementation update — telemetry and pitch tests committed
+
+- Added an unconditional, null-initialized `SpotProEngine::TestTelemetry*` sink and a public telemetry struct with `reset()`. The class layout is identical in plugin and test translation units; no test-only conditional member or compile definition was introduced.
+- Added `epochNotReady` for incomplete causal search windows, `epochDetections` for successful epoch searches, and `epochMisses` only for completed windows with no valid peak. An incomplete search does not advance `expectedAnalysisMark_`.
+- Added grain counters at the scheduler decision boundary: `retriedNotReady`, `rejectedTooLate`, and `rejectedOutOfRange`. `acceptedGrains` increments only after the OLA accumulation loop completes.
+- Added output counters once per sample on channel 0. `wetOutputSamples` requires `hasWet` and an actual wet blend above 0.001; `voicedDryFallbacks` requires valid delayed output time, a requested voiced blend above 0.001, and no current wet OLA sample.
+- Added Layer 1 tests for a pending partial window, a completed silent window, and steady-state voiced-tone telemetry after a 750 ms warm-up and telemetry reset.
+- Added a Layer 2 C-major pitch convergence test for 112.62 Hz -> 110 Hz and 225.23 Hz -> 220 Hz. It measures positive zero crossings from actual processBlock output and requires at least 11 crossings before calculating frequency.
+- Source commit: `0ccc3b1f80f274a160c5b3d8af48aa2c45e8ef60`.
+- Layer 1 tests commit: `85ad01cdd7d978bcbe57249dc187a582a088edc1`.
+- Layer 2 test commit: `8570feae487d99b683166b79a0deff15e0fb01b5`.
+- Test include follow-up commit: `e0e65e0535d534b8951700e98b5984364a454af4`.
+- Verified current `main` head: `e0e65e0535d534b8951700e98b5984364a454af4`.
+- Verification status: the workflows triggered by the source/test commits returned `startup_failure` before jobs ran. GitHub rejected a retry request for the latest failed run with HTTP 403 ("This workflow run cannot be retried"). Therefore **no successful compile or CTest result is claimed**. The newly added tests have been committed but remain unexecuted.
+- Locked GUI files and the prepared host-latency calculation were not edited. No latency reduction is claimed.
