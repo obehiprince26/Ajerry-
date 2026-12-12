@@ -473,7 +473,9 @@ void testSpotTelemetrySeparatesPendingAndCompletedEpochWindows()
     Engine::TestTelemetry pendingTelemetry;
     Access::attachTelemetry(pending, &pendingTelemetry);
     Access::seedInputRingForEpochTest(pending, 205);
-    Access::setAnalysisWindow(pending, 200.0);
+    // Place the expected centre beyond the currently resident positive
+    // peak so the partial causal window cannot yet decide the epoch.
+    Access::setAnalysisWindow(pending, 205.0);
     Access::updateAnalysis(pending, 32.0f);
     CHECK(pendingTelemetry.epochNotReady == 1);
     CHECK(pendingTelemetry.epochMisses == 0);
@@ -490,6 +492,22 @@ void testSpotTelemetrySeparatesPendingAndCompletedEpochWindows()
     Access::updateAnalysis(silent, 32.0f);
     CHECK(silentTelemetry.epochMisses == 1);
     CHECK(silentTelemetry.epochDetections == 0);
+
+    // The grain decision telemetry counts transient readiness separately
+    // from permanent deadline/ring-safety rejections. A cursor-only Accepted
+    // decision is not an accepted OLA grain.
+    Engine decisions;
+    decisions.prepare(rate48, 128);
+    Engine::TestTelemetry decisionTelemetry;
+    Access::attachTelemetry(decisions, &decisionTelemetry);
+    CHECK(!Access::applyDecision(decisions, Access::notReady, 1.0f));
+    CHECK(!Access::applyDecision(decisions, Access::tooLate, 1.0f));
+    CHECK(!Access::applyDecision(decisions, Access::outOfRange, 1.0f));
+    CHECK(Access::applyDecision(decisions, Access::accepted, 1.0f));
+    CHECK(decisionTelemetry.retriedNotReady == 1);
+    CHECK(decisionTelemetry.rejectedTooLate == 1);
+    CHECK(decisionTelemetry.rejectedOutOfRange == 1);
+    CHECK(decisionTelemetry.acceptedGrains == 0);
 }
 
 void testSpotPsolaPitchConvergesToCMajorTargets()
