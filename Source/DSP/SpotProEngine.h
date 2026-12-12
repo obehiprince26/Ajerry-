@@ -572,8 +572,18 @@ private:
         if (!findWaveformEpoch(expectedAnalysisMark_, radius,
                                causalRightLimit, oldestInputSample, detectedEpoch))
         {
-            // A missed epoch breaks predictor continuity. Reacquisition starts
-            // with a fresh baseline; no interval is inferred across the gap.
+            // A partial window that has not yet reached its right boundary is
+            // merely not ready; keep the same expected epoch while more causal
+            // samples arrive. Only a complete-window miss breaks continuity.
+            const auto expectedCentre = static_cast<std::int64_t>(
+                std::llround(expectedAnalysisMark_));
+            const auto completeWindowRightLimit =
+                expectedCentre + static_cast<std::int64_t>(radius) + 1;
+            if (causalRightLimit < completeWindowRightLimit)
+                return;
+
+            // A completed search window with no valid positive waveform peak
+            // breaks predictor continuity. Never infer an interval across it.
             haveSourceMark_ = false;
             reacquisitionObservations_ = 0;
             expectedAnalysisMark_ += period;
