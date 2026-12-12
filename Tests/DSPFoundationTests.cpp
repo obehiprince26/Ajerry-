@@ -615,6 +615,192 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
     }
 }
 
+
+template <double sampleRate>
+void testSpotEmpiricalWetGroupDelay()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 128;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
+    const std::array<float, 4> testFrequencies {{ 45.0f, 110.0f, 233.0819f, 1000.0f }};
+
+    for (const float inputHz : testFrequencies)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        Access::attachTelemetry(engine, &telemetry);
+
+        const int declaredLatency = engine.getLatencySamples();
+        juce::AudioBuffer<float> block(1, blockSize);
+        std::vector<float> inputEnvelope(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> outputEnvelope(static_cast<std::size_t>(totalSamples), 0.0f);
+        double carrierPhase = 0.0;
+        double modPhase = 0.0;
+        constexpr double modHz = 7.0;
+        bool warmupCleared = false;
+
+        for (int offset = 0; offset < totalSamples; offset += blockSize)
+        {
+            const int count = std::min(blockSize, totalSamples - offset);
+            for (int i = 0; i < count; ++i)
+            {
+                const double env = 0.55 + 0.35 * std::sin(modPhase);
+                block.setSample(0, i, static_cast<float>(env * std::sin(carrierPhase)));
+                inputEnvelope[static_cast<std::size_t>(offset + i)] = static_cast<float>(env);
+                carrierPhase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+                if (carrierPhase >= 2.0 * 3.14159265358979323846)
+                    carrierPhase -= 2.0 * 3.14159265358979323846;
+                modPhase += 2.0 * 3.14159265358979323846 * modHz / sampleRate;
+                if (modPhase >= 2.0 * 3.14159265358979323846)
+                    modPhase -= 2.0 * 3.14159265358979323846;
+            }
+            if (count < blockSize)
+                block.clear(0, count, blockSize - count);
+            if (!warmupCleared && offset >= warmupSamples)
+            {
+                telemetry.reset();
+                warmupCleared = true;
+            }
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                100.0f, 100.0f, 0, 0, false);
+            for (int i = 0; i < count; ++i)
+            {
+                const float y = block.getSample(0, i);
+                CHECK(std::isfinite(y));
+                outputEnvelope[static_cast<std::size_t>(offset + i)] = std::abs(y);
+            }
+        }
+
+        CHECK(warmupCleared);
+        CHECK(telemetry.wetOutputSamples > 0);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+
+        const int maxPeriod = static_cast<int>(std::ceil(sampleRate / 45.0));
+        const int searchMaxLag = declaredLatency + maxPeriod + 128;
+        int bestLag = -1;
+        double bestScore = -1.0;
+        // Stride sampling keeps this exhaustive lag search practical while
+        // retaining single-sample lag resolution.
+        for (int lag = 0; lag <= searchMaxLag; ++lag)
+        {
+            double cross = 0.0;
+            double inNorm = 0.0;
+            double outNorm = 0.0;
+            for (int n = warmupSamples + searchMaxLag; n < totalSamples - blockSize; n += 16)
+            {
+                const double x = inputEnvelope[static_cast<std::size_t>(n - lag)] - 0.55;
+                const double y = outputEnvelope[static_cast<std::size_t>(n)];
+                cross += x * y;
+                inNorm += x * x;
+                outNorm += y * y;
+            }
+            const double denom = std::sqrt(inNorm * outNorm) + 1.0e-12;
+            const double score = cross / denom;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestLag = lag;
+            }
+        }
+
+        const int localPeriod = static_cast<int>(std::ceil(sampleRate / static_cast<double>(inputHz)));
+        const int lagTolerance = std::max(64, localPeriod + 32);
+        CHECK(bestLag >= 0);
+        CHECK(std::abs(bestLag - declaredLatency) <= lagTolerance);
+        CHECK(bestScore > 0.35);
+    }
+}
+
+template <double sampleRate>
+void testSpotContinuityAcrossGlideVibratoAndTransitions()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 64;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.5);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.5);
+    constexpr int unvoicedStart = static_cast<int>(sampleRate * 1.6);
+    constexpr int unvoicedEnd = static_cast<int>(sampleRate * 1.9);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    Access::attachTelemetry(engine, &telemetry);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    float previousSample = 0.0f;
+    std::uint32_t rng = 0x1234567u;
+    bool warmupCleared = false;
+    bool voicedSegmentChecked = false;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        const bool isUnvoicedSegment = (offset >= unvoicedStart && offset < unvoicedEnd);
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+        if (warmupCleared && !voicedSegmentChecked && offset >= unvoicedStart)
+        {
+            CHECK(telemetry.wetOutputSamples > 0);
+            CHECK(telemetry.voicedDryFallbacks == 0);
+            CHECK(telemetry.rejectedTooLate == 0);
+            voicedSegmentChecked = true;
+        }
+
+        const double progress = std::clamp(
+            static_cast<double>(offset) / static_cast<double>(unvoicedStart), 0.0, 1.0);
+        const double baseHz = 196.0 + (246.94 - 196.0) * progress;
+        const double vibratoCents = 50.0 * std::sin(
+            2.0 * 3.14159265358979323846 * 5.5 * static_cast<double>(offset) / sampleRate);
+        const float currentHz = static_cast<float>(baseHz * std::pow(2.0, vibratoCents / 1200.0));
+
+        for (int i = 0; i < count; ++i)
+        {
+            if (isUnvoicedSegment)
+            {
+                rng ^= rng << 13;
+                rng ^= rng >> 17;
+                rng ^= rng << 5;
+                const float breath = (static_cast<float>(rng & 0xFFFFu) / 32768.0f - 1.0f) * 0.05f;
+                block.setSample(0, i, breath);
+            }
+            else
+            {
+                block.setSample(0, i, 0.45f * std::sin(static_cast<float>(phase)));
+                phase += 2.0 * 3.14159265358979323846 * currentHz / sampleRate;
+                if (phase >= 2.0 * 3.14159265358979323846)
+                    phase -= 2.0 * 3.14159265358979323846;
+            }
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+
+        engine.processBlock(block, isUnvoicedSegment ? 0.0f : currentHz,
+                            isUnvoicedSegment ? 0.15f : 0.98f,
+                            !isUnvoicedSegment, 100.0f, 100.0f, 0, 0, false);
+
+        for (int i = 0; i < count; ++i)
+        {
+            const float current = block.getSample(0, i);
+            CHECK(std::isfinite(current));
+            if (offset + i > warmupSamples)
+                CHECK(std::abs(current - previousSample) < 0.25f);
+            previousSample = current;
+        }
+    }
+
+    CHECK(warmupCleared);
+    CHECK(voicedSegmentChecked);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.wetOutputSamples > 0);
+}
+
 void testSpotTelemetrySteadyStateVoicedTone()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -3190,6 +3376,10 @@ int main()
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
     testSpotTelemetrySteadyStateVoicedTone();
+    testSpotEmpiricalWetGroupDelay<rate441>();
+    testSpotEmpiricalWetGroupDelay<rate48>();
+    testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>();
+    testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>();
     testSpotPsolaPitchConvergesToCMajorTargets();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
