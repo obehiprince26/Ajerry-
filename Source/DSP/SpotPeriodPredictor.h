@@ -81,6 +81,17 @@ public:
 
     std::size_t size() const noexcept { return historyCount_; }
 
+    // The scheduler may use a period estimate only after enough accepted
+    // observations have populated the robust history. Always require at least
+    // one observation, even if a caller passes zero or a negative threshold.
+    std::size_t observationCount() const noexcept { return historyCount_; }
+
+    bool hasPrediction(int minObservations = 3) const noexcept
+    {
+        const auto required = static_cast<std::size_t>(std::max(1, minObservations));
+        return historyCount_ >= required;
+    }
+
 private:
     static float relativeDistance(float a, float b) noexcept
     {
