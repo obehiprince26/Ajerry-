@@ -491,6 +491,68 @@ void testSpotTelemetrySeparatesPendingAndCompletedEpochWindows()
     CHECK(silentTelemetry.epochDetections == 0);
 }
 
+void testSpotPsolaPitchConvergesToCMajorTargets()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    constexpr double sampleRate = 48000.0;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr int measurementStart = static_cast<int>(sampleRate * 1.0);
+    constexpr int blockSize = 1;
+
+    const std::array<std::pair<float, float>, 2> cases {{
+        { 112.62f, 110.0f },
+        { 225.23f, 220.0f }
+    }};
+
+    for (const auto& testCase : cases)
+    {
+        const float inputHz = testCase.first;
+        const float expectedHz = testCase.second;
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        float previous = 0.0f;
+        double firstCrossing = 0.0;
+        double lastCrossing = 0.0;
+        int positiveCrossings = 0;
+
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            const float input = 0.5f * std::sin(static_cast<float>(phase));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+
+            block.setSample(0, 0, input);
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                100.0f, 100.0f, 0, 0, false);
+
+            const float output = block.getSample(0, 0);
+            CHECK(std::isfinite(output));
+            if (sample >= measurementStart && previous <= 0.0f && output > 0.0f)
+            {
+                const double fraction = -static_cast<double>(previous)
+                    / static_cast<double>(output - previous);
+                const double crossing = static_cast<double>(sample - 1) + fraction;
+                if (positiveCrossings == 0)
+                    firstCrossing = crossing;
+                lastCrossing = crossing;
+                ++positiveCrossings;
+            }
+            previous = output;
+        }
+
+        CHECK(positiveCrossings >= 11);
+        if (positiveCrossings >= 11)
+        {
+            const double measuredHz = static_cast<double>(positiveCrossings - 1)
+                * sampleRate / (lastCrossing - firstCrossing);
+            CHECK(std::abs(measuredHz - expectedHz) < 1.0);
+        }
+    }
+}
+
 void testSpotTelemetrySteadyStateVoicedTone()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -2959,6 +3021,7 @@ int main()
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
     testSpotTelemetrySteadyStateVoicedTone();
+    testSpotPsolaPitchConvergesToCMajorTargets();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
