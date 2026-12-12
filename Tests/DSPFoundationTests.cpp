@@ -880,7 +880,6 @@ void testSpotPredictiveMappingPhaseAndReadiness()
 
     constexpr std::int64_t clock = 10000;
     constexpr double latest = 9999.5;
-    constexpr double period = 100.0;
     Access::seedEpochMapping(engine, clock, latest, latest + 25.0f,
                              static_cast<float>(period), 5);
     CHECK(!Access::hasEpochPrediction(engine, 6));
