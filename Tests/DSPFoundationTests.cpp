@@ -82,13 +82,34 @@ struct SpotProEngineTestAccess
     static bool findWaveformEpochForTest(Engine& e, double expected,
                                          int radius, double& epoch) noexcept
     {
-        return e.findWaveformEpoch(expected, radius, epoch);
+        return e.findWaveformEpoch(expected, radius, e.sampleClock_ - 1,
+            e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_) + 1, epoch);
+    }
+    static bool findWaveformEpochCausalForTest(Engine& e, double expected,
+                                               int radius, std::int64_t causalRightLimit,
+                                               double& epoch) noexcept
+    {
+        const auto oldest = e.sampleClock_
+                          - static_cast<std::int64_t>(e.inputRingSize_) + 1;
+        return e.findWaveformEpoch(expected, radius, causalRightLimit, oldest, epoch);
     }
     static void seedInputRingForEpochTest(Engine& e, std::int64_t newestSample) noexcept
     {
         e.sampleClock_ = newestSample;
         e.activeChannels_ = 1;
-        std::fill(e.inputRing_[0].begin(), e.inputRing_[0].end(), 0.1f);
+        for (std::int64_t sample = newestSample - e.inputRingSize_ + 1;
+             sample < newestSample; ++sample)
+        {
+            const double phase = 2.0 * 3.14159265358979323846
+                               * static_cast<double>(sample - 200) / 32.0;
+            e.inputRing_[0][Engine::ringIndex(sample, e.inputRingSize_)] =
+                0.5f * static_cast<float>(std::cos(phase));
+        }
+    }
+    static void setInputSampleForEpochTest(Engine& e, std::int64_t sample,
+                                           float value) noexcept
+    {
+        e.inputRing_[0][Engine::ringIndex(sample, e.inputRingSize_)] = value;
     }
     static std::int64_t inputRingSize(const Engine& e) noexcept { return e.inputRingSize_; }
     static std::int64_t outputRingSize(const Engine& e) noexcept { return e.outputRingSize_; }
@@ -392,14 +413,40 @@ void testSpotWaveformEpochRejectsOverwrittenRingSamples()
     Access::seedInputRingForEpochTest(engine, newest);
 
     // The search window wraps onto populated physical slots, but its absolute
-    // samples are older than the ring's resident interval. It must not mistake
-    // those overwritten slots for a current waveform epoch.
+    // samples are older than the ring's resident interval.
     double epoch = -1.0;
     CHECK(!Access::findWaveformEpochForTest(engine, 100.0, 4, epoch));
 
-    // A fully resident interval remains searchable through the same path.
+    // A fully resident positive waveform peak remains searchable.
     CHECK(Access::findWaveformEpochForTest(engine, 200.0, 4, epoch));
     CHECK(std::isfinite(epoch));
+    CHECK(std::abs(epoch - 200.0) < 0.1);
+}
+
+void testSpotWaveformEpochUsesOnlyCausalPartialWindow()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(rate48, 128);
+    Access::seedInputRingForEpochTest(engine, 205);
+
+    // A future physical ring slot is deliberately poisoned. The causal search
+    // must not inspect it while only the partial right half is resident.
+    Access::setInputSampleForEpochTest(engine, 207, 100.0f);
+    double epoch = -1.0;
+    CHECK(!Access::findWaveformEpochCausalForTest(engine, 200.0, 8, 200, epoch));
+    CHECK(Access::findWaveformEpochCausalForTest(engine, 200.0, 8, 204, epoch));
+    CHECK(std::abs(epoch - 200.0) < 0.1);
+
+    // Zero-energy windows cannot produce a fabricated epoch.
+    Engine silent;
+    silent.prepare(rate48, 128);
+    Access::seedInputRingForEpochTest(silent, 205);
+    for (std::int64_t sample = 0; sample < Access::inputRingSize(silent); ++sample)
+        Access::setInputSampleForEpochTest(silent, sample, 0.0f);
+    CHECK(!Access::findWaveformEpochCausalForTest(silent, 200.0, 8, 204, epoch));
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
@@ -2822,6 +2869,7 @@ int main()
     testSpotRevoicingRequiresFreshPhaseReacquisition<rate441>();
     testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>();
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
+    testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotCatchUpSelectsSourceMarkAfterSkipping();
     testSpotMissedDeadlineForcesFreshPhaseAnchor();
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
