@@ -2694,6 +2694,9 @@ void testSpotEightPeriodPredictor()
     CHECK(predictor.observe(203.0f));
     CHECK(predictor.observe(197.0f));
     CHECK(predictor.size() == Predictor::historyCapacity);
+    CHECK(predictor.observationCount() == Predictor::historyCapacity);
+    CHECK(predictor.hasPrediction());
+    CHECK(predictor.hasPrediction(8));
     CHECK(std::abs(predictor.value(0.0f) - 200.0f) < 1.0f);
 
     // Five consecutive octave-like outliers cannot poison the accepted median.
@@ -2707,9 +2710,14 @@ void testSpotEightPeriodPredictor()
     CHECK(predictor.observe(100.0f));
     CHECK(std::abs(predictor.value(0.0f) - 100.0f) < 0.01f);
     CHECK(predictor.size() == 1);
+    CHECK(predictor.observationCount() == 1);
+    CHECK(!predictor.hasPrediction());
 
     predictor.reset();
     CHECK(predictor.size() == 0);
+    CHECK(predictor.observationCount() == 0);
+    CHECK(!predictor.hasPrediction());
+    CHECK(!predictor.hasPrediction(0));
     CHECK(!predictor.observe(std::numeric_limits<float>::quiet_NaN()));
     CHECK(!predictor.observe(0.0f));
     CHECK(predictor.size() == 0);
