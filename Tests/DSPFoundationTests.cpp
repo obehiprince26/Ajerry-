@@ -1770,6 +1770,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
 
     Engine engine;
     engine.prepare(sampleRate, blockSize);
+    const int latencySamples = engine.getLatencySamples();
     Engine::TestTelemetry telemetry;
     Access::attachTelemetry(engine, &telemetry);
     juce::AudioBuffer<float> block(1, blockSize);
@@ -1788,7 +1789,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
 
         if (seconds >= 0.55 && seconds < 0.90)
         {
-            detectedHz = 233.0819f; // Upward correction toward the scale.
+            detectedHz = 233.0819f; // Downward correction toward the scale.
             rootKey = 0;
         }
         else if (seconds >= 0.90 && seconds < 1.25)
@@ -1800,9 +1801,9 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
         {
             pitchValid = false; // Exercise voiced-to-unvoiced invalidation.
         }
-        else if (seconds >= 1.55 && seconds < 1.90)
+        else if (seconds >= 1.55)
         {
-            detectedHz = 185.0f; // Fresh voiced reacquisition.
+            detectedHz = 185.0f; // Fresh voiced reacquisition, sustained after relock.
             rootKey = 0;
         }
 
@@ -1816,11 +1817,17 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
             phase -= 2.0 * 3.14159265358979323846;
 
         const float weight = Access::nextOutputWeight(engine);
+        // The OLA slot being emitted now represents input delayed by the
+        // fixed host latency. Classify coverage against that source-time segment,
+        // not the current input segment at the processBlock() write cursor.
+        const double outputSeconds = (static_cast<double>(sample)
+            - static_cast<double>(latencySamples)) / sampleRate;
+        const bool outputPitchValid = outputSeconds < 1.25 || outputSeconds >= 1.55;
         engine.processBlock(block, detectedHz, pitchValid ? 0.99f : 0.0f,
                             pitchValid, 100.0f, 100.0f,
                             rootKey, scaleMode, false);
 
-        if (seconds >= 0.40 && seconds < 2.30 && pitchValid)
+        if (outputSeconds >= 0.40 && outputSeconds < 2.30 && outputPitchValid)
         {
             if (weight > 0.0f)
             {
@@ -2078,7 +2085,7 @@ void testSpotPsolaFormantEnvelope()
     using Access = ajerry::dsp::SpotProEngineTestAccess;
 
     constexpr int blockSize = 128;
-    constexpr int totalSamples = static_cast<int>(sampleRate * 2.4);
+    constexpr int totalSamples = ((static_cast<int>(sampleRate * 2.4) + blockSize - 1) / blockSize) * blockSize;
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.90);
     constexpr int evalCount = static_cast<int>(sampleRate * 1.0);
     constexpr float kF1Hz = 720.0f;
@@ -2172,6 +2179,7 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
