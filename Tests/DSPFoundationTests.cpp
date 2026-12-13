@@ -1795,18 +1795,20 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                             pitchValid, 100.0f, 100.0f,
                             rootKey, scaleMode, false);
 
-        if (seconds >= 0.40 && seconds < 2.30 && weight > 0.0f)
+        if (seconds >= 0.40 && seconds < 2.30 && pitchValid)
         {
-            minimumPositiveWeight = std::min(minimumPositiveWeight, weight);
-            ++positiveWeightSamples;
+            if (weight > 0.0f)
+            {
+                minimumPositiveWeight = std::min(minimumPositiveWeight, weight);
+                ++positiveWeightSamples;
+            }
+            if (weight <= threshold)
+                ++uncoveredVoicedSamples;
         }
-        if (seconds >= 0.40 && seconds < 2.30 && pitchValid
-            && weight <= threshold)
-            ++uncoveredVoicedSamples;
     }
 
     CHECK(positiveWeightSamples > static_cast<int>(sampleRate * 0.5));
-    CHECK(minimumPositiveWeight > 0.0f);
+    CHECK(minimumPositiveWeight > threshold);
     CHECK(uncoveredVoicedSamples == 0);
     CHECK(telemetry.acceptedGrains > 0);
     CHECK(telemetry.rejectedOutOfRange == 0);
