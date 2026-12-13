@@ -69,8 +69,8 @@ public:
     void prepare(double sampleRate, int /*maxBlockSize*/)
     {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(8000.0, sampleRate) : 44100.0;
-        inputRingSize_ = std::max(2048, static_cast<int>(std::ceil(sampleRate_ * 0.12)));
-        outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.20)));
+        inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
+        outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         // The 1.5-period, past-only grains need their full source span plus
         // the epoch-search uncertainty before the output window can begin safely.
         // Keep a small interpolation/rounding margin at the 45 Hz lower boundary.
@@ -337,6 +337,7 @@ public:
                     invalidatePendingOla();
                 haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
+                periodPredictor_.reset();
                 epochPeriodPredictor_.reset();
                 reacquisitionObservations_ = 0;
             }
@@ -847,11 +848,6 @@ private:
                 && !canResolvePredictively)
                 break;
 
-            const auto finalCentre = static_cast<std::int64_t>(std::llround(
-                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                - std::ceil(static_cast<double>(period) * 0.75)));
-            const int finalHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
-
             // Resolve the source mark using the same right-hand waveform-peak
             // convention as scheduleGrain(). When the synthesis cursor is
             // ahead, project its fractional cycle phase onto the latest
@@ -859,22 +855,16 @@ private:
             const double selectedSourceMark = resolveMappedSourceMark(
                 nextSynthesisSourceTime_, period);
 
-            if (finalCentre - finalHalf >= outputClock_)
-            {
-                const auto decision = scheduleGrain(
-                    selectedSourceMark, period,
-                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+            const auto decision = scheduleGrain(
+                selectedSourceMark, period,
+                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
 
-                // The decision transition owns cursor advancement: NotReady
-                // retains the exact epoch, Accepted consumes it once, and an
-                // expired/late span invalidates phase continuity.
-                if (!commitGrainDecision(decision, synthesisPeriod))
-                    break;
-            }
-            else if (!commitGrainDecision(GrainDecision::Accepted, synthesisPeriod))
-            {
+            // The decision transition owns cursor advancement: NotReady
+            // retains the exact epoch, Accepted consumes it once, and an
+            // expired/late span invalidates phase continuity.
+            if (!commitGrainDecision(decision, synthesisPeriod))
                 break;
-            }
+
             ++scheduled;
         }
 

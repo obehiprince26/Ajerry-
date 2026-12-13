@@ -75,6 +75,7 @@ struct SpotProEngineTestAccess
         return e.wetAvailabilitySmoother_.getCurrentValue();
     }
     static std::size_t periodHistorySize(const Engine& e) noexcept { return e.periodPredictor_.size(); }
+    static std::size_t epochHistorySize(const Engine& e) noexcept { return e.epochPeriodPredictor_.size(); }
     static void injectNotReadyRetries(Engine& e, int count) noexcept
     {
         e.testNotReadyRetriesRemaining_ = std::max(0, count);
@@ -3382,6 +3383,77 @@ void testSpotEngineRangeSelectionKeepsConservativeLatency()
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
 }
 
+
+template <double sampleRate>
+void testSpotBatch1LowF0LookbackAndBypassPredictorReset()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 45.0f;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 1.5);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    Access::attachTelemetry(engine, &telemetry);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    bool warmupCleared = false;
+
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float value = static_cast<float>(
+                0.65 * std::sin(phase) + 0.25 * std::sin(2.0 * phase));
+            block.setSample(0, i, value);
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+
+        // Chromatic mode at 45 Hz exercises 2-period predictive lookback at the low-F0 boundary.
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 2, false);
+    }
+
+    CHECK(warmupCleared);
+    CHECK(telemetry.rejectedOutOfRange == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(Access::periodHistorySize(engine) == 8);
+    CHECK(Access::epochHistorySize(engine) == 8);
+
+    // Engaging bypass while input remains voiced must clear BOTH predictors
+    // and reset reacquisition state, not merely invalidate OLA generation.
+    for (int i = 0; i < blockSize; ++i)
+    {
+        block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+    }
+    engine.processBlock(block, inputHz, 0.99f, true,
+                        100.0f, 100.0f, 0, 2, true);
+
+    CHECK(!Access::hasPendingCurrentOla(engine));
+    CHECK(Access::periodHistorySize(engine) == 0);
+    CHECK(Access::epochHistorySize(engine) == 0);
+    CHECK(Access::reacquisitionCount(engine) == 0);
+    CHECK(!Access::hasSourceMark(engine));
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -3452,6 +3524,8 @@ int main()
     testSpotPsolaPitchCorrection<512>();
     testSpotPsolaLowF0Boundary<rate441>();
     testSpotPsolaLowF0Boundary<rate48>();
+    testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate441>();
+    testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate48>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
