@@ -629,9 +629,9 @@ void testSpotEmpiricalWetGroupDelay()
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
     constexpr int blockSize = 128;
-    constexpr int totalSamples = static_cast<int>(sampleRate * 2.2);
+    constexpr int totalSamples = ((static_cast<int>(sampleRate * 2.2) + blockSize - 1) / blockSize) * blockSize;
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
-    const std::array<float, 4> testFrequencies {{ 45.0f, 110.0f, 233.0819f, 1000.0f }};
+    const std::array<float, 5> testFrequencies {{ 45.0f, 110.0f, 233.0819f, 369.994f, 1000.0f }};
 
     for (const float inputHz : testFrequencies)
     {
@@ -697,6 +697,7 @@ void testSpotEmpiricalWetGroupDelay()
         CHECK(telemetry.wetOutputSamples == expectedCapturedFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
+        CHECK(telemetry.rejectedOutOfRange == 0);
 
         // Require an actual OLA sample and >=99% wet dominance for every
         // measured frame. pureWetSignal is captured before the host dry/wet blend.
