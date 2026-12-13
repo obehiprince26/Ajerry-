@@ -61,6 +61,12 @@ struct SpotProEngineTestAccess
         return e.outputGeneration_[index] == e.olaGeneration_
             && e.outputWeight_[index] > 1.0e-5f;
     }
+    static float nextOutputWeight(const Engine& e) noexcept
+    {
+        const auto index = Engine::ringIndex(e.outputClock_, e.outputRingSize_);
+        return e.outputGeneration_[index] == e.olaGeneration_
+            ? e.outputWeight_[index] : 0.0f;
+    }
     static bool hasPendingCurrentOla(const Engine& e) noexcept
     {
         for (std::size_t i = 0; i < e.outputWeight_.size(); ++i)
@@ -1725,6 +1731,88 @@ void testSpotWetOlaCoverageDuringSteadyVoicedTone()
     CHECK(measuredSamples > static_cast<int>(sampleRate * 0.19));
     CHECK(uncoveredSamples == 0);
     CHECK(longestUncoveredRun == 0);
+}
+
+
+template <double sampleRate>
+void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 1;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.4);
+    constexpr float threshold = 1.0e-5f;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    Access::attachTelemetry(engine, &telemetry);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    float minimumPositiveWeight = std::numeric_limits<float>::max();
+    int positiveWeightSamples = 0;
+    int uncoveredVoicedSamples = 0;
+
+    for (int sample = 0; sample < totalSamples; ++sample)
+    {
+        const double seconds = static_cast<double>(sample) / sampleRate;
+        float detectedHz = 220.0f;
+        bool pitchValid = true;
+        int rootKey = 0;
+        int scaleMode = 0;
+
+        if (seconds >= 0.55 && seconds < 0.90)
+        {
+            detectedHz = 233.0819f; // Upward correction toward the scale.
+            rootKey = 0;
+        }
+        else if (seconds >= 0.90 && seconds < 1.25)
+        {
+            detectedHz = 196.0f; // Downward input-pitch transition.
+            rootKey = 0;
+        }
+        else if (seconds >= 1.25 && seconds < 1.55)
+        {
+            pitchValid = false; // Exercise voiced-to-unvoiced invalidation.
+        }
+        else if (seconds >= 1.55 && seconds < 1.90)
+        {
+            detectedHz = 185.0f; // Fresh voiced reacquisition.
+            rootKey = 0;
+        }
+
+        const float inputHz = seconds < 0.55 ? 220.0f
+            : seconds < 0.90 ? 233.0819f
+            : seconds < 1.25 ? 196.0f
+            : seconds < 1.55 ? 196.0f : 185.0f;
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+
+        const float weight = Access::nextOutputWeight(engine);
+        engine.processBlock(block, detectedHz, pitchValid ? 0.99f : 0.0f,
+                            pitchValid, 100.0f, 100.0f,
+                            rootKey, scaleMode, false);
+
+        if (seconds >= 0.40 && seconds < 2.30 && weight > threshold)
+        {
+            minimumPositiveWeight = std::min(minimumPositiveWeight, weight);
+            ++positiveWeightSamples;
+        }
+        else if (seconds >= 0.40 && seconds < 2.30 && pitchValid)
+        {
+            ++uncoveredVoicedSamples;
+        }
+    }
+
+    CHECK(positiveWeightSamples > static_cast<int>(sampleRate * 0.5));
+    CHECK(minimumPositiveWeight > threshold);
+    CHECK(uncoveredVoicedSamples == 0);
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(telemetry.rejectedOutOfRange == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.voicedDryFallbacks == 0);
 }
 
 template <double sampleRate>
@@ -3530,6 +3618,8 @@ int main()
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate48>();
+    testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate441>();
+    testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate48>();
     testSpotWetAndDryShareReportedLatency<rate441>();
     testSpotWetAndDryShareReportedLatency<rate48>();
     testSpotWetPeakStaysWithinInputHeadroom<rate441>();
