@@ -1127,9 +1127,11 @@ void testSpotPredictiveMappingPhaseAndReadiness()
     Engine engine;
     engine.prepare(rate48, 128);
 
-    constexpr std::int64_t clock = 10000;
-    constexpr double latest = 9999.5;
+    constexpr std::int64_t clock = 16000;
+    constexpr double latest = 15800.0;
     constexpr float lockedPeriod = 200.0f;
+
+    // Five observations remain unlocked and return synthesisTime unchanged.
     Access::seedEpochMapping(engine, clock, latest, latest + 25.0,
                              lockedPeriod, 5);
     CHECK(!Access::hasEpochPrediction(engine, 6));
@@ -1137,22 +1139,44 @@ void testSpotPredictiveMappingPhaseAndReadiness()
         engine, latest + 25.0, 20.0f);
     CHECK(std::abs(unlocked - (latest + 25.0)) < 1.0e-9);
 
-    constexpr double shortLockedPeriod = 2.0;
-    constexpr double aheadOffset = 1.5;
-    Access::seedEpochMapping(engine, clock, latest, latest + aheadOffset,
-                             static_cast<float>(shortLockedPeriod), 6);
+    // Six observations activate continuous 2-cycle mapping across the 1.0P boundary.
+    Access::seedEpochMapping(engine, clock, latest, latest + 10.0,
+                             lockedPeriod, 6);
     CHECK(Access::hasEpochPrediction(engine, 6));
-    const double expected = (latest - shortLockedPeriod)
-                          + 0.75 * shortLockedPeriod;
-    const double mapped = Access::resolveMappedSourceMark(
-        engine, latest + aheadOffset, 20.0f);
-    // The primary projected phase is exactly at the unwritten right-tap
-    // boundary; the resolver retries one full locked cycle earlier.
-    CHECK(std::abs(mapped - (expected - shortLockedPeriod)) < 1.0e-6);
+    double prevMapped = Access::resolveMappedSourceMark(engine, latest + 10.0, lockedPeriod);
+    for (int offset = 20; offset <= 390; offset += 10)
+    {
+        const double synthTime = latest + static_cast<double>(offset);
+        const double mapped = Access::resolveMappedSourceMark(engine, synthTime, lockedPeriod);
+        CHECK(std::abs((mapped - prevMapped) - 10.0) < 1.0e-6);
+        prevMapped = mapped;
+    }
+
+    // Advancing latestSourceMark_ by +1P leaves the mapped source mark invariant.
+    const double beforePeakAdvance = Access::resolveMappedSourceMark(
+        engine, latest + 250.0, lockedPeriod);
+    Access::seedEpochMapping(engine, clock + 200, latest + 200.0,
+                             latest + 250.0, lockedPeriod, 6);
+    const double afterPeakAdvance = Access::resolveMappedSourceMark(
+        engine, latest + 250.0, lockedPeriod);
+    CHECK(std::abs(afterPeakAdvance - beforePeakAdvance) < 1.0e-6);
+
+    // OutOfRange recovery shifts forward by +lockedPeriod only when the candidate
+    // cycle's taps are strictly resident inside [oldestInputSample, sampleClock_ - 1].
+    const std::int64_t ringSize = Access::inputRingSize(engine);
+    const std::int64_t wrappedClock = ringSize + 500;
+    const double oldestResident = static_cast<double>(wrappedClock - ringSize);
+    const double boundaryLatest = oldestResident + 2.0 * lockedPeriod + 150.0;
+    Access::seedEpochMapping(engine, wrappedClock, boundaryLatest,
+                             boundaryLatest + 20.0, lockedPeriod, 6);
+    const double recovered = Access::resolveMappedSourceMark(
+        engine, boundaryLatest + 20.0, 200.0f);
+    const double primary = (boundaryLatest + 20.0) - 2.0 * lockedPeriod;
+    CHECK(std::abs(recovered - (primary + lockedPeriod)) < 1.0e-6);
 
     const double beyondHorizon = Access::resolveMappedSourceMark(
-        engine, latest + 2.01 * shortLockedPeriod, 20.0f);
-    CHECK(std::abs(beyondHorizon - (latest + 2.01 * shortLockedPeriod)) < 1.0e-6);
+        engine, boundaryLatest + 2.01 * lockedPeriod, 20.0f);
+    CHECK(std::abs(beyondHorizon - (boundaryLatest + 2.01 * lockedPeriod)) < 1.0e-6);
 }
 
 void testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch()
@@ -3724,6 +3748,200 @@ void testSpotBatch1LowF0LookbackAndBypassPredictorReset()
     CHECK(!Access::hasSourceMark(engine));
 }
 
+void testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    // 1. Reject 110 Hz octave-down subharmonic telemetry on a 220 Hz sine wave.
+    Engine sineEngine;
+    sineEngine.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    const auto renderSine = [&](float telemetryHz, int numBlocks)
+    {
+        for (int b = 0; b < numBlocks; ++b)
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+                phase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+                if (phase >= 2.0 * 3.14159265358979323846)
+                    phase -= 2.0 * 3.14159265358979323846;
+            }
+            sineEngine.processBlock(block, telemetryHz, 0.99f, true,
+                                    100.0f, 100.0f, 0, 2, false);
+        }
+    };
+
+    renderSine(220.0f, static_cast<int>((0.5 * sampleRate) / blockSize));
+    const float establishedPeriod = Access::sourcePeriod(sineEngine);
+    CHECK(std::abs(establishedPeriod - static_cast<float>(sampleRate / 220.0)) < 2.0f);
+
+    renderSine(110.0f, 8);
+    CHECK(std::abs(Access::sourcePeriod(sineEngine) - establishedPeriod) < 0.5f);
+
+    // 2. Preserve genuine 220 Hz sawtooth (harmonic-rich) lock without false rejection.
+    Engine sawEngine;
+    sawEngine.prepare(sampleRate, blockSize);
+    double sawPhase = 0.0;
+    for (int b = 0; b < static_cast<int>((0.75 * sampleRate) / blockSize); ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float saw = static_cast<float>(2.0 * (sawPhase / (2.0 * 3.14159265358979323846)) - 1.0);
+            block.setSample(0, i, 0.45f * saw);
+            sawPhase += 2.0 * 3.14159265358979323846 * 220.0 / sampleRate;
+            if (sawPhase >= 2.0 * 3.14159265358979323846)
+                sawPhase -= 2.0 * 3.14159265358979323846;
+        }
+        sawEngine.processBlock(block, 220.0f, 0.99f, true,
+                               100.0f, 100.0f, 0, 2, false);
+    }
+    CHECK(std::abs(Access::sourcePeriod(sawEngine) - static_cast<float>(sampleRate / 220.0)) < 2.0f);
+    CHECK(Access::hasPendingCurrentOla(sawEngine));
+}
+
+template <double sampleRate>
+void testSpotLowF0ActualWetPitchShiftAt45Hz()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 47.5f; // Detuned between F#1 (46.25 Hz) and G1 (49.00 Hz).
+    constexpr int totalSamples = ((static_cast<int>(sampleRate * 1.6) + blockSize - 1) / blockSize) * blockSize;
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.7);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    engine.setMinimumFrequencyHz(45.0);
+
+    Engine::TestTelemetry telemetry;
+    std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+    std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    telemetry.capturedPureWet = &pureWet;
+    telemetry.capturedWetAvailable = &wetAvailable;
+    Access::attachTelemetry(engine, &telemetry);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    bool warmupCleared = false;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 2, false);
+    }
+
+    CHECK(warmupCleared);
+    const std::size_t captured = telemetry.capturedFrameCount;
+    CHECK(!telemetry.captureOverflow);
+    CHECK(captured >= static_cast<std::size_t>(sampleRate * 0.7));
+    CHECK(telemetry.wetOutputSamples == captured);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.rejectedOutOfRange == 0);
+    for (std::size_t i = 0; i < captured; ++i)
+        CHECK(wetAvailable[i] == 1u);
+
+    const float expectedHz = inputHz * std::pow(2.0f,
+        Engine::computeTargetCents(inputHz, 0, 2) / 1200.0f);
+    int crossings = 0;
+    double firstCrossing = 0.0;
+    double lastCrossing = 0.0;
+    for (std::size_t i = 1; i < captured; ++i)
+    {
+        if (pureWet[i - 1] <= 0.0f && pureWet[i] > 0.0f)
+        {
+            const double frac = -static_cast<double>(pureWet[i - 1])
+                              / static_cast<double>(pureWet[i] - pureWet[i - 1]);
+            const double c = static_cast<double>(i - 1) + frac;
+            if (crossings == 0)
+                firstCrossing = c;
+            lastCrossing = c;
+            ++crossings;
+        }
+    }
+    CHECK(crossings >= 20);
+    const double measuredHz = static_cast<double>(crossings - 1) * sampleRate
+                            / (lastCrossing - firstCrossing);
+    CHECK(std::abs(measuredHz - expectedHz) < 1.5);
+    Access::attachTelemetry(engine, nullptr);
+}
+
+void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 146.83f; // D3; in F# major (root 6), snaps down to C#3 (138.59 Hz).
+    constexpr int totalSamples = static_cast<int>(sampleRate * 1.4);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.6);
+
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    engine.setMinimumFrequencyHz(105.0);
+
+    Engine::TestTelemetry telemetry;
+    std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    telemetry.capturedWetAvailable = &wetAvailable;
+    Access::attachTelemetry(engine, &telemetry);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    bool warmupCleared = false;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 6, 0, false);
+    }
+
+    CHECK(warmupCleared);
+    const std::size_t captured = telemetry.capturedFrameCount;
+    CHECK(!telemetry.captureOverflow);
+    CHECK(captured >= static_cast<std::size_t>(sampleRate * 0.6));
+    CHECK(telemetry.wetOutputSamples == captured);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    for (std::size_t i = 0; i < captured; ++i)
+        CHECK(wetAvailable[i] == 1u);
+    Access::attachTelemetry(engine, nullptr);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -3796,6 +4014,10 @@ int main()
     testSpotPsolaLowF0Boundary<rate48>();
     testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate441>();
     testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate48>();
+    testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth();
+    testSpotLowF0ActualWetPitchShiftAt45Hz<rate441>();
+    testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>();
+    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();

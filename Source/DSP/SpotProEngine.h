@@ -503,10 +503,23 @@ private:
     bool hasLocalPeriodicityAtPeriod(float candidatePeriod) const noexcept
     {
         constexpr int windowSize = 24;
-        if (!std::isfinite(candidatePeriod))
+        if (!std::isfinite(candidatePeriod) || inputRingSize_ <= 0)
             return false;
         const int lag = static_cast<int>(std::lround(candidatePeriod));
-        if (lag < 8 || sampleClock_ < static_cast<std::int64_t>(lag + windowSize))
+        // hasLocalPeriodicityAtPeriod() runs after writing the current sample at
+        // sampleClock_ and before ++sampleClock_, so sampleClock_ is inclusive.
+        const auto isLagResident = [this](int candidateLag) noexcept -> bool
+        {
+            if (candidateLag < 8)
+                return false;
+            const std::int64_t oldestResident = std::max<std::int64_t>(
+                0, (sampleClock_ + 1) - static_cast<std::int64_t>(inputRingSize_));
+            const std::int64_t earliestTap = sampleClock_
+                - static_cast<std::int64_t>(windowSize - 1)
+                - static_cast<std::int64_t>(candidateLag);
+            return earliestTap >= oldestResident;
+        };
+        if (!isLagResident(lag))
             return false;
 
         double meanA = 0.0;
@@ -535,7 +548,39 @@ private:
             return false;
         const double periodicity = covariance / normalizer;
         const double rms = std::sqrt(energyA / static_cast<double>(windowSize));
-        return periodicity >= 0.55 && rms >= 1.0e-4;
+        if (periodicity < 0.55 || rms < 1.0e-4)
+            return false;
+
+        // Reject octave-down subharmonic locks when the optional half-lag window
+        // is resident: if correlation at lag / 2 matches the full lag, candidatePeriod
+        // is 2x the true fundamental period.
+        const int halfLag = lag / 2;
+        if (halfLag >= 8 && isLagResident(halfLag))
+        {
+            double meanH = 0.0;
+            for (int i = 0; i < windowSize; ++i)
+                meanH += readMonoAt(sampleClock_ - i - halfLag);
+            meanH /= static_cast<double>(windowSize);
+
+            double covH = 0.0;
+            double energyH = 0.0;
+            for (int i = 0; i < windowSize; ++i)
+            {
+                const double a = readMonoAt(sampleClock_ - i) - meanA;
+                const double h = readMonoAt(sampleClock_ - i - halfLag) - meanH;
+                covH += a * h;
+                energyH += h * h;
+            }
+            const double normH = std::sqrt(energyA * energyH);
+            if (normH >= 1.0e-12)
+            {
+                const double halfPeriodicity = covH / normH;
+                if (halfPeriodicity > 0.85 * periodicity && halfPeriodicity >= 0.55)
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     bool findWaveformEpoch(double expected, int radius,
@@ -640,21 +685,25 @@ private:
               && offset <= 2.0 * lockedPeriod))
             return synthesisTime;
 
-        const double cyclesAhead = offset / lockedPeriod;
-        const double fractionalPhase = cyclesAhead - std::floor(cyclesAhead);
-        double mappedSourceMark = (latestSourceMark_ - lockedPeriod)
-                                + fractionalPhase * lockedPeriod;
+        // Continuous 2-cycle predictive mapping: avoids modulo phase wrap across
+        // 1.0 * lockedPeriod and stays invariant when latestSourceMark_ advances
+        // by +lockedPeriod upon real peak arrival.
+        double mappedSourceMark = synthesisTime - 2.0 * lockedPeriod;
 
         const int halfLength = std::clamp(
             static_cast<int>(std::ceil(period * 0.75f)), 8,
             static_cast<int>(inputRingSize_ / 3));
-        const double sourceStart = mappedSourceMark
-                                 - 2.0 * static_cast<double>(halfLength);
+        const double span = 2.0 * static_cast<double>(halfLength);
+        const double sourceStart = mappedSourceMark - span;
 
-        // If the interpolation guard is not resident yet, use the previous
-        // completed cycle at the identical fractional waveform phase.
-        if (checkInputTapBounds(sourceStart, mappedSourceMark) == GrainDecision::NotReady)
-            mappedSourceMark -= lockedPeriod;
+        // If the oldest tap fell behind the input ring's resident window, retry
+        // one locked cycle forward only when all taps in that cycle are resident.
+        if (checkInputTapBounds(sourceStart, mappedSourceMark) == GrainDecision::OutOfRange)
+        {
+            const double candidateMark = mappedSourceMark + lockedPeriod;
+            if (checkInputTapBounds(candidateMark - span, candidateMark) == GrainDecision::Accepted)
+                mappedSourceMark = candidateMark;
+        }
 
         return mappedSourceMark;
     }
@@ -780,6 +829,7 @@ private:
 
         previousSourceMark_ = latestSourceMark_;
         latestSourceMark_ = detectedEpoch;
+        const bool completingReacquisition = (reacquisitionObservations_ == 5);
         if (reacquisitionObservations_ < 6)
             ++reacquisitionObservations_;
         if (reacquisitionObservations_ < 6)
@@ -787,6 +837,8 @@ private:
             expectedAnalysisMark_ = detectedEpoch + period;
             return;
         }
+        if (completingReacquisition)
+            nextSynthesisSourceTime_ = latestSourceMark_;
 
         // Keep the synthesis cursor's fractional phase through lock acquisition.
         // Predictive scheduling may extend only two locked waveform periods
@@ -801,10 +853,12 @@ private:
         // adjacent synthesis grains retain overlap. Cap it at the engine's
         // 45 Hz design period so the past-only source span remains within the
         // already-declared fixed-latency budget.
-        const float maximumWindowPeriod = static_cast<float>(
-            sampleRate_ / static_cast<double>(minimumFrequencyHz_));
-        const float grainPeriod = std::clamp(
-            std::max(period, synthesisPeriod), period, maximumWindowPeriod);
+        const float preparedMaxPeriod = std::max(
+            1.0f, static_cast<float>(sampleRate_ / static_cast<double>(minimumFrequencyHz_)));
+        const float boundedPeriod = std::clamp(period, 1.0f, preparedMaxPeriod);
+        const float boundedSynthesisPeriod = std::clamp(
+            synthesisPeriod, 1.0f, preparedMaxPeriod);
+        const float grainPeriod = std::max(boundedPeriod, boundedSynthesisPeriod);
 
         // Generate synthesis epochs at the corrected period. For upward
         // correction a source grain can be reused; for downward correction
@@ -830,7 +884,7 @@ private:
                     8, static_cast<int>(std::ceil(grainPeriod * 0.75f)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
-                nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
+                nextSynthesisSourceTime_ += boundedSynthesisPeriod;
                 ++skipped;
             }
 
@@ -873,13 +927,14 @@ private:
             // The decision transition owns cursor advancement: NotReady
             // retains the exact epoch, Accepted consumes it once, and an
             // expired/late span invalidates phase continuity.
-            if (!commitGrainDecision(decision, synthesisPeriod))
+            if (!commitGrainDecision(decision, boundedSynthesisPeriod))
                 break;
 
             ++scheduled;
         }
 
-        expectedAnalysisMark_ = detectedEpoch + period;
+        expectedAnalysisMark_ = detectedEpoch
+            + (predictiveReady ? static_cast<float>(lockedEpochPeriod) : period);
     }
 
     bool commitGrainDecision(GrainDecision decision, float synthesisPeriod) noexcept
