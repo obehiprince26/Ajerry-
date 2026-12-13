@@ -2047,102 +2047,283 @@ void testSpotFixedLatency()
 template <double sampleRate>
 void testSpotPsolaFormantEnvelope()
 {
-    constexpr int blockSize = 128;
-    constexpr float inputHz = 233.0819f;
-    constexpr int harmonicCount = 12;
-    constexpr int totalSamples = static_cast<int>(sampleRate * 4.0);
     using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
 
-    std::array<float, harmonicCount + 1> harmonicAmplitudes {};
-    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
+    constexpr int blockSize = 128;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.4);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.90);
+    constexpr int evalCount = static_cast<int>(sampleRate * 1.0);
+    constexpr float kF1Hz = 720.0f;
+    constexpr float kF2Hz = 1480.0f;
+    constexpr float kF3Hz = 2560.0f;
+
+    const auto vocalTractGain = [](float freqHz) noexcept
     {
-        const float frequency = inputHz * static_cast<float>(harmonic);
-        const auto gaussian = [](float f, float centre, float width)
+        const auto resonance = [](float f, float centre, float bandwidth)
         {
-            const float normalized = (f - centre) / width;
-            return std::exp(-0.5f * normalized * normalized);
+            const float x = (f - centre) / bandwidth;
+            return 1.0f / (1.0f + x * x);
         };
-        harmonicAmplitudes[static_cast<std::size_t>(harmonic)] =
-            0.04f + 0.55f * gaussian(frequency, 700.0f, 170.0f)
-                  + 0.48f * gaussian(frequency, 1400.0f, 230.0f)
-                  + 0.32f * gaussian(frequency, 2500.0f, 320.0f);
-    }
+        return 0.015f + 0.70f * resonance(freqHz, kF1Hz, 110.0f)
+                      + 0.50f * resonance(freqHz, kF2Hz, 150.0f)
+                      + 0.32f * resonance(freqHz, kF3Hz, 210.0f);
+    };
 
-    Engine engine;
-    engine.prepare(sampleRate, blockSize);
-    juce::AudioBuffer<float> block(1, blockSize);
-    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
-    double phase = 0.0;
-    int written = 0;
-    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    struct RegisterShiftCase { float inputHz; int expectedDirection; };
+    const std::array<RegisterShiftCase, 6> cases {{
+        { 92.4986f,  1 }, { 103.8262f, -1 },
+        { 184.9972f, 1 }, { 207.6523f, -1 },
+        { 369.9944f, 1 }, { 415.3047f, -1 }
+    }};
+
+    for (const auto& testCase : cases)
     {
-        const int count = std::min(blockSize, totalSamples - offset);
-        for (int i = 0; i < count; ++i)
+        const float shiftCents = Engine::computeTargetCents(testCase.inputHz, 0, 0);
+        if (testCase.expectedDirection > 0)
+            CHECK(shiftCents >= 50.0f);
+        else
+            CHECK(shiftCents <= -50.0f);
+
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        const int latencySamples = engine.getLatencySamples();
+        CHECK(warmupSamples >= latencySamples);
+
+        Engine::TestTelemetry telemetry;
+        std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakage(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWet;
+        telemetry.capturedDryLeakageWeight = &dryLeakage;
+        telemetry.capturedWetAvailable = &wetAvailable;
+        Access::attachTelemetry(engine, &telemetry);
+
+        std::vector<float> sourceRecord(static_cast<std::size_t>(totalSamples), 0.0f);
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        bool warmupCleared = false;
+        int warmupStart = 0;
+        const int maxSourceHarmonic = static_cast<int>(3300.0f / testCase.inputHz);
+
+        for (int offset = 0; offset < totalSamples; offset += blockSize)
         {
-            double value = 0.0;
-            for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
-                value += harmonicAmplitudes[static_cast<std::size_t>(harmonic)]
-                       * std::sin(phase * harmonic + 0.13 * harmonic);
-            block.setSample(0, i, static_cast<float>(0.22 * value));
-            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
-            if (phase >= 2.0 * 3.14159265358979323846)
-                phase -= 2.0 * 3.14159265358979323846;
+            const int count = std::min(blockSize, totalSamples - offset);
+            for (int i = 0; i < count; ++i)
+            {
+                double sample = 0.0;
+                for (int h = 1; h <= maxSourceHarmonic; ++h)
+                {
+                    const float amp = vocalTractGain(testCase.inputHz * static_cast<float>(h));
+                    sample += static_cast<double>(amp)
+                            * std::sin(phase * static_cast<double>(h)
+                                     + 0.13 * static_cast<double>(h));
+                }
+                const float s = static_cast<float>(0.20 * sample);
+                block.setSample(0, i, s);
+                sourceRecord[static_cast<std::size_t>(offset + i)] = s;
+                phase += 2.0 * 3.14159265358979323846 * testCase.inputHz / sampleRate;
+                if (phase >= 2.0 * 3.14159265358979323846)
+                    phase -= 2.0 * 3.14159265358979323846;
+            }
+            if (count < blockSize)
+                block.clear(0, count, blockSize - count);
+
+            if (!warmupCleared && offset >= warmupSamples)
+            {
+                telemetry.reset();
+                warmupCleared = true;
+                warmupStart = offset;
+            }
+
+            engine.processBlock(block, testCase.inputHz, 0.99f, true,
+                                100.0f, 100.0f, 0, 0, false);
         }
-        if (count < blockSize)
-            block.clear(0, count, blockSize - count);
-        engine.processBlock(block, inputHz, 0.99f, true,
-                            100.0f, 100.0f, 0, 0, false);
-        for (int i = 0; i < count; ++i)
-            output[static_cast<std::size_t>(written++)] = block.getSample(0, i);
-    }
 
-    const float targetHz = inputHz * std::pow(2.0f,
-        Engine::computeTargetCents(inputHz, 0, 0) / 1200.0f);
-    const int begin = static_cast<int>(sampleRate * 2.0);
-    const int count = static_cast<int>(sampleRate);
-    std::array<double, harmonicCount + 1> measuredAmplitudes {};
+        CHECK(warmupCleared);
+        CHECK(warmupStart >= latencySamples);
+        const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.capturedFrameCount == measuredFrames);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+        CHECK(telemetry.rejectedTooLate == 0);
+        CHECK(telemetry.rejectedOutOfRange == 0);
+        CHECK(measuredFrames >= static_cast<std::size_t>(evalCount));
 
-    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
-    {
-        double cosine = 0.0;
-        double sine = 0.0;
-        const double angularStep = 2.0 * 3.14159265358979323846
-                                 * targetHz * harmonic / sampleRate;
-        for (int i = 0; i < count; ++i)
+        for (std::size_t i = 0; i < measuredFrames; ++i)
         {
-            const double angle = angularStep * i;
-            const double value = output[static_cast<std::size_t>(begin + i)];
-            cosine += value * std::cos(angle);
-            sine += value * std::sin(angle);
+            CHECK(wetAvailable[i] == 1u);
+            CHECK(dryLeakage[i] <= 0.01f);
+            CHECK(std::isfinite(pureWet[i]));
         }
-        measuredAmplitudes[static_cast<std::size_t>(harmonic)] =
-            2.0 * std::hypot(cosine, sine) / count;
+
+        const float* alignedSource = sourceRecord.data()
+            + static_cast<std::ptrdiff_t>(warmupStart - latencySamples);
+        const float* alignedWet = pureWet.data();
+
+        const auto measureHannDftAmp = [&](const float* signal, double freqHz) -> double
+        {
+            double cosSum = 0.0;
+            double sinSum = 0.0;
+            const double step = 2.0 * 3.14159265358979323846 * freqHz / sampleRate;
+            for (int n = 0; n < evalCount; ++n)
+            {
+                const double w = 0.5 - 0.5 * std::cos(
+                    2.0 * 3.14159265358979323846 * static_cast<double>(n)
+                    / static_cast<double>(evalCount - 1));
+                const double x = static_cast<double>(signal[n]) * w;
+                cosSum += x * std::cos(step * static_cast<double>(n));
+                sinSum += x * std::sin(step * static_cast<double>(n));
+            }
+            return 4.0 * std::hypot(cosSum, sinSum) / static_cast<double>(evalCount);
+        };
+
+        const float targetHz = testCase.inputHz * std::pow(2.0f, shiftCents / 1200.0f);
+        CHECK(std::abs(targetHz - testCase.inputHz) > 1.0f);
+        for (int h = 1; h <= 5; ++h)
+        {
+            const double targetAmp = measureHannDftAmp(alignedWet, targetHz * h);
+            const double oldAmp = measureHannDftAmp(alignedWet, testCase.inputHz * h);
+            CHECK(targetAmp > oldAmp * 2.0);
+        }
+
+        std::vector<double> srcFreqs;
+        std::vector<double> srcAmps;
+        double srcEnergySum = 0.0;
+        for (int h = 1; h <= maxSourceHarmonic; ++h)
+        {
+            const double f = static_cast<double>(testCase.inputHz) * h;
+            const double a = measureHannDftAmp(alignedSource, f);
+            srcFreqs.push_back(f);
+            srcAmps.push_back(a);
+            srcEnergySum += a * a;
+        }
+        CHECK(srcFreqs.size() >= 7);
+        if (srcFreqs.size() < 7)
+            continue;
+        const double srcRms = std::sqrt(std::max(1.0e-18,
+            srcEnergySum / static_cast<double>(srcAmps.size())));
+        for (double& a : srcAmps)
+            a /= srcRms;
+
+        std::vector<double> wetFreqs;
+        std::vector<double> wetAmps;
+        const int maxTargetHarmonic = static_cast<int>(3200.0f / targetHz);
+        double wetEnergySum = 0.0;
+        for (int h = 1; h <= maxTargetHarmonic; ++h)
+        {
+            const double f = static_cast<double>(targetHz) * h;
+            if (f < srcFreqs.front() || f > srcFreqs.back())
+                continue;
+            const double a = measureHannDftAmp(alignedWet, f);
+            wetFreqs.push_back(f);
+            wetAmps.push_back(a);
+            wetEnergySum += a * a;
+        }
+        CHECK(wetFreqs.size() >= 6);
+        if (wetFreqs.size() < 6)
+            continue;
+        const double wetRms = std::sqrt(std::max(1.0e-18,
+            wetEnergySum / static_cast<double>(wetAmps.size())));
+        for (double& a : wetAmps)
+            a /= wetRms;
+
+        std::vector<double> interpSrcDb(wetFreqs.size(), 0.0);
+        std::vector<double> wetDb(wetFreqs.size(), 0.0);
+        double sqErrSum = 0.0;
+        for (std::size_t idx = 0; idx < wetFreqs.size(); ++idx)
+        {
+            const double f = wetFreqs[idx];
+            const auto upper = std::lower_bound(srcFreqs.begin(), srcFreqs.end(), f);
+            double interpAmp = srcAmps.back();
+            if (upper == srcFreqs.begin())
+                interpAmp = srcAmps.front();
+            else if (upper != srcFreqs.end())
+            {
+                const auto hi = static_cast<std::size_t>(std::distance(srcFreqs.begin(), upper));
+                const auto lo = hi - 1;
+                const double t = (f - srcFreqs[lo])
+                    / std::max(1.0e-9, srcFreqs[hi] - srcFreqs[lo]);
+                const double logLo = std::log(std::max(1.0e-6, srcAmps[lo]));
+                const double logHi = std::log(std::max(1.0e-6, srcAmps[hi]));
+                interpAmp = std::exp(logLo + t * (logHi - logLo));
+            }
+            interpSrcDb[idx] = 20.0 * std::log10(std::max(1.0e-6, interpAmp));
+            wetDb[idx] = 20.0 * std::log10(std::max(1.0e-6, wetAmps[idx]));
+            const double diff = wetDb[idx] - interpSrcDb[idx];
+            sqErrSum += diff * diff;
+        }
+
+        const double envelopeRmseDb = std::sqrt(sqErrSum / static_cast<double>(wetFreqs.size()));
+        double meanSrc = 0.0;
+        double meanWet = 0.0;
+        for (std::size_t idx = 0; idx < wetFreqs.size(); ++idx)
+        {
+            meanSrc += interpSrcDb[idx];
+            meanWet += wetDb[idx];
+        }
+        meanSrc /= static_cast<double>(wetFreqs.size());
+        meanWet /= static_cast<double>(wetFreqs.size());
+
+        double cov = 0.0;
+        double varSrc = 0.0;
+        double varWet = 0.0;
+        for (std::size_t idx = 0; idx < wetFreqs.size(); ++idx)
+        {
+            const double ds = interpSrcDb[idx] - meanSrc;
+            const double dw = wetDb[idx] - meanWet;
+            cov += ds * dw;
+            varSrc += ds * ds;
+            varWet += dw * dw;
+        }
+        const double envelopeCorrelation = cov
+            / std::sqrt(std::max(1.0e-18, varSrc * varWet));
+        CHECK(std::isfinite(envelopeRmseDb));
+        CHECK(std::isfinite(envelopeCorrelation));
+        CHECK(envelopeRmseDb < 3.5);
+        CHECK(envelopeCorrelation > 0.94);
+
+        const auto findBandPeakHz = [](const std::vector<double>& freqs,
+                                       const std::vector<double>& amps,
+                                       double lowHz, double highHz) -> double
+        {
+            double bestAmp = -1.0;
+            double bestFreq = lowHz;
+            for (std::size_t idx = 0; idx < freqs.size(); ++idx)
+                if (freqs[idx] >= lowHz && freqs[idx] <= highHz && amps[idx] > bestAmp)
+                {
+                    bestAmp = amps[idx];
+                    bestFreq = freqs[idx];
+                }
+            return bestFreq;
+        };
+
+        const double srcF1 = findBandPeakHz(srcFreqs, srcAmps, 400.0, 1050.0);
+        const double srcF2 = findBandPeakHz(srcFreqs, srcAmps, 1100.0, 1950.0);
+        const double srcF3 = findBandPeakHz(srcFreqs, srcAmps, 2050.0, 3100.0);
+        const double wetF1 = findBandPeakHz(wetFreqs, wetAmps, 400.0, 1050.0);
+        const double wetF2 = findBandPeakHz(wetFreqs, wetAmps, 1100.0, 1950.0);
+        const double wetF3 = findBandPeakHz(wetFreqs, wetAmps, 2050.0, 3100.0);
+        const double peakToleranceHz = static_cast<double>(targetHz) * 0.65 + 25.0;
+        CHECK(srcF1 >= 400.0 && srcF1 <= 1050.0);
+        CHECK(srcF2 >= 1100.0 && srcF2 <= 1950.0);
+        CHECK(srcF3 >= 2050.0 && srcF3 <= 3100.0);
+        CHECK(wetF1 >= 400.0 && wetF1 <= 1050.0);
+        CHECK(wetF2 >= 1100.0 && wetF2 <= 1950.0);
+        CHECK(wetF3 >= 2050.0 && wetF3 <= 3100.0);
+        const double f1Error = std::abs(wetF1 - srcF1);
+        const double f2Error = std::abs(wetF2 - srcF2);
+        const double f3Error = std::abs(wetF3 - srcF3);
+        CHECK(f1Error <= peakToleranceHz);
+        CHECK(f2Error <= peakToleranceHz);
+        CHECK(f3Error <= peakToleranceHz);
+
+        std::cout << "PSOLA formants " << sampleRate << "Hz F0 "
+                  << testCase.inputHz << "->" << targetHz
+                  << " RMSE=" << envelopeRmseDb << "dB corr=" << envelopeCorrelation
+                  << " F1/F2/F3 errors=" << f1Error << "/" << f2Error << "/" << f3Error
+                  << "Hz\n";
     }
-
-    double sourceLow = 0.0, sourceMid = 0.0, sourceHigh = 0.0;
-    double outputLow = 0.0, outputMid = 0.0, outputHigh = 0.0;
-    for (int harmonic = 1; harmonic <= harmonicCount; ++harmonic)
-    {
-        const double sourceEnergy = harmonicAmplitudes[static_cast<std::size_t>(harmonic)]
-                                  * harmonicAmplitudes[static_cast<std::size_t>(harmonic)];
-        const double outputEnergy = measuredAmplitudes[static_cast<std::size_t>(harmonic)]
-                                  * measuredAmplitudes[static_cast<std::size_t>(harmonic)];
-        if (harmonic <= 3) { sourceLow += sourceEnergy; outputLow += outputEnergy; }
-        else if (harmonic <= 7) { sourceMid += sourceEnergy; outputMid += outputEnergy; }
-        else { sourceHigh += sourceEnergy; outputHigh += outputEnergy; }
-    }
-
-    const double sourceMidLow = std::sqrt(sourceMid / std::max(1.0e-12, sourceLow));
-    const double sourceHighLow = std::sqrt(sourceHigh / std::max(1.0e-12, sourceLow));
-    const double outputMidLow = std::sqrt(outputMid / std::max(1.0e-12, outputLow));
-    const double outputHighLow = std::sqrt(outputHigh / std::max(1.0e-12, outputLow));
-
-    // Broad band ratios tolerate phase/OLA ripple while catching gross
-    // spectral-envelope collapse or a large pitch-dependent timbre shift.
-    CHECK(std::abs(outputMidLow - sourceMidLow) / sourceMidLow < 0.45);
-    CHECK(std::abs(outputHighLow - sourceHighLow) / sourceHighLow < 0.45);
-    for (int i = begin; i < begin + count; ++i)
-        CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
 }
 
 void testSpotTransientPassesThroughWithValidPitchTelemetry()
