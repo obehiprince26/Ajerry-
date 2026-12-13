@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   vst3:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     steps:
       - name: Checkout main
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -31,30 +31,42 @@ jobs:
             $_ -match '^[+-]' -and $_ -notmatch '^(---|\+\+\+)'
           })
           $expectedEditor = @(
-            '+    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();'
-            '+            isProgrammaticSpotKeyUpdate_ = true;'
-            '+            isProgrammaticSpotKeyUpdate_ = false;'
-            '+    // User edits to either musical constraint invalidate the previously locked key.'
-            '+    // Attachment-driven/programmatic synchronization is suppressed by JUCE''s'
-            '+    // dontSendNotification path; the explicit guard protects our own key transfer.'
-            '+    spotChoices[0]->onChange = [this] { clearSpotLockOnManualEdit(); };'
-            '+    spotChoices[1]->onChange = [this] { clearSpotLockOnManualEdit(); };'
-            '+                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);'
-            '+void AJERRYAudioProcessorEditor::clearSpotLockOnManualEdit()'
-            '+    if (isProgrammaticSpotKeyUpdate_)'
-            '+        return;'
-            '+    if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))'
-            '+        if (lockParameter->getValue() >= 0.5f)'
-            '+            lockParameter->beginChangeGesture();'
-            '+            lockParameter->setValueNotifyingHost(0.0f);'
-            '+            lockParameter->endChangeGesture();'
-            '+    // Preset state can also change through host state restoration or automation.'
-            '+    // Update the existing footer label only when its stored name actually changes.'
-            '+    const juce::String latestPresetName = audioProcessor.parameters.state'
-            '+        .getProperty("presetName", "---").toString();'
-            '+    if (latestPresetName != currentPresetName)'
-            '+        currentPresetName = latestPresetName;'
-            '+        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");'
+            '    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();'
+            '            isProgrammaticSpotKeyUpdate_ = true;'
+            '            isProgrammaticSpotKeyUpdate_ = false;'
+            '    // User edits to either musical constraint invalidate the previously locked key.'
+            '    // Attachment-driven/programmatic synchronization is suppressed by JUCE''s'
+            '    // dontSendNotification path; the explicit guard protects our own key transfer.'
+            '    spotChoices[0]->onChange = [this] { clearSpotLockOnManualEdit(); };'
+            '    spotChoices[1]->onChange = [this] { clearSpotLockOnManualEdit(); };'
+            ''
+            '                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);'
+            'void AJERRYAudioProcessorEditor::clearSpotLockOnManualEdit()'
+            '{'
+            '    if (isProgrammaticSpotKeyUpdate_)'
+            '        return;'
+            ''
+            '    if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))'
+            '    {'
+            '        if (lockParameter->getValue() >= 0.5f)'
+            '        {'
+            '            lockParameter->beginChangeGesture();'
+            '            lockParameter->setValueNotifyingHost(0.0f);'
+            '            lockParameter->endChangeGesture();'
+            '        }'
+            '    }'
+            '}'
+            ''
+            '    // Preset state can also change through host state restoration or automation.'
+            '    // Update the existing footer label only when its stored name actually changes.'
+            '    const juce::String latestPresetName = audioProcessor.parameters.state'
+            '        .getProperty("presetName", "---").toString();'
+            '    if (latestPresetName != currentPresetName)'
+            '    {'
+            '        currentPresetName = latestPresetName;'
+            '        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");'
+            '    }'
+            ''
           )
           if ($editorChanged.Count -ne $expectedEditor.Count) {
             throw "PluginEditor.cpp contains an unapproved change outside the behavior-only allowlist."
@@ -87,8 +99,12 @@ jobs:
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
 
       - name: Fetch pinned JUCE 8.0.8
-        shell: bash
-        run: git clone --depth 1 --branch 8.0.8 https://github.com/juce-framework/JUCE.git JUCE
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.8
+          path: JUCE
+          fetch-depth: 1
 
       - name: Configure Release build
         run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD_REQUIRED=ON
