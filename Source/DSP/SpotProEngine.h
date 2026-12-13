@@ -796,6 +796,16 @@ private:
         const double lockedEpochPeriod = predictiveReady
             ? static_cast<double>(epochPeriodPredictor_.value()) : 0.0;
 
+        // The output hop grows during downward correction. Size the Hann
+        // support from the larger of the source and synthesis periods so
+        // adjacent synthesis grains retain overlap. Cap it at the engine's
+        // 45 Hz design period so the past-only source span remains within the
+        // already-declared fixed-latency budget.
+        const float maximumWindowPeriod = static_cast<float>(
+            sampleRate_ / static_cast<double>(minimumFrequencyHz_));
+        const float grainPeriod = std::clamp(
+            std::max(period, synthesisPeriod), period, maximumWindowPeriod);
+
         // Generate synthesis epochs at the corrected period. For upward
         // correction a source grain can be reused; for downward correction
         // some source epochs are skipped. Source grains themselves remain
@@ -815,8 +825,9 @@ private:
             {
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                    - std::ceil(static_cast<double>(period) * 0.75)));
-                const int candidateHalf = std::max(8, static_cast<int>(std::ceil(period * 0.75f)));
+                    - std::ceil(static_cast<double>(grainPeriod) * 0.75)));
+                const int candidateHalf = std::max(
+                    8, static_cast<int>(std::ceil(grainPeriod * 0.75f)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
                 nextSynthesisSourceTime_ += std::max(1.0f, synthesisPeriod);
@@ -853,10 +864,10 @@ private:
             // ahead, project its fractional cycle phase onto the latest
             // completed source cycle; never read beyond resident input taps.
             const double selectedSourceMark = resolveMappedSourceMark(
-                nextSynthesisSourceTime_, period);
+                nextSynthesisSourceTime_, grainPeriod);
 
             const auto decision = scheduleGrain(
-                selectedSourceMark, period,
+                selectedSourceMark, grainPeriod,
                 nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
 
             // The decision transition owns cursor advancement: NotReady
