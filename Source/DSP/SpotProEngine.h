@@ -316,7 +316,7 @@ public:
             if (voiced)
                 targetCents = computeTargetCents(detectedHz, rootKey, scaleMode);
             const float requestedPeriod = static_cast<float>(sampleRate_) / detectedHz;
-            if (voiced && std::isfinite(requestedPeriod))
+            if (std::isfinite(requestedPeriod))
                 targetSourcePeriod = requestedPeriod;
         }
         else
