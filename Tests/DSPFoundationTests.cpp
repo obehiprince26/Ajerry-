@@ -990,6 +990,11 @@ void testSpotColdAcquisitionWindowAndTracking()
                       << " detections=" << telemetry.epochDetections
                       << " misses=" << telemetry.epochMisses
                       << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastRejectedInterval=" << telemetry.lastRejectedEpochInterval
+                      << " lastRejectedExpectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " lastRejectedReacquisition=" << telemetry.lastRejectedReacquisitionCount
                       << " rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
                       << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
                       << " currentReacquisition=" << telemetry.currentReacquisitionObservations
