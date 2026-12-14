@@ -522,6 +522,12 @@ private:
         OutOfRange
     };
 
+    static int computeGrainHalfLength(float period, int inputRingSize) noexcept
+    {
+        return std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
+                          static_cast<int>(inputRingSize / 3));
+    }
+
     static size_t ringIndex(std::int64_t absoluteSample, int size) noexcept
     {
         const auto modulus = static_cast<std::int64_t>(size);
@@ -1057,7 +1063,10 @@ private:
         // some source epochs are skipped. Source grains themselves remain
         // un-resampled, preserving their local spectral envelope.
         int scheduled = 0;
-        while (scheduled < 4 && haveSourceMark_
+        // updatePitchMarksAndSchedule() runs once per input sample. Bound
+        // startup-only deferrals independently from accepted-grain scheduling.
+        int startupDeferrals = 0;
+        while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
                && (nextSynthesisSourceTime_ <= latestSourceMark_
                    || (predictiveReady
                        && nextSynthesisSourceTime_ <= latestSourceMark_
@@ -1111,6 +1120,26 @@ private:
             // completed source cycle; never read beyond resident input taps.
             const double selectedSourceMark = resolveMappedSourceMark(
                 nextSynthesisSourceTime_, grainPeriod);
+
+            // Defer only a source span that begins before stream sample zero.
+            // Use the exact shared half-length calculation and source-start
+            // expression used by scheduleGrain(); genuine ring expiry after
+            // the stream has advanced remains the validator's responsibility.
+            const int halfLength = computeGrainHalfLength(grainPeriod, inputRingSize_);
+            const double candidateSourceStart =
+                selectedSourceMark - 2.0 * static_cast<double>(halfLength);
+            const auto minReadIndex =
+                static_cast<std::int64_t>(std::floor(candidateSourceStart));
+            const auto oldestInputSample = std::max<std::int64_t>(
+                0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+
+            if (oldestInputSample == 0 && minReadIndex < 0)
+            {
+                nextSynthesisSourceTime_ +=
+                    static_cast<double>(boundedSynthesisPeriod);
+                ++startupDeferrals;
+                continue;
+            }
 
             const auto decision = scheduleGrain(
                 selectedSourceMark, grainPeriod,
@@ -1294,8 +1323,7 @@ private:
             return GrainDecision::NotReady;
         }
 
-        const int halfLength = std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
-                                          static_cast<int>(inputRingSize_ / 3));
+        const int halfLength = computeGrainHalfLength(period, inputRingSize_);
         // A causal 1.5-period grain spans [epoch - 1.5P, epoch]. With
         // synthesis hops near one period, adjacent grains overlap by 0.5P;
         // OLA weight normalization maintains the overlap level without any
