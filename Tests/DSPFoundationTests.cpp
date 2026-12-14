@@ -840,6 +840,11 @@ void testSpotEmpiricalWetGroupDelay()
                       << '\\n';
         }
         CHECK(telemetry.wetOutputSamples == expectedCapturedFrames);
+        if (inputHz == 45.0f)
+        {
+            CHECK(telemetry.aboveMaximumPeriodRejections == 0);
+            CHECK(telemetry.acceptedGrains > 0);
+        }
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
