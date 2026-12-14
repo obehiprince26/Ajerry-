@@ -40,7 +40,12 @@ public:
         std::uint64_t wetOutputSamples = 0;
         std::uint64_t voicedDryFallbacks = 0;
         std::uint64_t invalidEpochIntervals = 0;
+        std::uint64_t invalidEpochIntervalsOutOfRange = 0;
+        std::uint64_t invalidEpochIntervalsLockMismatch = 0;
         std::uint64_t rejectedEpochPeriodObservations = 0;
+        double lastRejectedEpochInterval = -1.0;
+        double lastRejectedExpectedPeriod = -1.0;
+        int lastRejectedReacquisitionCount = -1;
         int currentReacquisitionObservations = 0;
         int maximumReacquisitionObservations = 0;
 
@@ -910,7 +915,16 @@ private:
         if (!validInterval || !withinActiveEpochLock)
         {
             if (telemetry_ != nullptr)
+            {
                 ++telemetry_->invalidEpochIntervals;
+                telemetry_->lastRejectedEpochInterval = measuredInterval;
+                telemetry_->lastRejectedExpectedPeriod = activeEpochPeriod;
+                telemetry_->lastRejectedReacquisitionCount = reacquisitionObservations_;
+                if (!validInterval)
+                    ++telemetry_->invalidEpochIntervalsOutOfRange;
+                else
+                    ++telemetry_->invalidEpochIntervalsLockMismatch;
+            }
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
             if (telemetry_ != nullptr)
