@@ -598,12 +598,14 @@ private:
         return true;
     }
 
-    bool findWaveformEpoch(double expected, int radius,
+    bool findWaveformEpoch(double expected, int radius, double boundedPeriod,
+                           bool useTimingWeight,
                            std::int64_t causalRightLimit,
                            std::int64_t minAllowedMark,
                            double& epoch) const noexcept
     {
-        if (!std::isfinite(expected) || radius < 1 || inputRingSize_ <= 0)
+        if (!std::isfinite(expected) || !std::isfinite(boundedPeriod)
+            || boundedPeriod <= 0.0 || radius < 1 || inputRingSize_ <= 0)
             return false;
 
         const auto centre = static_cast<std::int64_t>(std::llround(expected));
@@ -614,7 +616,9 @@ private:
         // sample earlier than it.
         const auto last = std::min(centre + static_cast<std::int64_t>(radius),
                                    causalRightLimit - 1);
-        if (last <= first || last - first > 512)
+        const auto maximumSearchWidth = static_cast<std::int64_t>(std::ceil(
+            1.05 * sampleRate_ / static_cast<double>(minimumFrequencyHz_))) + 4;
+        if (last <= first || last - first > maximumSearchWidth)
             return false;
 
         // Never read outside the resident input interval, even when the
@@ -626,16 +630,27 @@ private:
             || last + 1 > causalRightLimit)
             return false;
 
-        float bestValue = -std::numeric_limits<float>::max();
+        const double trackingSigma = std::max(2.0, 0.08 * boundedPeriod);
+        double bestScore = -1.0;
         std::int64_t bestIndex = -1;
         double energy = 0.0;
         for (auto index = first; index <= last; ++index)
         {
             const float value = readMonoAt(index);
             energy += static_cast<double>(value) * static_cast<double>(value);
-            if (value > bestValue)
+            if (!(std::isfinite(value) && value > 0.0f))
+                continue;
+
+            double score = static_cast<double>(value) * static_cast<double>(value);
+            if (useTimingWeight)
             {
-                bestValue = value;
+                const double distance = (static_cast<double>(index) - expected)
+                                      / trackingSigma;
+                score *= std::exp(-0.5 * distance * distance);
+            }
+            if (score > bestScore)
+            {
+                bestScore = score;
                 bestIndex = index;
             }
         }
@@ -734,33 +749,56 @@ private:
                                       float synthesisPeriod) noexcept
     {
 
-        const int radius = std::clamp(static_cast<int>(std::lround(period * 0.12f)), 2, 256);
+        const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
+        const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
+        const double boundedPeriod = std::clamp(static_cast<double>(period),
+                                                minimumPeriod, maximumPeriod);
+        const int acquisitionRadius = std::max(1, static_cast<int>(
+            std::ceil(0.525 * boundedPeriod)));
+        const int trackingRadius = std::clamp(
+            static_cast<int>(std::lround(0.12 * boundedPeriod)), 2, 256);
+        const bool acquiringPhase = !haveAnalysisMark_ || !haveSourceMark_;
+        const int radius = acquiringPhase ? acquisitionRadius : trackingRadius;
 
         if (!haveAnalysisMark_)
         {
-            expectedAnalysisMark_ = static_cast<double>(sampleClock_)
-                                  - static_cast<double>(period)
-                                  - static_cast<double>(radius);
+            // Wait until the complete cold-acquisition window, including its
+            // interpolation guard, is resident. Do not clamp a negative startup
+            // centre to an artificial sample because that biases phase selection.
+            const double startupExpected = static_cast<double>(sampleClock_)
+                                          - 0.525 * boundedPeriod - 2.0;
+            const auto startupCentre = static_cast<std::int64_t>(
+                std::llround(startupExpected));
+            if (startupCentre - static_cast<std::int64_t>(acquisitionRadius) < 1)
+            {
+                if (telemetry_ != nullptr)
+                    ++telemetry_->epochNotReady;
+                return;
+            }
+            expectedAnalysisMark_ = startupExpected;
             haveAnalysisMark_ = true;
         }
 
-        // Search only the portion of the epoch window whose samples and
-        // interpolation guard are already resident. This permits partial
-        // right-half windows without reading a future sample.
+        // Search only causal samples. A cold acquisition uses a broad window;
+        // once a source phase is established, tracking narrows to +/-12%.
         const auto causalRightLimit = sampleClock_ - 1;
         const auto oldestInputSample = std::max<std::int64_t>(
             0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+        const auto expectedCentre = static_cast<std::int64_t>(
+            std::llround(expectedAnalysisMark_));
+        const auto completeWindowLeftLimit =
+            expectedCentre - static_cast<std::int64_t>(radius);
+        const auto completeWindowRightLimit =
+            expectedCentre + static_cast<std::int64_t>(radius) + 1;
+        const bool useTimingWeight = haveAnalysisMark_ && haveSourceMark_;
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius,
-                               causalRightLimit, oldestInputSample, detectedEpoch))
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, boundedPeriod,
+                               useTimingWeight, causalRightLimit,
+                               oldestInputSample, detectedEpoch))
         {
-            // A partial window that has not yet reached its right boundary is
-            // merely not ready; keep the same expected epoch while more causal
-            // samples arrive. Only a complete-window miss breaks continuity.
-            const auto expectedCentre = static_cast<std::int64_t>(
-                std::llround(expectedAnalysisMark_));
-            const auto completeWindowRightLimit =
-                expectedCentre + static_cast<std::int64_t>(radius) + 1;
+            // A partial right-hand window is not a miss. Conversely, a window
+            // whose left edge has expired from the ring is complete-but-lost
+            // history and must trigger a fresh phase acquisition.
             if (causalRightLimit < completeWindowRightLimit)
             {
                 if (telemetry_ != nullptr)
@@ -771,12 +809,24 @@ private:
             if (telemetry_ != nullptr)
                 ++telemetry_->epochMisses;
 
-            // A completed search window with no valid positive waveform peak
-            // breaks predictor continuity. Never infer an interval across it.
             haveSourceMark_ = false;
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
-            expectedAnalysisMark_ += period;
+            expectedAnalysisMark_ = std::max(
+                static_cast<double>(acquisitionRadius + 1),
+                static_cast<double>(sampleClock_) - 0.525 * boundedPeriod - 2.0);
+            return;
+        }
+        if (completeWindowLeftLimit < std::max<std::int64_t>(1, oldestInputSample))
+        {
+            if (telemetry_ != nullptr)
+                ++telemetry_->epochMisses;
+            haveSourceMark_ = false;
+            epochPeriodPredictor_.reset();
+            reacquisitionObservations_ = 0;
+            expectedAnalysisMark_ = std::max(
+                static_cast<double>(acquisitionRadius + 1),
+                static_cast<double>(sampleClock_) - 0.525 * boundedPeriod - 2.0);
             return;
         }
 
@@ -878,11 +928,12 @@ private:
         // adjacent synthesis grains retain overlap. Cap it at the engine's
         // 45 Hz design period so the past-only source span remains within the
         // already-declared fixed-latency budget.
-        const float preparedMaxPeriod = std::max(
-            1.0f, static_cast<float>(sampleRate_ / static_cast<double>(minimumFrequencyHz_)));
-        const float boundedPeriod = std::clamp(period, 1.0f, preparedMaxPeriod);
+        const float preparedMinPeriod = static_cast<float>(
+            sampleRate_ / static_cast<double>(maximumFrequencyHz));
+        const float preparedMaxPeriod = static_cast<float>(
+            sampleRate_ / static_cast<double>(minimumFrequencyHz_));
         const float boundedSynthesisPeriod = std::clamp(
-            synthesisPeriod, 1.0f, preparedMaxPeriod);
+            synthesisPeriod, preparedMinPeriod, preparedMaxPeriod);
         const float grainPeriod = std::max(boundedPeriod, boundedSynthesisPeriod);
 
         // Generate synthesis epochs at the corrected period. For upward
