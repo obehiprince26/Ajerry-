@@ -39,6 +39,10 @@ public:
         std::uint64_t rejectedOutOfRange = 0;
         std::uint64_t wetOutputSamples = 0;
         std::uint64_t voicedDryFallbacks = 0;
+        std::uint64_t invalidEpochIntervals = 0;
+        std::uint64_t rejectedEpochPeriodObservations = 0;
+        int currentReacquisitionObservations = 0;
+        int maximumReacquisitionObservations = 0;
 
         // First-event timestamps used only by deterministic DSP measurement tests.
         double firstEpochSample = -1.0;
@@ -599,7 +603,7 @@ private:
     }
 
     bool findWaveformEpoch(double expected, int radius, double boundedPeriod,
-                           bool useTimingWeight,
+                           double timingSigmaFraction, bool useTimingWeight,
                            std::int64_t causalRightLimit,
                            std::int64_t minAllowedMark,
                            double& epoch) const noexcept
@@ -630,7 +634,7 @@ private:
             || last + 1 > causalRightLimit)
             return false;
 
-        const double trackingSigma = std::max(2.0, 0.08 * boundedPeriod);
+        const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
         double bestScore = -1.0;
         std::int64_t bestIndex = -1;
         double energy = 0.0;
@@ -755,10 +759,19 @@ private:
                                                 minimumPeriod, maximumPeriod);
         const int acquisitionRadius = std::max(1, static_cast<int>(
             std::ceil(0.525 * boundedPeriod)));
+        const int confirmationRadius = std::max(1, static_cast<int>(
+            std::ceil(0.25 * boundedPeriod)));
         const int trackingRadius = std::clamp(
             static_cast<int>(std::lround(0.12 * boundedPeriod)), 2, 256);
-        const bool acquiringPhase = !haveAnalysisMark_ || !haveSourceMark_;
-        const int radius = acquiringPhase ? acquisitionRadius : trackingRadius;
+        const bool coldAcquisition = !haveAnalysisMark_ || !haveSourceMark_;
+        const bool waveformPeriodLocked = haveSourceMark_
+            && reacquisitionObservations_ >= 6
+            && epochPeriodPredictor_.hasPrediction(6);
+        const bool confirmationPhase = haveSourceMark_ && !waveformPeriodLocked;
+        const int radius = coldAcquisition ? acquisitionRadius
+            : (confirmationPhase ? confirmationRadius : trackingRadius);
+        const double timingSigmaFraction = waveformPeriodLocked ? 0.08 : 0.16;
+        const bool useTimingWeight = !coldAcquisition;
 
         if (!haveAnalysisMark_)
         {
@@ -790,7 +803,9 @@ private:
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
             expectedCentre + static_cast<std::int64_t>(radius) + 1;
-        const bool useTimingWeight = haveAnalysisMark_ && haveSourceMark_;
+        // Cold acquisition has no reliable phase anchor; confirmation and
+        // locked tracking retain a timing preference, with a wider sigma until
+        // the independent six-interval waveform lock is complete.
         const auto minimumResidentSample = std::max<std::int64_t>(1, oldestInputSample);
         if (completeWindowLeftLimit < minimumResidentSample)
         {
@@ -809,7 +824,7 @@ private:
 
         double detectedEpoch = 0.0;
         if (!findWaveformEpoch(expectedAnalysisMark_, radius, boundedPeriod,
-                               useTimingWeight, causalRightLimit,
+                               timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch))
         {
             // A partial right-hand window is not a miss; retain its expected
@@ -881,8 +896,12 @@ private:
 
         if (!validInterval || !withinActiveEpochLock)
         {
+            if (telemetry_ != nullptr)
+                ++telemetry_->invalidEpochIntervals;
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
+            if (telemetry_ != nullptr)
+                telemetry_->currentReacquisitionObservations = 0;
             if (detectedEpoch > latestSourceMark_)
             {
                 previousSourceMark_ = detectedEpoch;
@@ -894,10 +913,14 @@ private:
 
         if (!epochPeriodPredictor_.observe(static_cast<float>(measuredInterval)))
         {
+            if (telemetry_ != nullptr)
+                ++telemetry_->rejectedEpochPeriodObservations;
             // The robust predictor can reject a transient 12% outlier even
             // inside the broader 15% epoch-lock tolerance.
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
+            if (telemetry_ != nullptr)
+                telemetry_->currentReacquisitionObservations = 0;
             previousSourceMark_ = detectedEpoch;
             latestSourceMark_ = detectedEpoch;
             expectedAnalysisMark_ = detectedEpoch + period;
@@ -909,6 +932,12 @@ private:
         const bool completingReacquisition = (reacquisitionObservations_ == 5);
         if (reacquisitionObservations_ < 6)
             ++reacquisitionObservations_;
+        if (telemetry_ != nullptr)
+        {
+            telemetry_->currentReacquisitionObservations = reacquisitionObservations_;
+            telemetry_->maximumReacquisitionObservations = std::max(
+                telemetry_->maximumReacquisitionObservations, reacquisitionObservations_);
+        }
         if (reacquisitionObservations_ < 6)
         {
             expectedAnalysisMark_ = detectedEpoch + period;
