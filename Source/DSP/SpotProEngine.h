@@ -675,15 +675,18 @@ private:
         if (bestIndex <= first || bestIndex >= last || energy < 1.0e-10)
             return false;
 
-        const float left = readMonoAt(bestIndex - 1);
-        const float centreValue = readMonoAt(bestIndex);
-        const float right = readMonoAt(bestIndex + 1);
-        const float denominator = left - 2.0f * centreValue + right;
-        if (centreValue < 1.0e-5f || denominator >= -1.0e-8f)
+        // The ring stores float samples, but evaluate the small second
+        // difference in double: near a low-F0 peak its curvature is tiny,
+        // so float subtraction can discard significant mantissa bits.
+        const double left = static_cast<double>(readMonoAt(bestIndex - 1));
+        const double centreValue = static_cast<double>(readMonoAt(bestIndex));
+        const double right = static_cast<double>(readMonoAt(bestIndex + 1));
+        const double denominator = left - 2.0 * centreValue + right;
+        if (centreValue < 1.0e-5 || denominator >= -1.0e-8)
             return false;
 
-        float fractional = 0.5f * (left - right) / denominator;
-        fractional = std::clamp(fractional, -0.5f, 0.5f);
+        double fractional = 0.5 * (left - right) / denominator;
+        fractional = std::clamp(fractional, -0.5, 0.5);
         epoch = static_cast<double>(bestIndex) + fractional;
         return true;
     }
