@@ -1045,16 +1045,17 @@ private:
             sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriodSamples =
             sampleRate_ / static_cast<double>(minimumFrequencyHz_);
-        // Epoch positions are fractional doubles derived from absolute sample
-        // clocks. Subtracting two large positions can leave a few ULPs of
-        // boundary error; float input samples add a small phase-dependent
-        // interpolation uncertainty. Keep the physical frequency limits
-        // unchanged and allow only a 0.05-sample comparison margin.
-        constexpr double kPeriodBoundaryEpsilonSamples = 0.05;
+        // Epoch peak spacing includes a small amplitude-envelope-dependent
+        // timing shift even when the carrier is exactly at the configured
+        // minimum frequency. Permit at most one sample of excess period at
+        // this upper boundary (0.102% at 45 Hz / 44.1 kHz); retain the tighter
+        // lower-bound guard so short intervals and octave errors stay rejected.
+        constexpr double kMinimumPeriodBoundaryEpsilonSamples = 0.05;
+        constexpr double kMaximumPeriodMeasurementToleranceSamples = 1.0;
         const bool validInterval = std::isfinite(measuredInterval)
             && detectedEpoch > latestSourceMark_
-            && measuredInterval >= minimumPeriodSamples - kPeriodBoundaryEpsilonSamples
-            && measuredInterval <= maximumPeriodSamples + kPeriodBoundaryEpsilonSamples;
+            && measuredInterval >= minimumPeriodSamples - kMinimumPeriodBoundaryEpsilonSamples
+            && measuredInterval <= maximumPeriodSamples + kMaximumPeriodMeasurementToleranceSamples;
         const double activeEpochPeriod = epochPeriodPredictor_.value(
             static_cast<float>(measuredInterval));
         const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
