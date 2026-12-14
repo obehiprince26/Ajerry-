@@ -50,6 +50,7 @@ public:
         std::uint64_t rejectedOutOfRange = 0;
         // Last hard grain rejection and exact bounds; POD-only test diagnostics.
         GrainRejectionReason lastHardRejectedGrainReason = GrainRejectionReason::None;
+        GrainRejectionReason lastTransientGrainReason = GrainRejectionReason::None;
         double lastRejectedSourceStart = -1.0;
         double lastRejectedSourceEnd = -1.0;
         std::int64_t lastRejectedMinReadIndex = -1;
@@ -1249,7 +1250,9 @@ private:
         if (maxReadIndex > newestInputSample)
         {
             // NotReady is a transient causal wait, not a hard rejection.
-            // Keep it out of the hard-rejection snapshot and counters.
+            // Track it separately so it cannot overwrite the last hard failure.
+            if (telemetry_ != nullptr)
+                telemetry_->lastTransientGrainReason = GrainRejectionReason::InputRingNotReady;
             return GrainDecision::NotReady;
         }
 
