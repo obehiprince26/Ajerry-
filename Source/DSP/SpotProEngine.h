@@ -1250,8 +1250,6 @@ private:
         {
             // NotReady is a transient causal wait, not a hard rejection.
             // Keep it out of the hard-rejection snapshot and counters.
-            if (telemetry_ != nullptr)
-                ++telemetry_->retriedNotReady;
             return GrainDecision::NotReady;
         }
 
