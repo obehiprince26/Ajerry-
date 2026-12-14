@@ -942,15 +942,15 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
 }
 
 template <double sampleRate>
-void testSpotColdAcquisitionWindowAndTracking()
+void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
 {
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
     constexpr int blockSize = 1;
-    const std::array<float, 5> frequencies {{
+    const std::array<float, 6> frequencies {{
         45.0f, 110.0f, 220.0f,
         sampleRate == rate441 ? 220.5f : 240.0f,
-        440.0f
+        440.0f, 1000.0f
     }};
 
     for (const float inputHz : frequencies)
@@ -968,7 +968,7 @@ void testSpotColdAcquisitionWindowAndTracking()
                    - acquisitionRadius < 1)
             ++minimumStartupClock;
 
-        double phase = 0.0;
+        double phase = initialPhase;
         // The 45 Hz case needs ~330 ms for the 5%-per-10-ms source-period
         // slew from the 220 Hz reset value, then six confirmed waveform cycles.
         // Keep enough margin for cold acquisition and first-grain scheduling.
@@ -1018,10 +1018,56 @@ void testSpotColdAcquisitionWindowAndTracking()
 
         // Cold acquisition must identify the actual positive waveform crest,
         // not an artificial startup-clamped centre or a timing-biased ripple.
+        constexpr double twoPi = 2.0 * 3.14159265358979323846;
+        const double positiveCrestOffset =
+            std::fmod(0.5 * 3.14159265358979323846 - initialPhase + twoPi, twoPi)
+            * period / twoPi;
         const double nearestPositiveCrest = (std::round(
-            (telemetry.firstEpochSample - period * 0.25) / period) * period)
-            + period * 0.25;
+            (telemetry.firstEpochSample - positiveCrestOffset) / period) * period)
+            + positiveCrestOffset;
         CHECK(std::abs(telemetry.firstEpochSample - nearestPositiveCrest) < 0.6);
+    }
+}
+
+
+void testSpotColdAcquisitionRejectsBelowMinimum()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 1;
+    const std::array<float, 3> frequencies {{ 44.5f, 40.0f, 22.5f }};
+
+    for (const float inputHz : frequencies)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        Access::attachTelemetry(engine, &telemetry);
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.37;
+        const int totalSamples = static_cast<int>(sampleRate * 0.80);
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846
+                   * static_cast<double>(inputHz) / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                100.0f, 100.0f, 9, 2, false);
+        }
+
+        std::cerr << "SPOT below-minimum rejection: sampleRate=" << sampleRate
+                  << " inputHz=" << inputHz
+                  << " detections=" << telemetry.epochDetections
+                  << " aboveMaximum=" << telemetry.aboveMaximumPeriodRejections
+                  << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
+                  << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+        CHECK(telemetry.epochDetections >= 4);
+        CHECK(telemetry.aboveMaximumPeriodRejections > 0);
+        CHECK(telemetry.maximumReacquisitionObservations == 0);
+        CHECK(telemetry.acceptedGrains == 0);
     }
 }
 
@@ -4202,8 +4248,18 @@ int main()
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
     testSpotColdAcquisitionWindowAndTracking<rate441>();
+    testSpotColdAcquisitionWindowAndTracking<rate441>(0.37);
+    testSpotColdAcquisitionWindowAndTracking<rate441>(1.13);
+    testSpotColdAcquisitionWindowAndTracking<rate441>(2.71);
     testSpotColdAcquisitionWindowAndTracking<rate48>();
+    testSpotColdAcquisitionWindowAndTracking<rate48>(0.37);
+    testSpotColdAcquisitionWindowAndTracking<rate48>(1.13);
+    testSpotColdAcquisitionWindowAndTracking<rate48>(2.71);
     testSpotColdAcquisitionWindowAndTracking<96000.0>();
+    testSpotColdAcquisitionWindowAndTracking<96000.0>(0.37);
+    testSpotColdAcquisitionWindowAndTracking<96000.0>(1.13);
+    testSpotColdAcquisitionWindowAndTracking<96000.0>(2.71);
+    testSpotColdAcquisitionRejectsBelowMinimum();
     testSpotColdAcquisitionRejectsOctaveEstimate<rate441>();
     testSpotColdAcquisitionRejectsOctaveEstimate<rate48>();
     testSpotTelemetrySteadyStateVoicedTone();
