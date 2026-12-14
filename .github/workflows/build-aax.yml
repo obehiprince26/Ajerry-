@@ -106,7 +106,7 @@ jobs:
           $dshExe = $dshMatches | Select-Object -First 1
           if (-not $dshExe) { throw "DigiShell dsh.exe was not found under $toolRoot." }
           $dshPath = $dshExe.FullName
-          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY Channel Strip.aaxplugin"
           $log = Join-Path $env:RUNNER_TEMP "ajerry-digshell-validator.log"
           if (-not (Test-Path -LiteralPath $plugin)) { throw "Built AJERRY AAX bundle was not found: $plugin" }
 
@@ -186,7 +186,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY CHANNEL STRIP - Compact.aaxplugin"
+          $plugin = Join-Path $env:GITHUB_WORKSPACE "build\AJERRY_artefacts\Release\AAX\AJERRY Channel Strip.aaxplugin"
           if (-not (Test-Path -LiteralPath $plugin)) { throw "Validated AAX bundle is missing." }
           $asset = Join-Path $env:RUNNER_TEMP "AJERRY-AAX-validated.zip"
           Compress-Archive -LiteralPath $plugin -DestinationPath $asset -CompressionLevel Optimal
