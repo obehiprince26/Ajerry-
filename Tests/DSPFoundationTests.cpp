@@ -105,7 +105,8 @@ struct SpotProEngineTestAccess
     static bool findWaveformEpochForTest(Engine& e, double expected,
                                          int radius, double& epoch) noexcept
     {
-        return e.findWaveformEpoch(expected, radius, e.sampleClock_ - 1,
+        return e.findWaveformEpoch(expected, radius, e.sampleRate_ / 220.0,
+            false, e.sampleClock_ - 1,
             std::max<std::int64_t>(0, e.sampleClock_
                 - static_cast<std::int64_t>(e.inputRingSize_)), epoch);
     }
@@ -115,7 +116,8 @@ struct SpotProEngineTestAccess
     {
         const auto oldest = std::max<std::int64_t>(
             0, e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_));
-        return e.findWaveformEpoch(expected, radius, causalRightLimit, oldest, epoch);
+        return e.findWaveformEpoch(expected, radius, e.sampleRate_ / 220.0,
+            false, causalRightLimit, oldest, epoch);
     }
     static void seedInputRingForEpochTest(Engine& e, std::int64_t newestSample) noexcept
     {
@@ -936,6 +938,62 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
     CHECK(voicedSegmentChecked);
     CHECK(telemetry.rejectedTooLate == 0);
     CHECK(telemetry.wetOutputSamples > 0);
+}
+
+template <double sampleRate>
+void testSpotColdAcquisitionWindowAndTracking()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 1;
+    const std::array<float, 5> frequencies {{
+        45.0f, 110.0f, 220.0f,
+        sampleRate == rate441 ? 220.5f : 240.0f,
+        440.0f
+    }};
+
+    for (const float inputHz : frequencies)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        Access::attachTelemetry(engine, &telemetry);
+        juce::AudioBuffer<float> block(1, blockSize);
+        const double period = sampleRate / static_cast<double>(inputHz);
+        const int acquisitionRadius = static_cast<int>(std::ceil(0.525 * period));
+        int minimumStartupClock = 0;
+        while (static_cast<std::int64_t>(std::llround(
+                   static_cast<double>(minimumStartupClock) - 0.525 * period - 2.0))
+                   - acquisitionRadius < 1)
+            ++minimumStartupClock;
+
+        double phase = 0.0;
+        const int totalSamples = static_cast<int>(sampleRate * 0.45);
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846
+                   * static_cast<double>(inputHz) / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                100.0f, 100.0f, 9, 2, false);
+        }
+
+        CHECK(telemetry.firstEpochDetectionSample >= minimumStartupClock);
+        CHECK(telemetry.firstEpochSample >= 0.0);
+        CHECK(telemetry.epochDetections > 6);
+        CHECK(telemetry.acceptedGrains > 0);
+        CHECK(telemetry.rejectedTooLate == 0);
+        CHECK(telemetry.rejectedOutOfRange == 0);
+
+        // Cold acquisition must identify the actual positive waveform crest,
+        // not an artificial startup-clamped centre or a timing-biased ripple.
+        const double nearestPositiveCrest = (std::round(
+            (telemetry.firstEpochSample - period * 0.25) / period) * period)
+            + period * 0.25;
+        CHECK(std::abs(telemetry.firstEpochSample - nearestPositiveCrest) < 0.6);
+    }
 }
 
 void testSpotTelemetrySteadyStateVoicedTone()
@@ -4075,6 +4133,9 @@ int main()
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
+    testSpotColdAcquisitionWindowAndTracking<rate441>();
+    testSpotColdAcquisitionWindowAndTracking<rate48>();
+    testSpotColdAcquisitionWindowAndTracking<96000.0>();
     testSpotTelemetrySteadyStateVoicedTone();
     testSpotSchedulingEventMeasurements<rate441>();
     testSpotSchedulingEventMeasurements<rate48>();
