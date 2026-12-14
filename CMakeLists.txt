@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AJERRY_Channel_Strip VERSION 0.1.0 LANGUAGES CXX)
+project(AJERRY_Channel_Strip VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
 
