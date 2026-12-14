@@ -2714,7 +2714,9 @@ void testSpotGrainSchedulingAcrossInputRingWrap()
 
     const float period = static_cast<float>(sampleRate / inputHz);
     const int halfLength = static_cast<int>(std::ceil(period * 0.75f));
-    const double sourceMark = static_cast<double>(sampleClock - 1);
+    // Linear interpolation reads floor(sourceEnd) + 1, so leave one
+    // already-written guard sample after the source mark.
+    const double sourceMark = static_cast<double>(sampleClock - 2);
     const double synthesisCentre = static_cast<double>(
         outputClock + 2 * halfLength + 8);
 
