@@ -631,19 +631,26 @@ private:
         // is resident: if correlation at lag / 2 matches the full lag, candidatePeriod
         // is 2x the true fundamental period.
         const int halfLag = lag / 2;
-        if (halfLag >= 8 && isLagResident(halfLag))
+        const auto oldestResident = std::max<std::int64_t>(
+            0, (sampleClock_ + 1) - static_cast<std::int64_t>(inputRingSize_));
+        const auto earliestHalfLagTap = sampleClock_
+            - static_cast<std::int64_t>(lag) - static_cast<std::int64_t>(halfLag);
+        if (halfLag >= 8 && earliestHalfLagTap >= oldestResident)
         {
+            // Use the same period-spaced tap positions as the full-period
+            // correlation. A contiguous half-lag window would reintroduce the
+            // short-window energy failure this check is intended to avoid.
             double meanH = 0.0;
             for (int i = 0; i < windowSize; ++i)
-                meanH += readMonoAt(sampleClock_ - i - halfLag);
+                meanH += readMonoAt(sampleClock_ - periodOffset(i) - halfLag);
             meanH /= static_cast<double>(windowSize);
 
             double covH = 0.0;
             double energyH = 0.0;
             for (int i = 0; i < windowSize; ++i)
             {
-                const double a = readMonoAt(sampleClock_ - i) - meanA;
-                const double h = readMonoAt(sampleClock_ - i - halfLag) - meanH;
+                const double a = readMonoAt(sampleClock_ - periodOffset(i)) - meanA;
+                const double h = readMonoAt(sampleClock_ - periodOffset(i) - halfLag) - meanH;
                 covH += a * h;
                 energyH += h * h;
             }
