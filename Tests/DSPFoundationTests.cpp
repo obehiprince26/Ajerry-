@@ -770,6 +770,33 @@ void testSpotEmpiricalWetGroupDelay()
             static_cast<std::size_t>(totalSamples - warmupStartSample);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == expectedCapturedFrames);
+        if (telemetry.wetOutputSamples != expectedCapturedFrames)
+        {
+            std::size_t unavailableFrames = 0;
+            std::size_t insufficientWetFrames = 0;
+            for (std::size_t i = 0; i < telemetry.capturedFrameCount; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                    ++unavailableFrames;
+                if (dryLeakageWeight[i] > 0.01f)
+                    ++insufficientWetFrames;
+            }
+
+            const auto wetCountDifference =
+                static_cast<std::int64_t>(expectedCapturedFrames)
+                - static_cast<std::int64_t>(telemetry.wetOutputSamples);
+            std::cerr << "SPOT WET CAPTURE DIAGNOSTIC: sampleRate=" << sampleRate
+                      << " inputHz=" << inputHz
+                      << " wetOutputSamples=" << telemetry.wetOutputSamples
+                      << " expectedCapturedFrames=" << expectedCapturedFrames
+                      << " wetCountDifference=" << wetCountDifference
+                      << " warmupStartSample=" << warmupStartSample
+                      << " totalSamples=" << totalSamples
+                      << " firstWetOutputSample=" << telemetry.firstWetOutputSample
+                      << " unavailableFrames=" << unavailableFrames
+                      << " insufficientWetFrames=" << insufficientWetFrames
+                      << '\\n';
+        }
         CHECK(telemetry.wetOutputSamples == expectedCapturedFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
