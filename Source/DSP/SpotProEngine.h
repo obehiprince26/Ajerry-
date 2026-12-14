@@ -693,7 +693,7 @@ private:
             || !epochPeriodPredictor_.hasPrediction(6))
             return synthesisTime;
 
-        const double lockedPeriod = static_cast<double>(epochPeriodPredictor_.value());
+        const double lockedPeriod = static_cast<double>(epochPeriodPredictor_.value(0.0f));
         const double offset = synthesisTime - latestSourceMark_;
         if (!(std::isfinite(lockedPeriod) && lockedPeriod > 0.0
               && std::isfinite(offset) && offset > 0.0
@@ -871,7 +871,7 @@ private:
         const bool predictiveReady = epochPeriodPredictor_.hasPrediction(6)
             && haveSourceMark_;
         const double lockedEpochPeriod = predictiveReady
-            ? static_cast<double>(epochPeriodPredictor_.value()) : 0.0;
+            ? static_cast<double>(epochPeriodPredictor_.value(0.0f)) : 0.0;
 
         // The output hop grows during downward correction. Size the Hann
         // support from the larger of the source and synthesis periods so
