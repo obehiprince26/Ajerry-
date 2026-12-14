@@ -527,7 +527,7 @@ void testSpotTelemetrySeparatesPendingAndCompletedEpochWindows()
     Access::seedInputRingForEpochTest(pending, 205);
     // Place the expected centre beyond the currently resident positive
     // peak so the partial causal window cannot yet decide the epoch.
-    Access::setAnalysisWindow(pending, 205.0);
+    Access::setAnalysisWindow(pending, 230.0);
     Access::updateAnalysis(pending, 32.0f);
     CHECK(pendingTelemetry.epochNotReady == 1);
     CHECK(pendingTelemetry.epochMisses == 0);
