@@ -275,9 +275,20 @@ public:
         if (channels <= 0 || samples <= 0 || inputRingSize_ <= 0 || outputRingSize_ <= 0)
             return;
 
-        const bool voiced = pitchValid && std::isfinite(detectedHz)
+        const bool validPitchFrame = pitchValid && std::isfinite(detectedHz)
             && std::isfinite(clarity) && clarity >= minimumClarity
-            && detectedHz >= minimumFrequencyHz_ && detectedHz <= maximumFrequencyHz;
+            && detectedHz > 0.0f && detectedHz <= maximumFrequencyHz;
+        const bool belowMinimumAnalysisOnly = validPitchFrame && detectedHz < minimumFrequencyHz_;
+        const bool voiced = validPitchFrame && detectedHz >= minimumFrequencyHz_;
+        if (belowMinimumAnalysisOnly != belowMinimumAnalysisOnly_)
+        {
+            haveAnalysisMark_ = false;
+            haveSourceMark_ = false;
+            reacquisitionObservations_ = 0;
+            epochPeriodPredictor_.reset();
+            periodPredictor_.reset();
+            belowMinimumAnalysisOnly_ = belowMinimumAnalysisOnly;
+        }
 
         if (!voiced)
             periodPredictor_.reset();
@@ -300,11 +311,12 @@ public:
 
         float targetCents = 0.0f;
         float targetSourcePeriod = sourcePeriod_;
-        if (voiced)
+        if (validPitchFrame)
         {
-            targetCents = computeTargetCents(detectedHz, rootKey, scaleMode);
+            if (voiced)
+                targetCents = computeTargetCents(detectedHz, rootKey, scaleMode);
             const float requestedPeriod = static_cast<float>(sampleRate_) / detectedHz;
-            if (std::isfinite(requestedPeriod))
+            if (voiced && std::isfinite(requestedPeriod))
                 targetSourcePeriod = requestedPeriod;
         }
         else
@@ -372,7 +384,8 @@ public:
                 // history as well as epoch continuity; stale pitch periods
                 // must not survive noise, silence, or a transient dropout.
                 periodPredictor_.reset();
-                epochPeriodPredictor_.reset();
+                if (!belowMinimumAnalysisOnly)
+                    epochPeriodPredictor_.reset();
                 centsSmoothed_ += (0.0f - centsSmoothed_) * releaseCoefficient;
             }
 
@@ -385,11 +398,14 @@ public:
                 // from reopening the wet path after processing resumes.
                 if (wasScheduling_)
                     invalidatePendingOla();
-                haveAnalysisMark_ = false;
-                haveSourceMark_ = false;
+                if (!belowMinimumAnalysisOnly)
+                {
+                    haveAnalysisMark_ = false;
+                    haveSourceMark_ = false;
+                    epochPeriodPredictor_.reset();
+                    reacquisitionObservations_ = 0;
+                }
                 periodPredictor_.reset();
-                epochPeriodPredictor_.reset();
-                reacquisitionObservations_ = 0;
             }
             wasScheduling_ = shouldSchedule;
 
@@ -403,6 +419,8 @@ public:
             if (shouldSchedule)
                 updatePitchMarksAndSchedule(mono, selectedPeriod, synthesisPeriod,
                                             targetSourcePeriod);
+            else if (belowMinimumAnalysisOnly)
+                updateBelowMinimumAnalysis(targetSourcePeriod);
 
             // Read the fixed-latency dry path and the already scheduled OLA
             // output at the same output time. This keeps bypass transitions
@@ -670,7 +688,8 @@ private:
                            double timingSigmaFraction, bool useTimingWeight,
                            std::int64_t causalRightLimit,
                            std::int64_t minAllowedMark,
-                           double& epoch) const noexcept
+                           double& epoch,
+                           double maximumSearchPeriods = 1.05) const noexcept
     {
         if (!std::isfinite(expected) || !std::isfinite(boundedPeriod)
             || boundedPeriod <= 0.0 || radius < 1 || inputRingSize_ <= 0)
@@ -685,7 +704,7 @@ private:
         const auto last = std::min(centre + static_cast<std::int64_t>(radius),
                                    causalRightLimit - 1);
         const auto maximumSearchWidth = static_cast<std::int64_t>(std::ceil(
-            1.05 * sampleRate_ / static_cast<double>(minimumFrequencyHz_))) + 4;
+            maximumSearchPeriods * sampleRate_ / static_cast<double>(minimumFrequencyHz_))) + 4;
         if (last <= first || last - first > maximumSearchWidth)
             return false;
 
@@ -814,6 +833,70 @@ private:
         return std::clamp(sourcePeriod_,
             static_cast<float>(sampleRate_ / maximumFrequencyHz),
             static_cast<float>(sampleRate_ / minimumFrequencyHz_));
+    }
+
+    void updateBelowMinimumAnalysis(float inputPeriod) noexcept
+    {
+        if (!(std::isfinite(inputPeriod) && inputPeriod > 0.0f))
+            return;
+        const double period = static_cast<double>(inputPeriod);
+        const int radius = std::max(1, static_cast<int>(std::ceil(0.525 * period)));
+        const auto causalRightLimit = sampleClock_ - 1;
+        const auto oldestInputSample = std::max<std::int64_t>(
+            0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+        if (!haveAnalysisMark_)
+        {
+            const double expected = static_cast<double>(sampleClock_) - 0.525 * period - 2.0;
+            if (static_cast<std::int64_t>(std::llround(expected)) - radius < 1)
+                return;
+            expectedAnalysisMark_ = expected;
+            haveAnalysisMark_ = true;
+        }
+        const auto centre = static_cast<std::int64_t>(std::llround(expectedAnalysisMark_));
+        const auto completeRight = centre + static_cast<std::int64_t>(radius) + 1;
+        double detectedEpoch = 0.0;
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, period, 0.16, false,
+                               causalRightLimit, oldestInputSample, detectedEpoch, 2.1))
+        {
+            if (causalRightLimit >= completeRight)
+            {
+                haveAnalysisMark_ = false;
+                haveSourceMark_ = false;
+                expectedAnalysisMark_ = static_cast<double>(sampleClock_) - 0.525 * period - 2.0;
+            }
+            return;
+        }
+        if (telemetry_ != nullptr)
+        {
+            ++telemetry_->epochDetections;
+            if (telemetry_->firstEpochDetectionSample < 0)
+            {
+                telemetry_->firstEpochSample = detectedEpoch;
+                telemetry_->firstEpochDetectionSample = sampleClock_;
+            }
+            telemetry_->lastDetectedEpochSample = detectedEpoch;
+            telemetry_->lastEpochDetectionSample = sampleClock_;
+        }
+        if (haveSourceMark_)
+        {
+            const double interval = detectedEpoch - latestSourceMark_;
+            const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
+            if (std::isfinite(interval) && interval > maximumPeriod + 0.05 && telemetry_ != nullptr)
+            {
+                ++telemetry_->invalidEpochIntervals;
+                ++telemetry_->invalidEpochIntervalsOutOfRange;
+                ++telemetry_->aboveMaximumPeriodRejections;
+                telemetry_->lastRejectedEpochInterval = interval;
+                telemetry_->lastRejectedMinimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
+                telemetry_->lastRejectedMaximumPeriod = maximumPeriod;
+                telemetry_->lastRejectedPeriodBoundaryResidual = interval - maximumPeriod;
+                telemetry_->lastRejectedReacquisitionCount = 0;
+            }
+        }
+        previousSourceMark_ = latestSourceMark_;
+        latestSourceMark_ = detectedEpoch;
+        haveSourceMark_ = true;
+        expectedAnalysisMark_ = detectedEpoch + period;
     }
 
     void updatePitchMarksAndSchedule(float /*mono*/, float period,
@@ -1436,6 +1519,7 @@ private:
     bool haveAnalysisMark_ = false;
     bool haveSourceMark_ = false;
     bool wasScheduling_ = false;
+    bool belowMinimumAnalysisOnly_ = false;
     int reacquisitionObservations_ = 0;
     int activeChannels_ = 2;
     int stereoAnalysisPolarity_ = 1;
