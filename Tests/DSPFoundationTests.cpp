@@ -1013,6 +1013,27 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
         CHECK(telemetry.epochMisses == 0);
         CHECK(telemetry.maximumReacquisitionObservations >= 6);
         CHECK(telemetry.acceptedGrains > 0);
+        if (telemetry.rejectedTooLate > 0 || telemetry.rejectedOutOfRange > 0)
+        {
+            std::cerr << "SPOT grain-rejection diagnostic: sampleRate=" << sampleRate
+                      << " inputHz=" << inputHz
+                      << " initialPhase=" << initialPhase
+                      << " hardReason=" << static_cast<int>(telemetry.lastHardRejectedGrainReason)
+                      << std::setprecision(12)
+                      << " sourceStart=" << telemetry.lastRejectedSourceStart
+                      << " sourceEnd=" << telemetry.lastRejectedSourceEnd
+                      << " minReadIndex=" << telemetry.lastRejectedMinReadIndex
+                      << " maxReadIndex=" << telemetry.lastRejectedMaxReadIndex
+                      << " oldestInput=" << telemetry.lastRejectedOldestInputSample
+                      << " newestInput=" << telemetry.lastRejectedNewestInputSample
+                      << " outputStart=" << telemetry.lastRejectedOutputStart
+                      << " outputEndExclusive=" << telemetry.lastRejectedOutputEnd
+                      << " outputClock=" << telemetry.lastRejectedOutputClock
+                      << " outputRingSize=" << telemetry.lastRejectedOutputRingSize
+                      << " rejectedTooLate=" << telemetry.rejectedTooLate
+                      << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+        }
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
 
