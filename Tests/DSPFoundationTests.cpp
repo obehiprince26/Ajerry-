@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
+#include <iomanip>
 #include <limits>
 #include <vector>
 #include <utility>
@@ -991,8 +992,14 @@ void testSpotColdAcquisitionWindowAndTracking()
                       << " misses=" << telemetry.epochMisses
                       << " invalidIntervals=" << telemetry.invalidEpochIntervals
                       << " outOfRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " belowMinimum=" << telemetry.belowMinimumPeriodRejections
+                      << " aboveMaximum=" << telemetry.aboveMaximumPeriodRejections
                       << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << std::setprecision(12)
                       << " lastRejectedInterval=" << telemetry.lastRejectedEpochInterval
+                      << " minimumPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maximumPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
                       << " lastRejectedExpectedPeriod=" << telemetry.lastRejectedExpectedPeriod
                       << " lastRejectedReacquisition=" << telemetry.lastRejectedReacquisitionCount
                       << " rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
