@@ -798,6 +798,32 @@ void testSpotEmpiricalWetGroupDelay()
                       << " epochMisses=" << telemetry.epochMisses
                       << " epochNotReady=" << telemetry.epochNotReady
                       << " invalidEpochIntervals=" << telemetry.invalidEpochIntervals
+                      << " invalidEpochIntervalsOutOfRange="
+                      << telemetry.invalidEpochIntervalsOutOfRange
+                      << " invalidEpochIntervalsLockMismatch="
+                      << telemetry.invalidEpochIntervalsLockMismatch
+                      << " belowMinimumPeriodRejections="
+                      << telemetry.belowMinimumPeriodRejections
+                      << " aboveMaximumPeriodRejections="
+                      << telemetry.aboveMaximumPeriodRejections
+                      << " rejectedEpochPeriodObservations="
+                      << telemetry.rejectedEpochPeriodObservations
+                      << " maximumReacquisitionObservations="
+                      << telemetry.maximumReacquisitionObservations
+                      << " currentReacquisitionObservations="
+                      << telemetry.currentReacquisitionObservations
+                      << " lastRejectedReacquisitionCount="
+                      << telemetry.lastRejectedReacquisitionCount
+                      << " lastRejectedEpochInterval="
+                      << telemetry.lastRejectedEpochInterval
+                      << " lastRejectedExpectedPeriod="
+                      << telemetry.lastRejectedExpectedPeriod
+                      << " lastRejectedMinimumPeriod="
+                      << telemetry.lastRejectedMinimumPeriod
+                      << " lastRejectedMaximumPeriod="
+                      << telemetry.lastRejectedMaximumPeriod
+                      << " lastRejectedPeriodBoundaryResidual="
+                      << telemetry.lastRejectedPeriodBoundaryResidual
                       << " rejectedTooLate=" << telemetry.rejectedTooLate
                       << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
                       << " lastHardRejectedGrainReason="
