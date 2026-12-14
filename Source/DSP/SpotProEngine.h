@@ -791,24 +791,13 @@ private:
         const auto completeWindowRightLimit =
             expectedCentre + static_cast<std::int64_t>(radius) + 1;
         const bool useTimingWeight = haveAnalysisMark_ && haveSourceMark_;
-        double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, boundedPeriod,
-                               useTimingWeight, causalRightLimit,
-                               oldestInputSample, detectedEpoch))
+        const auto minimumResidentSample = std::max<std::int64_t>(1, oldestInputSample);
+        if (completeWindowLeftLimit < minimumResidentSample)
         {
-            // A partial right-hand window is not a miss. Conversely, a window
-            // whose left edge has expired from the ring is complete-but-lost
-            // history and must trigger a fresh phase acquisition.
-            if (causalRightLimit < completeWindowRightLimit)
-            {
-                if (telemetry_ != nullptr)
-                    ++telemetry_->epochNotReady;
-                return;
-            }
-
+            // The expected window has fallen behind the resident ring. Do not
+            // wait for its right edge: discard the stale phase and reacquire.
             if (telemetry_ != nullptr)
                 ++telemetry_->epochMisses;
-
             haveSourceMark_ = false;
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
@@ -817,8 +806,21 @@ private:
                 static_cast<double>(sampleClock_) - 0.525 * boundedPeriod - 2.0);
             return;
         }
-        if (completeWindowLeftLimit < std::max<std::int64_t>(1, oldestInputSample))
+
+        double detectedEpoch = 0.0;
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, boundedPeriod,
+                               useTimingWeight, causalRightLimit,
+                               oldestInputSample, detectedEpoch))
         {
+            // A partial right-hand window is not a miss; retain its expected
+            // phase until the interpolation guard becomes causally available.
+            if (causalRightLimit < completeWindowRightLimit)
+            {
+                if (telemetry_ != nullptr)
+                    ++telemetry_->epochNotReady;
+                return;
+            }
+
             if (telemetry_ != nullptr)
                 ++telemetry_->epochMisses;
             haveSourceMark_ = false;
