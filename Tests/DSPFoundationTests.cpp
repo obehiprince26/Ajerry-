@@ -106,7 +106,7 @@ struct SpotProEngineTestAccess
                                          int radius, double& epoch) noexcept
     {
         return e.findWaveformEpoch(expected, radius, e.sampleRate_ / 220.0,
-            false, e.sampleClock_ - 1,
+            0.08, false, e.sampleClock_ - 1,
             std::max<std::int64_t>(0, e.sampleClock_
                 - static_cast<std::int64_t>(e.inputRingSize_)), epoch);
     }
@@ -117,7 +117,7 @@ struct SpotProEngineTestAccess
         const auto oldest = std::max<std::int64_t>(
             0, e.sampleClock_ - static_cast<std::int64_t>(e.inputRingSize_));
         return e.findWaveformEpoch(expected, radius, e.sampleRate_ / 220.0,
-            false, causalRightLimit, oldest, epoch);
+            0.08, false, causalRightLimit, oldest, epoch);
     }
     static void seedInputRingForEpochTest(Engine& e, std::int64_t newestSample) noexcept
     {
@@ -968,7 +968,10 @@ void testSpotColdAcquisitionWindowAndTracking()
             ++minimumStartupClock;
 
         double phase = 0.0;
-        const int totalSamples = static_cast<int>(sampleRate * 0.45);
+        // The 45 Hz case needs ~330 ms for the 5%-per-10-ms source-period
+        // slew from the 220 Hz reset value, then six confirmed waveform cycles.
+        // Keep enough margin for cold acquisition and first-grain scheduling.
+        const int totalSamples = static_cast<int>(sampleRate * 0.80);
         for (int sample = 0; sample < totalSamples; ++sample)
         {
             block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
@@ -983,6 +986,7 @@ void testSpotColdAcquisitionWindowAndTracking()
         CHECK(telemetry.firstEpochDetectionSample >= minimumStartupClock);
         CHECK(telemetry.firstEpochSample >= 0.0);
         CHECK(telemetry.epochDetections > 6);
+        CHECK(telemetry.maximumReacquisitionObservations >= 6);
         CHECK(telemetry.acceptedGrains > 0);
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
