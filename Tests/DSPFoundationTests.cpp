@@ -1019,6 +1019,7 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
                       << " inputHz=" << inputHz
                       << " initialPhase=" << initialPhase
                       << " hardReason=" << static_cast<int>(telemetry.lastHardRejectedGrainReason)
+                      << " transientReason=" << static_cast<int>(telemetry.lastTransientGrainReason)
                       << std::setprecision(12)
                       << " sourceStart=" << telemetry.lastRejectedSourceStart
                       << " sourceEnd=" << telemetry.lastRejectedSourceEnd
