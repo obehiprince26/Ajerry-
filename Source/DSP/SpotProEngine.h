@@ -366,7 +366,8 @@ public:
             const float synthesisPeriod = selectedPeriod / std::max(0.5f, ratio);
 
             if (shouldSchedule)
-                updatePitchMarksAndSchedule(mono, selectedPeriod, synthesisPeriod);
+                updatePitchMarksAndSchedule(mono, selectedPeriod, synthesisPeriod,
+                                            targetSourcePeriod);
 
             // Read the fixed-latency dry path and the already scheduled OLA
             // output at the same output time. This keeps bypass transitions
@@ -750,24 +751,36 @@ private:
     }
 
     void updatePitchMarksAndSchedule(float /*mono*/, float period,
-                                      float synthesisPeriod) noexcept
+                                      float synthesisPeriod,
+                                      float acquisitionPeriod) noexcept
     {
 
         const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
         const double boundedPeriod = std::clamp(static_cast<double>(period),
                                                 minimumPeriod, maximumPeriod);
-        const int acquisitionRadius = std::max(1, static_cast<int>(
-            std::ceil(0.525 * boundedPeriod)));
-        const int confirmationRadius = std::max(1, static_cast<int>(
-            std::ceil(0.25 * boundedPeriod)));
-        const int trackingRadius = std::clamp(
-            static_cast<int>(std::lround(0.12 * boundedPeriod)), 2, 256);
+        // Incoming pitch guides phase acquisition only; it never changes the
+        // slew-limited synthesis period or counts as a waveform confirmation.
+        const double boundedAcquisitionPeriod = std::clamp(
+            std::isfinite(acquisitionPeriod) && acquisitionPeriod > 0.0f
+                ? static_cast<double>(acquisitionPeriod) : boundedPeriod,
+            minimumPeriod, maximumPeriod);
         const bool coldAcquisition = !haveAnalysisMark_ || !haveSourceMark_;
         const bool waveformPeriodLocked = haveSourceMark_
             && reacquisitionObservations_ >= 6
             && epochPeriodPredictor_.hasPrediction(6);
         const bool confirmationPhase = haveSourceMark_ && !waveformPeriodLocked;
+        const double measuredSearchPeriod = epochPeriodPredictor_.value(
+            static_cast<float>(boundedAcquisitionPeriod));
+        const double activeSearchPeriod = coldAcquisition
+            || (confirmationPhase && reacquisitionObservations_ == 0)
+                ? boundedAcquisitionPeriod : measuredSearchPeriod;
+        const int acquisitionRadius = std::max(1, static_cast<int>(
+            std::ceil(0.525 * boundedAcquisitionPeriod)));
+        const int confirmationRadius = std::max(1, static_cast<int>(
+            std::ceil(0.25 * activeSearchPeriod)));
+        const int trackingRadius = std::clamp(
+            static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         const int radius = coldAcquisition ? acquisitionRadius
             : (confirmationPhase ? confirmationRadius : trackingRadius);
         const double timingSigmaFraction = waveformPeriodLocked ? 0.08 : 0.16;
@@ -779,7 +792,7 @@ private:
             // interpolation guard, is resident. Do not clamp a negative startup
             // centre to an artificial sample because that biases phase selection.
             const double startupExpected = static_cast<double>(sampleClock_)
-                                          - 0.525 * boundedPeriod - 2.0;
+                                          - 0.525 * boundedAcquisitionPeriod - 2.0;
             const auto startupCentre = static_cast<std::int64_t>(
                 std::llround(startupExpected));
             if (startupCentre - static_cast<std::int64_t>(acquisitionRadius) < 1)
@@ -818,7 +831,7 @@ private:
             reacquisitionObservations_ = 0;
             expectedAnalysisMark_ = std::max(
                 static_cast<double>(acquisitionRadius + 1),
-                static_cast<double>(sampleClock_) - 0.525 * boundedPeriod - 2.0);
+                static_cast<double>(sampleClock_) - 0.525 * boundedAcquisitionPeriod - 2.0);
             return;
         }
 
@@ -843,7 +856,7 @@ private:
             reacquisitionObservations_ = 0;
             expectedAnalysisMark_ = std::max(
                 static_cast<double>(acquisitionRadius + 1),
-                static_cast<double>(sampleClock_) - 0.525 * boundedPeriod - 2.0);
+                static_cast<double>(sampleClock_) - 0.525 * boundedAcquisitionPeriod - 2.0);
             return;
         }
 
@@ -871,7 +884,7 @@ private:
             nextSynthesisSourceTime_ = detectedEpoch;
             haveSourceMark_ = true;
             reacquisitionObservations_ = 0;
-            expectedAnalysisMark_ = detectedEpoch + period;
+            expectedAnalysisMark_ = detectedEpoch + boundedAcquisitionPeriod;
             return;
         }
 
@@ -907,7 +920,7 @@ private:
                 previousSourceMark_ = detectedEpoch;
                 latestSourceMark_ = detectedEpoch;
             }
-            expectedAnalysisMark_ = detectedEpoch + period;
+            expectedAnalysisMark_ = detectedEpoch + boundedAcquisitionPeriod;
             return;
         }
 
@@ -923,7 +936,7 @@ private:
                 telemetry_->currentReacquisitionObservations = 0;
             previousSourceMark_ = detectedEpoch;
             latestSourceMark_ = detectedEpoch;
-            expectedAnalysisMark_ = detectedEpoch + period;
+            expectedAnalysisMark_ = detectedEpoch + boundedAcquisitionPeriod;
             return;
         }
 
@@ -940,7 +953,9 @@ private:
         }
         if (reacquisitionObservations_ < 6)
         {
-            expectedAnalysisMark_ = detectedEpoch + period;
+            expectedAnalysisMark_ = detectedEpoch
+                + static_cast<double>(epochPeriodPredictor_.value(
+                    static_cast<float>(boundedAcquisitionPeriod)));
             return;
         }
         if (completingReacquisition)
@@ -1042,7 +1057,9 @@ private:
         }
 
         expectedAnalysisMark_ = detectedEpoch
-            + (predictiveReady ? static_cast<float>(lockedEpochPeriod) : period);
+            + (predictiveReady ? lockedEpochPeriod
+                : static_cast<double>(epochPeriodPredictor_.value(
+                    static_cast<float>(boundedAcquisitionPeriod))));
     }
 
     bool commitGrainDecision(GrainDecision decision, float synthesisPeriod) noexcept
