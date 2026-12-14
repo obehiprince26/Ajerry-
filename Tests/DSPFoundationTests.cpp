@@ -2693,9 +2693,9 @@ void testSpotGrainSchedulingAcrossInputRingWrap()
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
 
-    // Write substantially more than one input-ring capacity. Invalid pitch
-    // telemetry keeps the production scheduler idle while the ring wraps.
-    for (int b = 0; b < 120; ++b)
+    // Write more than twice the input-ring capacity. Invalid pitch telemetry
+    // keeps the production scheduler idle while the ring wraps repeatedly.
+    for (int b = 0; b < 240; ++b)
     {
         for (int i = 0; i < blockSize; ++i)
         {
