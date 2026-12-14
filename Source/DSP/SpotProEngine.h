@@ -42,9 +42,14 @@ public:
         std::uint64_t invalidEpochIntervals = 0;
         std::uint64_t invalidEpochIntervalsOutOfRange = 0;
         std::uint64_t invalidEpochIntervalsLockMismatch = 0;
+        std::uint64_t belowMinimumPeriodRejections = 0;
+        std::uint64_t aboveMaximumPeriodRejections = 0;
         std::uint64_t rejectedEpochPeriodObservations = 0;
         double lastRejectedEpochInterval = -1.0;
         double lastRejectedExpectedPeriod = -1.0;
+        double lastRejectedMinimumPeriod = -1.0;
+        double lastRejectedMaximumPeriod = -1.0;
+        double lastRejectedPeriodBoundaryResidual = 0.0;
         int lastRejectedReacquisitionCount = -1;
         int currentReacquisitionObservations = 0;
         int maximumReacquisitionObservations = 0;
@@ -919,9 +924,25 @@ private:
                 ++telemetry_->invalidEpochIntervals;
                 telemetry_->lastRejectedEpochInterval = measuredInterval;
                 telemetry_->lastRejectedExpectedPeriod = activeEpochPeriod;
+                telemetry_->lastRejectedMinimumPeriod = minimumPeriodSamples;
+                telemetry_->lastRejectedMaximumPeriod = maximumPeriodSamples;
+                telemetry_->lastRejectedPeriodBoundaryResidual =
+                    measuredInterval > maximumPeriodSamples
+                        ? measuredInterval - maximumPeriodSamples
+                        : (measuredInterval < minimumPeriodSamples
+                            ? measuredInterval - minimumPeriodSamples : 0.0);
                 telemetry_->lastRejectedReacquisitionCount = reacquisitionObservations_;
                 if (!validInterval)
+                {
                     ++telemetry_->invalidEpochIntervalsOutOfRange;
+                    if (std::isfinite(measuredInterval))
+                    {
+                        if (measuredInterval < minimumPeriodSamples)
+                            ++telemetry_->belowMinimumPeriodRejections;
+                        else if (measuredInterval > maximumPeriodSamples)
+                            ++telemetry_->aboveMaximumPeriodRejections;
+                    }
+                }
                 else
                     ++telemetry_->invalidEpochIntervalsLockMismatch;
             }
