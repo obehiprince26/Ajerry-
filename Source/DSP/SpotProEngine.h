@@ -569,7 +569,7 @@ private:
         const int lag = static_cast<int>(std::lround(candidatePeriod));
         // hasLocalPeriodicityAtPeriod() runs after writing the current sample at
         // sampleClock_ and before ++sampleClock_, so sampleClock_ is inclusive.
-        const auto isLagResident = [this](int candidateLag) noexcept -> bool
+        const auto isLagResident = [this, windowSize](int candidateLag) noexcept -> bool
         {
             if (candidateLag < 8)
                 return false;
@@ -590,7 +590,7 @@ private:
         // at low F0/high sample rates (e.g. 45 Hz at 96 kHz), so its demeaned
         // energy collapses near waveform peaks and falsely marks voiced audio
         // unvoiced. Period-spaced taps retain bounded O(24) audio-thread work.
-        const auto periodOffset = [lag](int tap) noexcept -> std::int64_t
+        const auto periodOffset = [lag, windowSize](int tap) noexcept -> std::int64_t
         {
             return static_cast<std::int64_t>(tap) * static_cast<std::int64_t>(lag)
                 / static_cast<std::int64_t>(windowSize - 1);
