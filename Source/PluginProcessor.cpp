@@ -1321,7 +1321,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         (delayAmountParameter != nullptr ? delayAmountParameter->load(std::memory_order_relaxed) : 30.0f) * 0.01f);
     const int delayLength = delayBuffer.getNumSamples();
     const float delaySamplesTarget = juce::jlimit(1.0f, static_cast<float>(delayLength - 2),
-        activeSampleRate * delayTimeMs * 0.001f);
+        static_cast<float>(activeSampleRate * static_cast<double>(delayTimeMs) * 0.001));
     const int delayChannels = juce::jmin(inputChannels, delayBuffer.getNumChannels());
     constexpr float delayFeedback = 0.25f;
     const float delayWetTarget = delayBypassed ? 0.0f : delayWet;
