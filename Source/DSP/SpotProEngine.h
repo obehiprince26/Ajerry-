@@ -28,6 +28,17 @@ namespace ajerry::dsp
 class SpotProEngine final
 {
 public:
+    enum class GrainRejectionReason : std::uint8_t
+    {
+        None,
+        InvalidSourceSpan,
+        InputRingExpired,
+        InputRingNotReady,
+        InvalidOutputSpan,
+        OutputDeadlineMissed,
+        OutputRingOverflow
+    };
+
     struct TestTelemetry
     {
         std::uint64_t epochNotReady = 0;
@@ -37,6 +48,19 @@ public:
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
         std::uint64_t rejectedOutOfRange = 0;
+        // Last hard grain rejection and exact bounds; POD-only test diagnostics.
+        GrainRejectionReason lastHardRejectedGrainReason = GrainRejectionReason::None;
+        double lastRejectedSourceStart = -1.0;
+        double lastRejectedSourceEnd = -1.0;
+        std::int64_t lastRejectedMinReadIndex = -1;
+        std::int64_t lastRejectedMaxReadIndex = -1;
+        std::int64_t lastRejectedOldestInputSample = -1;
+        std::int64_t lastRejectedNewestInputSample = -1;
+        std::int64_t lastRejectedOutputStart = -1;
+        std::int64_t lastRejectedOutputEnd = -1;
+        std::int64_t lastRejectedOutputClock = -1;
+        std::int64_t lastRejectedOutputRingSize = -1;
+
         std::uint64_t wetOutputSamples = 0;
         std::uint64_t voicedDryFallbacks = 0;
         std::uint64_t invalidEpochIntervals = 0;
@@ -1163,29 +1187,98 @@ private:
                                  std::int64_t outputStart,
                                  std::int64_t outputEnd) const noexcept
     {
-        // Reject non-finite or inverted source spans before any conversion to
-        // integer sample positions. NaN comparisons alone would otherwise
-        // fall through and incorrectly classify a malformed grain as accepted.
+        const auto recordHardRejection = [this, sourceStart, sourceEnd,
+                                          outputStart, outputEnd](
+            GrainRejectionReason reason,
+            std::int64_t minReadIndex,
+            std::int64_t maxReadIndex,
+            std::int64_t oldestInputSample,
+            std::int64_t newestInputSample) noexcept
+        {
+            if (telemetry_ == nullptr)
+                return;
+            telemetry_->lastHardRejectedGrainReason = reason;
+            telemetry_->lastRejectedSourceStart = sourceStart;
+            telemetry_->lastRejectedSourceEnd = sourceEnd;
+            telemetry_->lastRejectedMinReadIndex = minReadIndex;
+            telemetry_->lastRejectedMaxReadIndex = maxReadIndex;
+            telemetry_->lastRejectedOldestInputSample = oldestInputSample;
+            telemetry_->lastRejectedNewestInputSample = newestInputSample;
+            telemetry_->lastRejectedOutputStart = outputStart;
+            telemetry_->lastRejectedOutputEnd = outputEnd;
+            telemetry_->lastRejectedOutputClock = outputClock_;
+            telemetry_->lastRejectedOutputRingSize = outputRingSize_;
+        };
+
+        // Preserve the existing scheduler decision while identifying malformed
+        // source geometry before any floating-point to integer conversion.
         if (!std::isfinite(sourceStart) || !std::isfinite(sourceEnd)
-            || sourceEnd < sourceStart)
+            || sourceEnd < sourceStart || sourceStart < 0.0)
+        {
+            recordHardRejection(GrainRejectionReason::InvalidSourceSpan,
+                                -1, -1, -1, sampleClock_ - 1);
             return GrainDecision::OutOfRange;
+        }
 
-        const auto tapBounds = checkInputTapBounds(sourceStart, sourceEnd);
-        if (tapBounds != GrainDecision::Accepted)
-            return tapBounds;
+        const auto oldestInputSample = std::max<std::int64_t>(
+            0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+        const auto newestInputSample = sampleClock_ - 1;
 
-        // outputClock_ is the next OLA sample consumed below. The scheduling
-        // offset is already included in synthesisCentre; do not
-        // subtract it from this emission cursor a second time.
+        // Include exactly the two taps read by linear interpolation:
+        // floor(position), floor(position) + 1. No extra left-hand tap exists.
+        const double minTap = std::floor(sourceStart);
+        const double maxTap = std::floor(sourceEnd) + 1.0;
+        if (minTap < 0.0
+            || maxTap > static_cast<double>(std::numeric_limits<std::int64_t>::max())
+            || minTap > static_cast<double>(std::numeric_limits<std::int64_t>::max()))
+        {
+            recordHardRejection(GrainRejectionReason::InvalidSourceSpan,
+                                -1, -1, oldestInputSample, newestInputSample);
+            return GrainDecision::OutOfRange;
+        }
+        const auto minReadIndex = static_cast<std::int64_t>(minTap);
+        const auto maxReadIndex = static_cast<std::int64_t>(maxTap);
+
+        if (minReadIndex < oldestInputSample)
+        {
+            recordHardRejection(GrainRejectionReason::InputRingExpired,
+                                minReadIndex, maxReadIndex,
+                                oldestInputSample, newestInputSample);
+            return GrainDecision::OutOfRange;
+        }
+        if (maxReadIndex > newestInputSample)
+        {
+            // NotReady is a transient causal wait, not a hard rejection.
+            // Keep it out of the hard-rejection snapshot and counters.
+            if (telemetry_ != nullptr)
+                ++telemetry_->retriedNotReady;
+            return GrainDecision::NotReady;
+        }
+
         if (outputEnd <= outputStart)
+        {
+            recordHardRejection(GrainRejectionReason::InvalidOutputSpan,
+                                minReadIndex, maxReadIndex,
+                                oldestInputSample, newestInputSample);
             return GrainDecision::OutOfRange;
+        }
         if (outputStart < outputClock_)
+        {
+            recordHardRejection(GrainRejectionReason::OutputDeadlineMissed,
+                                minReadIndex, maxReadIndex,
+                                oldestInputSample, newestInputSample);
             return GrainDecision::TooLate;
+        }
 
-        // outputEnd is exclusive. The final written sample must remain inside
-        // the output ring's currently addressable future window.
+        // outputEnd is exclusive: preserve '>' (not '>='), so a grain whose
+        // exclusive end equals the ring horizon remains valid.
         if (outputEnd > outputClock_ + static_cast<std::int64_t>(outputRingSize_))
+        {
+            recordHardRejection(GrainRejectionReason::OutputRingOverflow,
+                                minReadIndex, maxReadIndex,
+                                oldestInputSample, newestInputSample);
             return GrainDecision::OutOfRange;
+        }
 
         return GrainDecision::Accepted;
     }
