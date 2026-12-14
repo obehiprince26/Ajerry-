@@ -40,6 +40,17 @@ public:
         std::uint64_t wetOutputSamples = 0;
         std::uint64_t voicedDryFallbacks = 0;
 
+        // First-event timestamps used only by deterministic DSP measurement tests.
+        double firstEpochSample = -1.0;
+        std::int64_t firstEpochDetectionSample = -1;
+        double lastDetectedEpochSample = -1.0;
+        std::int64_t lastEpochDetectionSample = -1;
+        std::int64_t firstAcceptedSample = -1;
+        double firstAcceptedEpochSample = -1.0;
+        int firstAcceptedHalfLength = 0;
+        std::int64_t firstAcceptedOutputStart = -1;
+        std::int64_t firstWetOutputSample = -1;
+
         // Optional, preallocated test capture. processBlock writes by index only:
         // no push_back, allocation, or capacity growth is permitted on the audio thread.
         std::vector<float>* capturedPureWet = nullptr;
@@ -367,6 +378,10 @@ public:
             const float weight = outputWeight_[outputIndex];
             const bool hasWet = outputGeneration_[outputIndex] == olaGeneration_
                              && weight > kWetThreshold;
+            if (hasWet && telemetry_ != nullptr
+                && telemetry_->firstAcceptedSample >= 0
+                && telemetry_->firstWetOutputSample < 0)
+                telemetry_->firstWetOutputSample = outputClock_;
 
             // A skipped/late grain can leave an OLA hole. Crossfade the wet
             // contribution back to the latency-matched dry path instead of
@@ -767,6 +782,16 @@ private:
 
         if (telemetry_ != nullptr)
             ++telemetry_->epochDetections;
+        if (telemetry_ != nullptr)
+        {
+            if (telemetry_->firstEpochDetectionSample < 0)
+            {
+                telemetry_->firstEpochSample = detectedEpoch;
+                telemetry_->firstEpochDetectionSample = sampleClock_;
+            }
+            telemetry_->lastDetectedEpochSample = detectedEpoch;
+            telemetry_->lastEpochDetectionSample = sampleClock_;
+        }
 
         if (!haveSourceMark_)
         {
@@ -1080,7 +1105,16 @@ private:
             }
         }
         if (telemetry_ != nullptr)
+        {
+            if (telemetry_->acceptedGrains == 0)
+            {
+                telemetry_->firstAcceptedSample = sampleClock_;
+                telemetry_->firstAcceptedEpochSample = telemetry_->lastDetectedEpochSample;
+                telemetry_->firstAcceptedHalfLength = halfLength;
+                telemetry_->firstAcceptedOutputStart = outputStart;
+            }
             ++telemetry_->acceptedGrains;
+        }
         return GrainDecision::Accepted;
     }
 

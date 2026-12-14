@@ -624,6 +624,79 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
 
 
 template <double sampleRate>
+void testSpotSchedulingEventMeasurements()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 1;
+    constexpr double durationSeconds = 1.0;
+    const std::array<float, 3> frequencies {{ 45.0f, 110.0f, 220.0f }};
+
+    for (const float inputHz : frequencies)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        Access::attachTelemetry(engine, &telemetry);
+        juce::AudioBuffer<float> block(1, blockSize);
+        const int totalSamples = static_cast<int>(sampleRate * durationSeconds);
+        double phase = 0.0;
+
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846
+                * static_cast<double>(inputHz) / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+
+            // Chromatic mode minimizes intentional pitch movement while keeping
+            // the production scheduling path enabled at 100% amount.
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                100.0f, 100.0f, 9, 2, false);
+        }
+
+        CHECK(telemetry.firstEpochDetectionSample >= 0);
+        CHECK(telemetry.firstEpochSample >= 0.0);
+        CHECK(telemetry.firstAcceptedSample >= 0);
+        CHECK(telemetry.firstAcceptedEpochSample >= 0.0);
+        CHECK(telemetry.firstAcceptedHalfLength >= 8);
+        CHECK(telemetry.firstAcceptedOutputStart >= 0);
+        CHECK(telemetry.firstWetOutputSample >= 0);
+        CHECK(telemetry.acceptedGrains > 0);
+        CHECK(telemetry.rejectedTooLate == 0);
+        CHECK(telemetry.rejectedOutOfRange == 0);
+
+        if (telemetry.firstAcceptedSample < 0 || telemetry.firstWetOutputSample < 0
+            || telemetry.firstEpochSample < 0.0 || telemetry.firstAcceptedEpochSample < 0.0)
+            continue;
+
+        const double detectionSamples = static_cast<double>(telemetry.firstEpochDetectionSample)
+            - telemetry.firstEpochSample;
+        const double firstLockSamples = static_cast<double>(telemetry.firstAcceptedSample)
+            - telemetry.firstEpochSample;
+        const double epochToAcceptedSamples = static_cast<double>(telemetry.firstAcceptedSample)
+            - telemetry.firstAcceptedEpochSample;
+        const double acceptedToWetSamples = static_cast<double>(telemetry.firstWetOutputSample)
+            - static_cast<double>(telemetry.firstAcceptedSample);
+        const double grainSamples = static_cast<double>(2 * telemetry.firstAcceptedHalfLength + 1);
+        const auto toMs = [sampleRate](double samples) noexcept
+        {
+            return samples * 1000.0 / sampleRate;
+        };
+
+        std::cout << "SPOT SCHEDULING " << sampleRate << " Hz / " << inputHz
+                  << " Hz: input-to-epoch=" << detectionSamples << " samples ("
+                  << toMs(detectionSamples) << " ms), first-lock=" << firstLockSamples
+                  << " samples (" << toMs(firstLockSamples) << " ms), epoch-to-accepted="
+                  << epochToAcceptedSamples << " samples (" << toMs(epochToAcceptedSamples)
+                  << " ms), grain=" << grainSamples << " samples, accepted-to-first-wet="
+                  << acceptedToWetSamples << " samples (" << toMs(acceptedToWetSamples)
+                  << " ms)\n";
+    }
+}
+
+template <double sampleRate>
 void testSpotEmpiricalWetGroupDelay()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -4001,6 +4074,8 @@ int main()
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
     testSpotTelemetrySteadyStateVoicedTone();
+    testSpotSchedulingEventMeasurements<rate441>();
+    testSpotSchedulingEventMeasurements<rate48>();
     testSpotEmpiricalWetGroupDelay<rate441>();
     testSpotEmpiricalWetGroupDelay<rate48>();
     testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>();
