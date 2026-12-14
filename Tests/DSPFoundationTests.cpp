@@ -680,7 +680,7 @@ void testSpotSchedulingEventMeasurements()
         const double acceptedToWetSamples = static_cast<double>(telemetry.firstWetOutputSample)
             - static_cast<double>(telemetry.firstAcceptedSample);
         const double grainSamples = static_cast<double>(2 * telemetry.firstAcceptedHalfLength + 1);
-        const auto toMs = [sampleRate](double samples) noexcept
+        const auto toMs = [](double samples) noexcept
         {
             return samples * 1000.0 / sampleRate;
         };
