@@ -704,7 +704,7 @@ private:
         const auto last = std::min(centre + static_cast<std::int64_t>(radius),
                                    causalRightLimit - 1);
         const auto maximumSearchWidth = static_cast<std::int64_t>(std::ceil(
-            maximumSearchPeriods * sampleRate_ / static_cast<double>(minimumFrequencyHz_))) + 4;
+            maximumSearchPeriods * sampleRate_ / static_cast<double>(minimumFrequencyHz))) + 4;
         if (last <= first || last - first > maximumSearchWidth)
             return false;
 
