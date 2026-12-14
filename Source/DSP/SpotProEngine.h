@@ -936,7 +936,8 @@ private:
             sampleRate_ / static_cast<double>(minimumFrequencyHz_));
         const float boundedSynthesisPeriod = std::clamp(
             synthesisPeriod, preparedMinPeriod, preparedMaxPeriod);
-        const float grainPeriod = std::max(boundedPeriod, boundedSynthesisPeriod);
+        const float grainPeriod = static_cast<float>(std::max(
+            boundedPeriod, static_cast<double>(boundedSynthesisPeriod)));
 
         // Generate synthesis epochs at the corrected period. For upward
         // correction a source grain can be reused; for downward correction
