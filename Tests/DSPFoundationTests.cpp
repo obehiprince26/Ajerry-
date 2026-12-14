@@ -983,6 +983,18 @@ void testSpotColdAcquisitionWindowAndTracking()
                                 100.0f, 100.0f, 9, 2, false);
         }
 
+        if (telemetry.maximumReacquisitionObservations < 6)
+        {
+            std::cerr << "SPOT cold-acquisition diagnostic: sampleRate=" << sampleRate
+                      << " inputHz=" << inputHz
+                      << " detections=" << telemetry.epochDetections
+                      << " misses=" << telemetry.epochMisses
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
+                      << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
+                      << " currentReacquisition=" << telemetry.currentReacquisitionObservations
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+        }
         CHECK(telemetry.firstEpochDetectionSample + 1 >= minimumStartupClock);
         CHECK(telemetry.firstEpochSample >= 0.0);
         CHECK(telemetry.epochDetections > 6);
