@@ -793,6 +793,22 @@ void testSpotEmpiricalWetGroupDelay()
                       << " warmupStartSample=" << warmupStartSample
                       << " totalSamples=" << totalSamples
                       << " firstWetOutputSample=" << telemetry.firstWetOutputSample
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " epochNotReady=" << telemetry.epochNotReady
+                      << " invalidEpochIntervals=" << telemetry.invalidEpochIntervals
+                      << " rejectedTooLate=" << telemetry.rejectedTooLate
+                      << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
+                      << " lastHardRejectedGrainReason="
+                      << static_cast<int>(telemetry.lastHardRejectedGrainReason)
+                      << " lastTransientGrainReason="
+                      << static_cast<int>(telemetry.lastTransientGrainReason)
+                      << " lastRejectedOutputClock=" << telemetry.lastRejectedOutputClock
+                      << " lastRejectedOutputStart=" << telemetry.lastRejectedOutputStart
+                      << " lastRejectedOutputEnd=" << telemetry.lastRejectedOutputEnd
+                      << " lastRejectedSourceStart=" << telemetry.lastRejectedSourceStart
+                      << " lastRejectedSourceEnd=" << telemetry.lastRejectedSourceEnd
                       << " unavailableFrames=" << unavailableFrames
                       << " insufficientWetFrames=" << insufficientWetFrames
                       << '\\n';
