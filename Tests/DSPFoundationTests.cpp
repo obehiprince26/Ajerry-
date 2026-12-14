@@ -40,7 +40,7 @@ struct SpotProEngineTestAccess
     }
     static void updateAnalysis(Engine& e, float period) noexcept
     {
-        e.updatePitchMarksAndSchedule(0.0f, period, period);
+        e.updatePitchMarksAndSchedule(0.0f, period, period, period);
     }
     static std::int64_t sampleClock(const Engine& e) noexcept { return e.sampleClock_; }
     static double selectSourceMark(double synthesisTime, double previousMark,
@@ -167,7 +167,7 @@ struct SpotProEngineTestAccess
         e.latestSourceMark_ = 900.0;
         e.nextSynthesisSourceTime_ = -2000.0;
         e.reacquisitionObservations_ = 6;
-        e.updatePitchMarksAndSchedule(0.0f, 200.0f, 200.0f);
+        e.updatePitchMarksAndSchedule(0.0f, 200.0f, 200.0f, 200.0f);
     }
     static double pendingSynthesisEpoch(const Engine& e) noexcept
     {
@@ -998,6 +998,45 @@ void testSpotColdAcquisitionWindowAndTracking()
             + period * 0.25;
         CHECK(std::abs(telemetry.firstEpochSample - nearestPositiveCrest) < 0.6);
     }
+}
+
+template <double sampleRate>
+void testSpotColdAcquisitionRejectsOctaveEstimate()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int blockSize = 1;
+    constexpr float actualHz = 45.0f;
+    constexpr float wrongOctaveHz = 90.0f;
+    constexpr int wrongEstimateSamples = static_cast<int>(sampleRate * 0.10);
+    constexpr int totalSamples = static_cast<int>(sampleRate * 0.80);
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    Access::attachTelemetry(engine, &telemetry);
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+
+    for (int sample = 0; sample < totalSamples; ++sample)
+    {
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846
+               * static_cast<double>(actualHz) / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+
+        const bool correctedPitchEstimate = sample >= wrongEstimateSamples;
+        engine.processBlock(block,
+            correctedPitchEstimate ? actualHz : wrongOctaveHz,
+            0.99f, true, 100.0f, 100.0f, 9, 2, false);
+    }
+
+    CHECK(telemetry.firstEpochDetectionSample >= wrongEstimateSamples);
+    CHECK(telemetry.maximumReacquisitionObservations >= 6);
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.rejectedOutOfRange == 0);
 }
 
 void testSpotTelemetrySteadyStateVoicedTone()
@@ -4140,6 +4179,8 @@ int main()
     testSpotColdAcquisitionWindowAndTracking<rate441>();
     testSpotColdAcquisitionWindowAndTracking<rate48>();
     testSpotColdAcquisitionWindowAndTracking<96000.0>();
+    testSpotColdAcquisitionRejectsOctaveEstimate<rate441>();
+    testSpotColdAcquisitionRejectsOctaveEstimate<rate48>();
     testSpotTelemetrySteadyStateVoicedTone();
     testSpotSchedulingEventMeasurements<rate441>();
     testSpotSchedulingEventMeasurements<rate48>();
