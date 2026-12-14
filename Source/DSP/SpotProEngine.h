@@ -577,18 +577,32 @@ private:
                 0, (sampleClock_ + 1) - static_cast<std::int64_t>(inputRingSize_));
             const std::int64_t earliestTap = sampleClock_
                 - static_cast<std::int64_t>(windowSize - 1)
+                    * static_cast<std::int64_t>(candidateLag)
+                    / static_cast<std::int64_t>(windowSize - 1)
                 - static_cast<std::int64_t>(candidateLag);
             return earliestTap >= oldestResident;
         };
         if (!isLagResident(lag))
             return false;
 
+        // Spread a fixed number of taps across one complete candidate period.
+        // A contiguous 24-sample window contains almost no waveform variation
+        // at low F0/high sample rates (e.g. 45 Hz at 96 kHz), so its demeaned
+        // energy collapses near waveform peaks and falsely marks voiced audio
+        // unvoiced. Period-spaced taps retain bounded O(24) audio-thread work.
+        const auto periodOffset = [lag](int tap) noexcept -> std::int64_t
+        {
+            return static_cast<std::int64_t>(tap) * static_cast<std::int64_t>(lag)
+                / static_cast<std::int64_t>(windowSize - 1);
+        };
+
         double meanA = 0.0;
         double meanB = 0.0;
         for (int i = 0; i < windowSize; ++i)
         {
-            meanA += readMonoAt(sampleClock_ - i);
-            meanB += readMonoAt(sampleClock_ - i - lag);
+            const auto offset = periodOffset(i);
+            meanA += readMonoAt(sampleClock_ - offset);
+            meanB += readMonoAt(sampleClock_ - offset - lag);
         }
         meanA /= windowSize;
         meanB /= windowSize;
@@ -598,8 +612,9 @@ private:
         double energyB = 0.0;
         for (int i = 0; i < windowSize; ++i)
         {
-            const double a = readMonoAt(sampleClock_ - i) - meanA;
-            const double b = readMonoAt(sampleClock_ - i - lag) - meanB;
+            const auto offset = periodOffset(i);
+            const double a = readMonoAt(sampleClock_ - offset) - meanA;
+            const double b = readMonoAt(sampleClock_ - offset - lag) - meanB;
             covariance += a * b;
             energyA += a * a;
             energyB += b * b;
