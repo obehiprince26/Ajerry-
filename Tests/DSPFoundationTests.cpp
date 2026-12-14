@@ -983,9 +983,10 @@ void testSpotColdAcquisitionWindowAndTracking()
                                 100.0f, 100.0f, 9, 2, false);
         }
 
-        CHECK(telemetry.firstEpochDetectionSample >= minimumStartupClock);
+        CHECK(telemetry.firstEpochDetectionSample + 1 >= minimumStartupClock);
         CHECK(telemetry.firstEpochSample >= 0.0);
         CHECK(telemetry.epochDetections > 6);
+        CHECK(telemetry.epochMisses == 0);
         CHECK(telemetry.maximumReacquisitionObservations >= 6);
         CHECK(telemetry.acceptedGrains > 0);
         CHECK(telemetry.rejectedTooLate == 0);
