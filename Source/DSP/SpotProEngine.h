@@ -759,6 +759,39 @@ private:
 
         double fractional = 0.5 * (left - right) / denominator;
         fractional = std::clamp(fractional, -0.5, 0.5);
+
+        // A positive-going zero crossing is stable under positive
+        // amplitude modulation, unlike the location of the waveform crest.
+        // 0.85 * boundedPeriod accommodates asymmetric cycles up to 0.85P
+        // while remaining strictly < 1.0P even at +12% predictor jump
+        // (0.85 * 1.12 = 0.952 < 1.0) and after ceil() at P_min = 29.4.
+        const auto maxZeroCrossLookback =
+            static_cast<std::int64_t>(std::ceil(0.85 * boundedPeriod));
+        const auto zeroCrossFloor =
+            std::max(first, bestIndex - maxZeroCrossLookback);
+
+        for (auto index = bestIndex; index > zeroCrossFloor; --index)
+        {
+            const double previous =
+                static_cast<double>(readMonoAt(index - 1));
+            const double current =
+                static_cast<double>(readMonoAt(index));
+
+            if (previous <= 0.0 && current > 0.0)
+            {
+                const double zeroCrossDenominator = current - previous;
+                if (zeroCrossDenominator > 1.0e-12)
+                {
+                    const double fraction = -previous / zeroCrossDenominator;
+                    epoch = static_cast<double>(index - 1)
+                          + std::clamp(fraction, 0.0, 1.0);
+                    return true;
+                }
+            }
+        }
+
+        // Preserve the original peak estimate for signals without a
+        // usable positive-going crossing in the bounded search window.
         epoch = static_cast<double>(bestIndex) + fractional;
         return true;
     }
