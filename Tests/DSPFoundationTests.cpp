@@ -1016,6 +1016,51 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
 }
 
 template <double sampleRate>
+void testSpotWaveformEpochTracksLateAsymmetricPositiveLobe()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr double sampleRate = 48000.0;
+    constexpr double period = sampleRate / 220.0;
+    constexpr double truePositiveCrossing = 1000.25;
+
+    Engine engine;
+    engine.prepare(sampleRate, 128);
+    constexpr std::int64_t newestSample = 2000;
+    Access::seedInputRingForEpochTest(engine, newestSample);
+
+    // A deliberately asymmetric pulse: its positive crest is at 0.65P,
+    // well after the true positive-going zero crossing at phase 0.
+    for (std::int64_t sample = 700; sample <= newestSample; ++sample)
+    {
+        double phase = std::fmod(
+            (static_cast<double>(sample) - truePositiveCrossing) / period, 1.0);
+        if (phase < 0.0)
+            phase += 1.0;
+
+        double value = 0.0;
+        if (phase < 0.65)
+            value = phase / 0.65;
+        else if (phase < 0.80)
+            value = 1.0 - (phase - 0.65) / 0.15;
+        else if (phase < 0.90)
+            value = -(phase - 0.80) / 0.10;
+        else
+            value = -1.0 + (phase - 0.90) / 0.10;
+
+        Access::setInputSampleForEpochTest(
+            engine, sample, 0.5f * static_cast<float>(value));
+    }
+
+    double detectedEpoch = -1.0;
+    const int searchRadius = static_cast<int>(std::ceil(0.12 * period));
+    const bool found = Access::findWaveformEpochForTest(
+        engine, truePositiveCrossing, searchRadius, detectedEpoch);
+
+    CHECK(found);
+    CHECK(std::abs(detectedEpoch - truePositiveCrossing) < 0.6);
+}
+
 void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -4342,6 +4387,7 @@ int main()
     testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>();
     testSpotWaveformEpochRejectsOverwrittenRingSamples();
     testSpotWaveformEpochUsesOnlyCausalPartialWindow();
+    testSpotWaveformEpochTracksLateAsymmetricPositiveLobe();
     testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
     testSpotColdAcquisitionWindowAndTracking<rate441>();
     testSpotColdAcquisitionWindowAndTracking<rate441>(0.37);
