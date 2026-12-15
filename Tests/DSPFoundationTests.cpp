@@ -1112,16 +1112,16 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
 
-        // Cold acquisition must identify the actual positive waveform crest,
+        // Cold acquisition must identify the actual positive-going waveform zero crossing,
         // not an artificial startup-clamped centre or a timing-biased ripple.
         constexpr double twoPi = 2.0 * 3.14159265358979323846;
-        const double positiveCrestOffset =
-            std::fmod(0.5 * 3.14159265358979323846 - initialPhase + twoPi, twoPi)
+        const double positiveZeroCrossingOffset =
+            std::fmod(-initialPhase + twoPi, twoPi)
             * period / twoPi;
-        const double nearestPositiveCrest = (std::round(
-            (telemetry.firstEpochSample - positiveCrestOffset) / period) * period)
-            + positiveCrestOffset;
-        CHECK(std::abs(telemetry.firstEpochSample - nearestPositiveCrest) < 0.6);
+        const double nearestPositiveZeroCrossing = (std::round(
+            (telemetry.firstEpochSample - positiveZeroCrossingOffset) / period) * period)
+            + positiveZeroCrossingOffset;
+        CHECK(std::abs(telemetry.firstEpochSample - nearestPositiveZeroCrossing) < 0.6);
     }
 }
 
