@@ -718,6 +718,61 @@ private:
             return false;
 
         const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
+
+        // Epochs are positive-going zero crossings, not waveform crests.
+        // Search directly in the predicted epoch window so asymmetric glottal
+        // pulses do not depend on a guessed crest phase. Rank crossings by the
+        // energy of their following positive lobe, with timing preference when
+        // tracking has an established phase anchor.
+        const auto maxLobeLookahead = static_cast<std::int64_t>(
+            std::ceil(0.85 * boundedPeriod));
+        const double invTwoSigmaSq = 0.5 / (trackingSigma * trackingSigma);
+        double bestZeroCrossScore = -1.0;
+        double bestZeroCrossEpoch = 0.0;
+        for (auto index = first + 1; index <= last; ++index)
+        {
+            const double previous = static_cast<double>(readMonoAt(index - 1));
+            const double current = static_cast<double>(readMonoAt(index));
+            if (!(std::isfinite(previous) && std::isfinite(current)
+                  && previous <= 0.0 && current > 0.0))
+                continue;
+
+            const double denominator = current - previous;
+            if (denominator <= 1.0e-12)
+                continue;
+            const double candidate = static_cast<double>(index - 1)
+                + std::clamp(-previous / denominator, 0.0, 1.0);
+            const auto lobeEnd = std::min(causalRightLimit, index + maxLobeLookahead);
+            double lobePeak = current;
+            for (auto scan = index + 1; scan <= lobeEnd; ++scan)
+            {
+                const double value = static_cast<double>(readMonoAt(scan));
+                if (std::isfinite(value))
+                    lobePeak = std::max(lobePeak, value);
+            }
+            if (!(lobePeak > 1.0e-5))
+                continue;
+
+            double score = lobePeak * lobePeak;
+            if (useTimingWeight)
+            {
+                const double delta = candidate - expected;
+                score *= std::exp(-delta * delta * invTwoSigmaSq);
+            }
+            if (score > bestZeroCrossScore)
+            {
+                bestZeroCrossScore = score;
+                bestZeroCrossEpoch = candidate;
+            }
+        }
+        if (bestZeroCrossScore > 0.0)
+        {
+            epoch = bestZeroCrossEpoch;
+            return true;
+        }
+
+        // Signals without a positive-going crossing (for example deliberately
+        // unipolar test fixtures) retain the established parabolic-peak fallback.
         double bestScore = -1.0;
         std::int64_t bestIndex = -1;
         double energy = 0.0;
@@ -760,38 +815,8 @@ private:
         double fractional = 0.5 * (left - right) / denominator;
         fractional = std::clamp(fractional, -0.5, 0.5);
 
-        // A positive-going zero crossing is stable under positive
-        // amplitude modulation, unlike the location of the waveform crest.
-        // 0.85 * boundedPeriod accommodates asymmetric cycles up to 0.85P
-        // while remaining strictly < 1.0P even at +12% predictor jump
-        // (0.85 * 1.12 = 0.952 < 1.0) and after ceil() at P_min = 29.4.
-        const auto maxZeroCrossLookback =
-            static_cast<std::int64_t>(std::ceil(0.85 * boundedPeriod));
-        const auto zeroCrossFloor =
-            std::max(first, bestIndex - maxZeroCrossLookback);
-
-        for (auto index = bestIndex; index > zeroCrossFloor; --index)
-        {
-            const double previous =
-                static_cast<double>(readMonoAt(index - 1));
-            const double current =
-                static_cast<double>(readMonoAt(index));
-
-            if (previous <= 0.0 && current > 0.0)
-            {
-                const double zeroCrossDenominator = current - previous;
-                if (zeroCrossDenominator > 1.0e-12)
-                {
-                    const double fraction = -previous / zeroCrossDenominator;
-                    epoch = static_cast<double>(index - 1)
-                          + std::clamp(fraction, 0.0, 1.0);
-                    return true;
-                }
-            }
-        }
-
         // Preserve the original peak estimate for signals without a
-        // usable positive-going crossing in the bounded search window.
+        // usable positive-going crossing in the predicted epoch window.
         epoch = static_cast<double>(bestIndex) + fractional;
         return true;
     }
@@ -992,15 +1017,11 @@ private:
         const auto causalRightLimit = sampleClock_ - 1;
         const auto oldestInputSample = std::max<std::int64_t>(
             0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
-        // expectedAnalysisMark_ is the positive-going zero crossing. The
-        // search itself must be centred on the following positive crest
-        // (nominally +0.25 period); otherwise the +/-12% tracking window is
-        // centred before the crest and cannot contain a valid local maximum.
-        // findWaveformEpoch() then walks backward from that crest to recover
-        // the zero-crossing epoch used by the phase tracker.
-        const double expectedPeak = expectedAnalysisMark_ + 0.25 * activeSearchPeriod;
+        // expectedAnalysisMark_ is maintained in positive-going
+        // zero-crossing coordinates. Keep the search window in that same
+        // coordinate system for cold acquisition and locked tracking.
         const auto expectedCentre = static_cast<std::int64_t>(
-            std::llround(expectedPeak));
+            std::llround(expectedAnalysisMark_));
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
@@ -1025,7 +1046,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedPeak, radius, activeSearchPeriod,
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch))
         {
