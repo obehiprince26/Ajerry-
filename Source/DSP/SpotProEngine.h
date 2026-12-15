@@ -992,8 +992,15 @@ private:
         const auto causalRightLimit = sampleClock_ - 1;
         const auto oldestInputSample = std::max<std::int64_t>(
             0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+        // expectedAnalysisMark_ is the positive-going zero crossing. The
+        // search itself must be centred on the following positive crest
+        // (nominally +0.25 period); otherwise the +/-12% tracking window is
+        // centred before the crest and cannot contain a valid local maximum.
+        // findWaveformEpoch() then walks backward from that crest to recover
+        // the zero-crossing epoch used by the phase tracker.
+        const double expectedPeak = expectedAnalysisMark_ + 0.25 * activeSearchPeriod;
         const auto expectedCentre = static_cast<std::int64_t>(
-            std::llround(expectedAnalysisMark_));
+            std::llround(expectedPeak));
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
@@ -1018,7 +1025,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
+        if (!findWaveformEpoch(expectedPeak, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch))
         {
