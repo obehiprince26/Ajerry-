@@ -1018,7 +1018,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, boundedPeriod,
+        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch))
         {
