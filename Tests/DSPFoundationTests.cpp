@@ -4053,21 +4053,36 @@ void testSpotRangeParameterMetadata()
     CHECK(AjerryParameters::getSpotRangeChoices().size() == 2);
 }
 
-void testSpotEngineRangeSelectionKeepsConservativeLatency()
+void testSpotEnginePreparedRangeControlsLatencyEnvelope()
 {
     ajerry::dsp::SpotProEngine engine;
-    engine.prepare(rate48, 128);
-    const int preparedLatency = engine.getLatencySamples();
 
-    engine.setMinimumFrequencyHz(105.0);
+    // Live Vocal prepares for 105 Hz and reports the matching fixed latency.
+    engine.prepare(rate48, 128, 105.0);
+    const double livePeriod = rate48 / 105.0;
+    const int liveLatency = static_cast<int>(std::ceil(2.5 * livePeriod
+        + 2.0 * std::round(livePeriod * 0.12) + 4.0));
+    CHECK(engine.getLatencySamples() == liveLatency);
+    CHECK(engine.getLatencySamples() < static_cast<int>(rate48 * 0.030));
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
-    CHECK(engine.getLatencySamples() == preparedLatency);
 
+    // Runtime automation may narrow the range, but cannot widen below the
+    // prepared PDC envelope. Extended mode takes effect after re-prepare.
+    engine.setMinimumFrequencyHz(200.0);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 200.0f) < 0.001f);
     engine.setMinimumFrequencyHz(45.0);
-    CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
-    CHECK(engine.getLatencySamples() == preparedLatency);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
+    CHECK(engine.getLatencySamples() == liveLatency);
 
-    // Out-of-range and non-finite settings cannot widen the supported range.
+    engine.prepare(rate48, 128, 45.0);
+    const double extendedPeriod = rate48 / 45.0;
+    const int extendedLatency = static_cast<int>(std::ceil(2.5 * extendedPeriod
+        + 2.0 * std::round(extendedPeriod * 0.12) + 4.0));
+    CHECK(engine.getLatencySamples() == extendedLatency);
+    CHECK(engine.getLatencySamples() > liveLatency);
+    CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
+
+    // Out-of-range and non-finite settings cannot widen the prepared envelope.
     engine.setMinimumFrequencyHz(10.0);
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
     engine.setMinimumFrequencyHz(std::numeric_limits<double>::quiet_NaN());
@@ -4377,7 +4392,7 @@ int main()
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
     testSpotRangeParameterMetadata();
-    testSpotEngineRangeSelectionKeepsConservativeLatency();
+    testSpotEnginePreparedRangeControlsLatencyEnvelope();
     testSpotEightPeriodPredictor();
     testSpotPredictorRejectsInconsistentLeapCandidates();
     testSpotPredictiveOutlierRejection();
