@@ -801,7 +801,7 @@ void testSpotEmpiricalWetGroupDelay()
                       << ", epochMisses=" << telemetry.epochMisses
                       << ", reacquisition=" << telemetry.currentReacquisitionObservations
                       << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
-                      << ", declaredLatency=" << declaredLatency << '\\n';
+                      << ", declaredLatency=" << declaredLatency << '\n';
         }
         const auto expectedCapturedFrames =
             static_cast<std::size_t>(totalSamples - warmupStartSample);
