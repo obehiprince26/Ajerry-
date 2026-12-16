@@ -131,12 +131,11 @@ public:
         // outputClock_ advances in lockstep with sampleClock_. The first grain
         // can be scheduled only after six confirmed waveform intervals; that
         // final confirmation search uses radius <= 0.25P (plus integer guards).
-        // Grain half-length is <= ceil(0.75P), and the source mark can be at
-        // most two confirmation radii plus the causal interpolation guard old.
-        // Thus L >= 2H + markAge <= 1.5P + 0.5P + 6 samples. Keep two more
-        // samples of margin for rounding and the linear-interpolation guard.
-        // The synthesis period is clamped to the prepared maximum period, so
-        // the full -12 semitone request cannot enlarge H beyond 0.75P.
+        // Grain half-length is <= ceil(0.75P), so 2H <= 1.5P + 2.
+        // The source mark is at most two confirmation radii plus the causal
+        // guard old: markAge <= 0.5P + 6. Together these bound L by 2P + 8.
+        // The synthesis period is clamped to the prepared maximum period, even
+        // at the defensive 0.5 pitch-ratio limit, so H cannot exceed 0.75P.
         latencySamples_ = static_cast<int>(std::ceil(2.0 * minimumPeriod + 8.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
