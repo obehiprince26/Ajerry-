@@ -878,9 +878,7 @@ private:
         // by +lockedPeriod upon real peak arrival.
         double mappedSourceMark = synthesisTime - 2.0 * lockedPeriod;
 
-        const int halfLength = std::clamp(
-            static_cast<int>(std::ceil(period * 0.75f)), 8,
-            static_cast<int>(inputRingSize_ / 3));
+        const int halfLength = computeGrainHalfLength(period, inputRingSize_);
         const double span = 2.0 * static_cast<double>(halfLength);
         const double sourceStart = mappedSourceMark - span;
 
