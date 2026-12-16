@@ -716,7 +716,7 @@ void testSpotEmpiricalWetGroupDelay()
     constexpr int blockSize = 128;
     constexpr int totalSamples = ((static_cast<int>(sampleRate * 2.2) + blockSize - 1) / blockSize) * blockSize;
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
-    const std::array<float, 5> testFrequencies {{ 45.0f, 110.0f, 233.0819f, 369.994f, 1000.0f }};
+    const std::array<float, 5> testFrequencies {{ 46.2493028f, 110.0f, 233.0819f, 369.9944f, 987.7666f }};
 
     for (const float inputHz : testFrequencies)
     {
@@ -768,7 +768,7 @@ void testSpotEmpiricalWetGroupDelay()
             }
 
             engine.processBlock(block, inputHz, 0.99f, true,
-                                100.0f, 100.0f, 0, 0, false);
+                                100.0f, 100.0f, 0, 2, false);
             for (int i = 0; i < count; ++i)
                 CHECK(std::isfinite(block.getSample(0, i)));
         }
