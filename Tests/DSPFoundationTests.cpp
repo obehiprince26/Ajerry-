@@ -2560,7 +2560,7 @@ void testSpotPsolaFormantEnvelope()
     };
 
     struct RegisterShiftCase { float inputHz; int expectedDirection; };
-    const std::array<RegisterShiftCase, 6> cases {{
+    const std::array<RegisterShiftCase, 7> cases {{
         { 92.4986f,  1 }, { 103.8262f, -1 },
         { 105.0f, 1 }, // Live Vocal lower boundary: retain the 105 Hz formant envelope.
         { 184.9972f, 1 }, { 207.6523f, -1 },
