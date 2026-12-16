@@ -1395,17 +1395,16 @@ void testSpotColdAcquisitionRejectsOctaveEstimate()
     CHECK(telemetry.rejectedOutOfRange == 0);
 }
 
-void testSpotTelemetrySteadyStateVoicedTone()
+void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
+                                               double preparedMinimumFrequencyHz)
 {
     using Engine = ajerry::dsp::SpotProEngine;
-    constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 1;
-    constexpr float inputHz = 220.0f;
-    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.75);
-    constexpr int measuredSamples = static_cast<int>(sampleRate * 0.25);
+    const int warmupSamples = static_cast<int>(sampleRate * 0.75);
+    const int measuredSamples = static_cast<int>(sampleRate * 0.25);
 
     Engine engine;
-    engine.prepare(sampleRate, blockSize);
+    engine.prepare(sampleRate, blockSize, preparedMinimumFrequencyHz);
     Engine::TestTelemetry telemetry;
     engine.setTestTelemetry(&telemetry);
     juce::AudioBuffer<float> block(1, blockSize);
@@ -1506,6 +1505,16 @@ void testSpotTelemetrySteadyStateVoicedTone()
                   << ", overlapMinWeight=" << telemetry.acceptedOverlapMinimumWeights[i]
                   << ']';
     std::cout << '\\n';
+}
+
+void testSpotTelemetrySteadyStateVoicedTone()
+{
+    // Extended low-F0 failure case and Live Vocal preparation are each
+    // measured at both supported host sample rates.
+    runSpotTelemetrySteadyStateVoicedTone(44100.0, 46.2493f, 45.0);
+    runSpotTelemetrySteadyStateVoicedTone(48000.0, 46.2493f, 45.0);
+    runSpotTelemetrySteadyStateVoicedTone(44100.0, 105.0f, 105.0);
+    runSpotTelemetrySteadyStateVoicedTone(48000.0, 105.0f, 105.0);
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
