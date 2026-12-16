@@ -49,6 +49,17 @@ public:
         std::uint64_t rejectedTooLate = 0;
         std::int64_t maximumRequiredLatencySamples = 0;
         std::uint64_t schedulerDeadlineSkips = 0;
+        // Exact state at the most recent scheduler catch-up deadline skip.
+        // POD-only diagnostics; written only when test telemetry is attached.
+        std::int64_t lastDeadlineSkipSampleClock = -1;
+        std::int64_t lastDeadlineSkipOutputClock = -1;
+        std::int64_t lastDeadlineSkipOutputStart = -1;
+        std::int64_t lastDeadlineSkipCandidateCentre = -1;
+        double lastDeadlineSkipSourceCursor = -1.0;
+        double lastDeadlineSkipLatestSourceMark = -1.0;
+        double lastDeadlineSkipPeriod = -1.0;
+        int lastDeadlineSkipHalfLength = 0;
+        int lastDeadlineSkipCount = 0;
         std::uint64_t rejectedOutOfRange = 0;
         // Last hard grain rejection and exact bounds; POD-only test diagnostics.
         GrainRejectionReason lastHardRejectedGrainReason = GrainRejectionReason::None;
@@ -1296,7 +1307,22 @@ private:
                 ++skipped;
             }
             if (telemetry_ != nullptr && skipped > 0)
+            {
                 telemetry_->schedulerDeadlineSkips += static_cast<std::uint64_t>(skipped);
+                telemetry_->lastDeadlineSkipSampleClock = sampleClock_;
+                telemetry_->lastDeadlineSkipOutputClock = outputClock_;
+                telemetry_->lastDeadlineSkipSourceCursor = nextSynthesisSourceTime_;
+                telemetry_->lastDeadlineSkipLatestSourceMark = latestSourceMark_;
+                telemetry_->lastDeadlineSkipPeriod = grainPeriod;
+                telemetry_->lastDeadlineSkipHalfLength = computePreparedGrainHalfLength(grainPeriod);
+                telemetry_->lastDeadlineSkipCandidateCentre = static_cast<std::int64_t>(std::llround(
+                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
+                    - static_cast<double>(telemetry_->lastDeadlineSkipHalfLength)));
+                telemetry_->lastDeadlineSkipOutputStart =
+                    telemetry_->lastDeadlineSkipCandidateCentre
+                    - telemetry_->lastDeadlineSkipHalfLength;
+                telemetry_->lastDeadlineSkipCount = skipped;
+            }
 
             // A deadline miss is not an ordinary synthesis-hop skip: the
             // phase relationship between the pending cursor and the source
