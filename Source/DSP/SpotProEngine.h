@@ -1303,24 +1303,26 @@ private:
                     - static_cast<double>(candidateHalf)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
+
+                // Capture the candidate that actually missed its deadline,
+                // before advancing the synthesis cursor for bounded recovery.
+                if (telemetry_ != nullptr)
+                {
+                    telemetry_->lastDeadlineSkipSampleClock = sampleClock_;
+                    telemetry_->lastDeadlineSkipOutputClock = outputClock_;
+                    telemetry_->lastDeadlineSkipSourceCursor = nextSynthesisSourceTime_;
+                    telemetry_->lastDeadlineSkipLatestSourceMark = latestSourceMark_;
+                    telemetry_->lastDeadlineSkipPeriod = grainPeriod;
+                    telemetry_->lastDeadlineSkipHalfLength = candidateHalf;
+                    telemetry_->lastDeadlineSkipCandidateCentre = candidateCentre;
+                    telemetry_->lastDeadlineSkipOutputStart = candidateCentre - candidateHalf;
+                }
                 nextSynthesisSourceTime_ += boundedSynthesisPeriod;
                 ++skipped;
             }
             if (telemetry_ != nullptr && skipped > 0)
             {
                 telemetry_->schedulerDeadlineSkips += static_cast<std::uint64_t>(skipped);
-                telemetry_->lastDeadlineSkipSampleClock = sampleClock_;
-                telemetry_->lastDeadlineSkipOutputClock = outputClock_;
-                telemetry_->lastDeadlineSkipSourceCursor = nextSynthesisSourceTime_;
-                telemetry_->lastDeadlineSkipLatestSourceMark = latestSourceMark_;
-                telemetry_->lastDeadlineSkipPeriod = grainPeriod;
-                telemetry_->lastDeadlineSkipHalfLength = computePreparedGrainHalfLength(grainPeriod);
-                telemetry_->lastDeadlineSkipCandidateCentre = static_cast<std::int64_t>(std::llround(
-                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                    - static_cast<double>(telemetry_->lastDeadlineSkipHalfLength)));
-                telemetry_->lastDeadlineSkipOutputStart =
-                    telemetry_->lastDeadlineSkipCandidateCentre
-                    - telemetry_->lastDeadlineSkipHalfLength;
                 telemetry_->lastDeadlineSkipCount = skipped;
             }
 
