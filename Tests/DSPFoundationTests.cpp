@@ -4461,6 +4461,8 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
     CHECK(telemetry.maximumRequiredLatencySamples > 0);
     CHECK(telemetry.maximumRequiredLatencySamples <= engine.getLatencySamples());
     CHECK(telemetry.schedulerDeadlineSkips == 0);
+    CHECK(uncoveredOlaSamples == 0);
+    CHECK(minimumPositiveOlaWeight > 1.0e-5f);
     for (std::size_t i = 0; i < captured; ++i)
         CHECK(wetAvailable[i] == 1u);
     Access::attachTelemetry(engine, nullptr);
@@ -4470,7 +4472,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
 template <double sampleRate>
 void testSpotLiveVocalMinimumF0LatencyBound()
 {
-    constexpr int blockSize = 128;
+    constexpr int blockSize = 1;
     constexpr float inputHz = 105.0f;
     constexpr int totalSamples = static_cast<int>(sampleRate * 1.4);
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.6);
@@ -4493,23 +4495,31 @@ void testSpotLiveVocalMinimumF0LatencyBound()
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
     bool warmupCleared = false;
+    float minimumPositiveOlaWeight = std::numeric_limits<float>::max();
+    int uncoveredOlaSamples = 0;
     for (int offset = 0; offset < totalSamples; offset += blockSize)
     {
-        const int count = std::min(blockSize, totalSamples - offset);
-        for (int i = 0; i < count; ++i)
-        {
-            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
-            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
-            if (phase >= 2.0 * 3.14159265358979323846)
-                phase -= 2.0 * 3.14159265358979323846;
-        }
-        if (count < blockSize)
-            block.clear(0, count, blockSize - count);
         if (!warmupCleared && offset >= warmupSamples)
         {
             telemetry.reset();
             warmupCleared = true;
         }
+        // Inspect the actual OLA slot before each one-sample render. This
+        // catches narrow Hann-overlap troughs that wet/dry smoothing could hide.
+        const float olaWeight = Access::nextOutputWeight(engine);
+        if (offset >= warmupSamples + engine.getLatencySamples())
+        {
+            if (olaWeight > 1.0e-5f)
+                minimumPositiveOlaWeight = std::min(minimumPositiveOlaWeight, olaWeight);
+            else
+                ++uncoveredOlaSamples;
+        }
+
+        block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+        phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+        if (phase >= 2.0 * 3.14159265358979323846)
+            phase -= 2.0 * 3.14159265358979323846;
+
         // Chromatic mode gives a deterministic nearest-semitone target while
         // exercising the maximum prepared source/grain period at 105 Hz.
         engine.processBlock(block, inputHz, 0.99f, true,
