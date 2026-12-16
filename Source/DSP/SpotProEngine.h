@@ -702,8 +702,9 @@ private:
             return false;
 
         const auto centre = static_cast<std::int64_t>(std::llround(expected));
-        const auto first = std::max<std::int64_t>(
-            { std::int64_t { 1 }, centre - static_cast<std::int64_t>(radius), minAllowedMark });
+        const auto requestedFirst = std::max<std::int64_t>(
+            1, centre - static_cast<std::int64_t>(radius));
+        const auto first = std::max(requestedFirst, minAllowedMark);
         // The right interpolation tap must already have been written. The
         // causal limit is inclusive, so a candidate peak may be at most one
         // sample earlier than it.
@@ -714,13 +715,16 @@ private:
         if (last <= first || last - first > maximumSearchWidth)
             return false;
 
-        // Never read outside the resident input interval, even when the
-        // physical ring slot contains data from an earlier wrap.
+        // Do not silently clip a requested epoch window at the ring's oldest
+        // resident sample. Searching only its surviving tail can select a
+        // different cycle and disguise an expired phase anchor as a valid hit.
+        // The physical ring may still contain stale values in the overwritten
+        // prefix, so reject the whole search before reading any candidate.
         const auto oldestInputSample = std::max<std::int64_t>(
             0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
         const auto newestWrittenSample = sampleClock_ - 1;
-        if (first < oldestInputSample || last + 1 > newestWrittenSample
-            || last + 1 > causalRightLimit)
+        if (requestedFirst < oldestInputSample || first < oldestInputSample
+            || last + 1 > newestWrittenSample || last + 1 > causalRightLimit)
             return false;
 
         const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
