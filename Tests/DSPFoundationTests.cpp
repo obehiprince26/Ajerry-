@@ -4302,9 +4302,9 @@ void testSpotLowF0ActualWetPitchShiftAt45Hz()
     Access::attachTelemetry(engine, nullptr);
 }
 
+template <double sampleRate>
 void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
 {
-    constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr float inputHz = 116.54f; // B-flat 2; C major snaps down to A2 by 100 cents.
     constexpr int totalSamples = static_cast<int>(sampleRate * 1.4);
@@ -4454,7 +4454,8 @@ int main()
     testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth();
     testSpotLowF0ActualWetPitchShiftAt45Hz<rate441>();
     testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>();
-    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage();
+    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate441>();
+    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate48>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
