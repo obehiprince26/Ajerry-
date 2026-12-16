@@ -795,8 +795,11 @@ void testSpotEmpiricalWetGroupDelay()
         const auto firstWetCaptureIndex = static_cast<std::size_t>(
             telemetry.firstWetOutputSample);
         CHECK(firstWetCaptureIndex < expectedCapturedFrames);
+        // wetAvailabilitySmoother_ is a one-pole smoother with a 5 ms
+        // time constant, not a finite 5 ms linear ramp. Five time constants
+        // give >99% settling before asserting <=1% dry leakage.
         const auto wetFadeSamples = static_cast<std::size_t>(
-            std::ceil(sampleRate * 0.005));
+            std::ceil(sampleRate * 0.025));
         const auto stableWetStart = std::min(
             expectedCapturedFrames, firstWetCaptureIndex + wetFadeSamples + 2u);
         CHECK(stableWetStart < expectedCapturedFrames);
