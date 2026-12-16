@@ -4355,6 +4355,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
     CHECK(telemetry.rejectedTooLate == 0);
     CHECK(telemetry.maximumRequiredLatencySamples > 0);
     CHECK(telemetry.maximumRequiredLatencySamples <= engine.getLatencySamples());
+    CHECK(telemetry.schedulerDeadlineSkips == 0);
     for (std::size_t i = 0; i < captured; ++i)
         CHECK(wetAvailable[i] == 1u);
     Access::attachTelemetry(engine, nullptr);
