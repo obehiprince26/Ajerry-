@@ -48,6 +48,7 @@ public:
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
         std::int64_t maximumRequiredLatencySamples = 0;
+        std::uint64_t schedulerDeadlineSkips = 0;
         std::uint64_t rejectedOutOfRange = 0;
         // Last hard grain rejection and exact bounds; POD-only test diagnostics.
         GrainRejectionReason lastHardRejectedGrainReason = GrainRejectionReason::None;
@@ -1250,16 +1251,25 @@ private:
             int skipped = 0;
             while (skipped < 4)
             {
+                const int candidateHalf = computeGrainHalfLength(grainPeriod, inputRingSize_);
+                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
+                    nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
+                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
+                    + static_cast<std::int64_t>(candidateHalf);
+                if (telemetry_ != nullptr)
+                    telemetry_->maximumRequiredLatencySamples = std::max(
+                        telemetry_->maximumRequiredLatencySamples, requiredLatency);
+
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                    - std::ceil(static_cast<double>(grainPeriod) * 0.75)));
-                const int candidateHalf = std::max(
-                    8, static_cast<int>(std::ceil(grainPeriod * 0.75f)));
+                    - static_cast<double>(candidateHalf)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
                 nextSynthesisSourceTime_ += boundedSynthesisPeriod;
                 ++skipped;
             }
+            if (telemetry_ != nullptr && skipped > 0)
+                telemetry_->schedulerDeadlineSkips += static_cast<std::uint64_t>(skipped);
 
             // A deadline miss is not an ordinary synthesis-hop skip: the
             // phase relationship between the pending cursor and the source
@@ -1311,25 +1321,6 @@ private:
                     static_cast<double>(boundedSynthesisPeriod);
                 ++startupDeferrals;
                 continue;
-            }
-
-            // Measure the actual scheduler-cursor deadline requirement, not a
-            // proxy based on the most recently detected waveform mark. Since
-            // latencySamples_ is an integer, llround(cursor + L - H) is
-            // llround(cursor - H) + L for this non-negative stream timeline.
-            // This records the minimum integer L that would put outputStart
-            // at or after outputClock_ for this exact candidate.
-            if (telemetry_ != nullptr)
-            {
-                const auto halfLengthForDeadline =
-                    computeGrainHalfLength(grainPeriod, inputRingSize_);
-                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(
-                    std::llround(nextSynthesisSourceTime_
-                                 - static_cast<double>(halfLengthForDeadline)));
-                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
-                    + static_cast<std::int64_t>(halfLengthForDeadline);
-                telemetry_->maximumRequiredLatencySamples = std::max(
-                    telemetry_->maximumRequiredLatencySamples, requiredLatency);
             }
 
             const auto decision = scheduleGrain(
