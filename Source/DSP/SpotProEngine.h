@@ -135,11 +135,14 @@ public:
         // minimum one-period overlap complementary. The fixed latency
         // budget remains a candidate bound and must be checked against
         // measured cold-acquisition and scheduling requirements.
-        // Extended mode retains the established 0.75P support and 2P + 8
-        // latency envelope; its low-F0 behaviour is deliberately unchanged.
+        // Live Vocal uses compact H=ceil(0.515P) grains and a 1.53P
+        // fixed-latency candidate. Extended uses H=ceil(0.75P); its measured
+        // cold-acquisition source-mark age plus the 2H source lookback requires
+        // a 2.5P budget to keep every accepted grain ahead of the output cursor.
         const bool liveVocalPrepared = preparedMinimumFrequencyHz_ >= 104.99f;
         const double grainSupportFraction = liveVocalPrepared ? 0.515 : 0.75;
-        const double latencyPeriods = 0.5 + 2.0 * grainSupportFraction;
+        const double latencyPeriods = liveVocalPrepared
+            ? 0.5 + 2.0 * grainSupportFraction : 2.5;
         latencySamples_ = static_cast<int>(std::ceil(latencyPeriods * minimumPeriod + 8.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
