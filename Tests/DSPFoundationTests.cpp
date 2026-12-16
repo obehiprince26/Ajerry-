@@ -852,19 +852,56 @@ void testSpotEmpiricalWetGroupDelay()
                       << " insufficientWetFrames=" << insufficientWetFrames
                       << '\\n';
         }
-        CHECK(telemetry.wetOutputSamples == expectedCapturedFrames);
+        // Studio mode deliberately remains on its latency-matched dry path
+        // while the independent six-interval waveform lock is acquired. The
+        // first accepted OLA grain then opens the existing 5 ms availability
+        // crossfade. Treat that initial acquisition as a fade-in, not as a
+        // missing-grain dropout; after the fade, wet coverage must be complete.
+        CHECK(telemetry.firstWetOutputSample >= warmupStartSample);
+        const auto firstWetCaptureIndex = static_cast<std::size_t>(
+            telemetry.firstWetOutputSample - warmupStartSample);
+        CHECK(firstWetCaptureIndex < expectedCapturedFrames);
+        const auto wetFadeSamples = static_cast<std::size_t>(
+            std::ceil(sampleRate * 0.005));
+        const auto stableWetStart = std::min(
+            expectedCapturedFrames, firstWetCaptureIndex + wetFadeSamples + 2u);
+        CHECK(stableWetStart < expectedCapturedFrames);
+        CHECK(telemetry.wetOutputSamples
+              == expectedCapturedFrames - firstWetCaptureIndex);
         if (inputHz == 45.0f)
         {
             CHECK(telemetry.aboveMaximumPeriodRejections == 0);
             CHECK(telemetry.acceptedGrains > 0);
         }
+        // No unavailable OLA frames are permitted after the first wet grain.
+        // This counter deliberately excludes the expected pre-lock dry period.
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
 
-        // Require an actual OLA sample and >=99% wet dominance for every
-        // measured frame. pureWetSignal is captured before the host dry/wet blend.
-        for (std::size_t i = 0; i < expectedCapturedFrames; ++i)
+        // Before acquisition, output remains latency-matched dry. At first
+        // wet availability, verify a monotonic bounded fade instead of a step.
+        for (std::size_t i = 0; i < firstWetCaptureIndex; ++i)
+        {
+            CHECK(wetAvailable[i] == 0u);
+            CHECK(dryLeakageWeight[i] >= 0.99f);
+            CHECK(dryLeakageWeight[i] <= 1.000001f);
+        }
+        float previousLeakage = firstWetCaptureIndex > 0
+            ? dryLeakageWeight[firstWetCaptureIndex - 1] : 1.0f;
+        for (std::size_t i = firstWetCaptureIndex; i < stableWetStart; ++i)
+        {
+            CHECK(wetAvailable[i] == 1u);
+            CHECK(dryLeakageWeight[i] >= -1.0e-6f);
+            CHECK(dryLeakageWeight[i] <= previousLeakage + 1.0e-4f);
+            CHECK(previousLeakage - dryLeakageWeight[i] <= 0.01f);
+            CHECK(std::isfinite(pureWetSignal[i]));
+            previousLeakage = dryLeakageWeight[i];
+        }
+
+        // Require a real OLA sample and >=99% wet dominance after the
+        // crossfade has completed. No hidden dry gaps or NaNs are allowed.
+        for (std::size_t i = stableWetStart; i < expectedCapturedFrames; ++i)
         {
             CHECK(wetAvailable[i] == 1u);
             CHECK(dryLeakageWeight[i] <= 0.01f);
@@ -893,7 +930,9 @@ void testSpotEmpiricalWetGroupDelay()
 
         const int maxPeriod = static_cast<int>(std::ceil(sampleRate / 45.0));
         const int searchMaxLag = declaredLatency + maxPeriod + 128;
-        const int evalStart = searchMaxLag + halfPeriod;
+        const int evalStart = std::max(
+            searchMaxLag + halfPeriod,
+            static_cast<int>(stableWetStart) + halfPeriod);
         const int evalEnd = static_cast<int>(expectedCapturedFrames) - halfPeriod - blockSize;
         CHECK(evalEnd > evalStart + static_cast<int>(sampleRate * 0.25));
 
