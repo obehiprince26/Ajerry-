@@ -1039,7 +1039,12 @@ private:
     {
         const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
-        const double boundedPeriod = std::clamp(static_cast<double>(period),
+        // Grain support must follow the same slew-limited source-period state
+        // that drives the synthesis clock. The raw per-frame pitch estimate can
+        // jump between analysis frames; using it here moves the causal OLA
+        // window boundary independently of nextSynthesisSourceTime_, creating
+        // uncovered output intervals even when every grain is accepted.
+        const double boundedPeriod = std::clamp(static_cast<double>(sourcePeriod_),
                                                 minimumPeriod, maximumPeriod);
         // Predictive scheduling may extend only two locked waveform periods
         // beyond the newest confirmed source mark.
