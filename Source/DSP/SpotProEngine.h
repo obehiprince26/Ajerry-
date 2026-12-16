@@ -1035,7 +1035,7 @@ private:
     // epoch can be one interpolation tap short; waiting for the next waveform
     // detection would make it a full period late despite the tap becoming
     // resident on the following sample.
-    void scheduleAvailableGrains(float period, float synthesisPeriod) noexcept
+    void scheduleAvailableGrains(float /*period*/, float synthesisPeriod) noexcept
     {
         const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
