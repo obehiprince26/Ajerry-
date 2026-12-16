@@ -1807,7 +1807,11 @@ void testSpotPredictiveUnvoicedNoiseKill()
 
         if (b == 0)
         {
-            CHECK(!Access::hasPendingCurrentOla(engine));
+            // A voicing dropout is heard only after the fixed host latency.
+            // Keep already-scheduled wet grains alive until that output-time
+            // transition reaches them; do not invalidate them on the input
+            // timeline. Pitch history must still reset immediately.
+            CHECK(Access::hasPendingCurrentOla(engine));
             CHECK(Access::periodHistorySize(engine) == 0);
         }
     }
