@@ -1254,14 +1254,8 @@ private:
             while (skipped < 4)
             {
                 const int candidateHalf = computeGrainHalfLength(grainPeriod, inputRingSize_);
-                // The selected source epoch is the grain's actual time origin.
-                // Measure both the required latency and output deadline from
-                // that same epoch; using the virtual synthesis cursor here
-                // adds the predictive lookback a second time to wet delay.
-                const double candidateSourceMark = resolveMappedSourceMark(
-                    nextSynthesisSourceTime_, grainPeriod);
                 const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
-                    candidateSourceMark - static_cast<double>(candidateHalf)));
+                    nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
                 const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
                     + static_cast<std::int64_t>(candidateHalf);
                 if (telemetry_ != nullptr)
@@ -1269,7 +1263,7 @@ private:
                         telemetry_->maximumRequiredLatencySamples, requiredLatency);
 
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
-                    candidateSourceMark + static_cast<double>(latencySamples_)
+                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
                     - static_cast<double>(candidateHalf)));
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
@@ -1333,7 +1327,7 @@ private:
 
             const auto decision = scheduleGrain(
                 selectedSourceMark, grainPeriod,
-                selectedSourceMark + static_cast<double>(latencySamples_));
+                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
 
             // The decision transition owns cursor advancement: NotReady
             // retains the exact epoch, Accepted consumes it once, and an
