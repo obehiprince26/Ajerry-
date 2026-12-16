@@ -403,10 +403,10 @@ public:
             const bool shouldSchedule = locallyVoiced && !bypass && amountTarget > 0.0001f;
             if (!shouldSchedule)
             {
-                // Invalidate queued wet grains on every transition out of the
-                // active scheduling state (unvoiced, bypass, or zero amount).
-                // The generation tag makes this O(1) and prevents old grains
-                // from reopening the wet path after processing resumes.
+                // Explicit bypass/zero-amount transitions invalidate queued
+                // wet grains. A voicing dropout instead drains them on the
+                // latency-aligned output timeline (see the transition below).
+                // The generation tag makes intentional invalidation O(1).
                 // A voicing dropout is observed at input time, but its audio
                 // reaches the output only after the fixed host latency. Keep
                 // already-scheduled grains alive so the delayed voiced gate and
