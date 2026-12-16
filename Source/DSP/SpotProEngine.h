@@ -51,6 +51,10 @@ public:
         // Fixed-capacity test trace of accepted OLA placement; written by index only.
         std::array<std::int64_t, 1024> acceptedOutputStarts {};
         std::array<double, 1024> acceptedSourceMarks {};
+        std::array<double, 1024> acceptedSourceToSynthesisOffsets {};
+        double minimumSourceToSynthesisOffset = 0.0;
+        double maximumSourceToSynthesisOffset = 0.0;
+        double lastSourceToSynthesisOffset = 0.0;
         std::size_t acceptedOutputTraceCount = 0;
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
@@ -1752,7 +1756,30 @@ private:
                 telemetry_->firstAcceptedHalfLength = halfLength;
                 telemetry_->firstAcceptedOutputStart = outputStart;
             }
-            ++telemetry_->acceptedGrains;
+            const double synthesisTime = synthesisCentre
+                                    - static_cast<double>(latencySamples_);
+        const double sourceToSynthesisOffset = synthesisTime - sourceMark;
+        telemetry_->lastSourceToSynthesisOffset = sourceToSynthesisOffset;
+        if (telemetry_->acceptedGrains == 0)
+        {
+            telemetry_->minimumSourceToSynthesisOffset = sourceToSynthesisOffset;
+            telemetry_->maximumSourceToSynthesisOffset = sourceToSynthesisOffset;
+        }
+        else
+        {
+            telemetry_->minimumSourceToSynthesisOffset = std::min(
+                telemetry_->minimumSourceToSynthesisOffset, sourceToSynthesisOffset);
+            telemetry_->maximumSourceToSynthesisOffset = std::max(
+                telemetry_->maximumSourceToSynthesisOffset, sourceToSynthesisOffset);
+        }
+        if (telemetry_->acceptedGrains
+            < telemetry_->acceptedSourceToSynthesisOffsets.size())
+        {
+            telemetry_->acceptedSourceToSynthesisOffsets[
+                telemetry_->acceptedGrains] = sourceToSynthesisOffset;
+        }
+
+        ++telemetry_->acceptedGrains;
             if (telemetry_->acceptedOutputTraceCount < telemetry_->acceptedOutputStarts.size())
             {
                 const auto traceIndex = telemetry_->acceptedOutputTraceCount++;
