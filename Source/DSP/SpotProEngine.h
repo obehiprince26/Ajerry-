@@ -48,6 +48,13 @@ public:
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
         std::int64_t maximumRequiredLatencySamples = 0;
+        // Exact decomposition of the grain that most recently raised the
+        // measured causal lookback; test-only POD diagnostics.
+        std::int64_t lastRequiredLatencySampleClock = -1;
+        double lastRequiredSourceMark = -1.0;
+        double lastRequiredSourceStart = -1.0;
+        std::int64_t lastRequiredSourceMarkAgeSamples = -1;
+        std::int64_t lastRequiredGrainLookbackSamples = -1;
         std::uint64_t schedulerDeadlineSkips = 0;
         // Exact state at the most recent scheduler catch-up deadline skip.
         // POD-only diagnostics; written only when test telemetry is attached.
@@ -1620,9 +1627,21 @@ private:
                 static_cast<double>(sampleClock_) - sourceStart);
             if (required > 0.0
                 && required <= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
-                telemetry_->maximumRequiredLatencySamples = std::max(
-                    telemetry_->maximumRequiredLatencySamples,
-                    static_cast<std::int64_t>(required));
+            {
+                const auto requiredSamples = static_cast<std::int64_t>(required);
+                if (requiredSamples > telemetry_->maximumRequiredLatencySamples)
+                {
+                    telemetry_->maximumRequiredLatencySamples = requiredSamples;
+                    telemetry_->lastRequiredLatencySampleClock = sampleClock_;
+                    telemetry_->lastRequiredSourceMark = sourceMark;
+                    telemetry_->lastRequiredSourceStart = sourceStart;
+                    telemetry_->lastRequiredSourceMarkAgeSamples =
+                        static_cast<std::int64_t>(std::ceil(
+                            static_cast<double>(sampleClock_) - sourceMark));
+                    telemetry_->lastRequiredGrainLookbackSamples =
+                        static_cast<std::int64_t>(std::ceil(sourceMark - sourceStart));
+                }
+            }
         }
 
         const auto decision = validateGrain(sourceStart, sourceEnd, outputStart, outputEnd);
