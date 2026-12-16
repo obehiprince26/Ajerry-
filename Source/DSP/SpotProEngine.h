@@ -66,6 +66,11 @@ public:
         std::array<std::int64_t, 1024> acceptedOutputEnds {};
         std::array<int, 1024> acceptedHalfLengths {};
         std::array<double, 1024> acceptedSourceCycleErrors {};
+        // Exact detector state and requested output hop at each accepted grain.
+        // These traces are test-only and are written by index on the audio thread.
+        std::array<double, 1024> acceptedPreviousEpochs {};
+        std::array<double, 1024> acceptedLatestEpochs {};
+        std::array<double, 1024> acceptedRequestedSynthesisPeriods {};
         std::array<double, 1024> detectedEpochSamples {};
         std::size_t detectedEpochTraceCount = 0;
         std::array<double, 1024> acceptedOverlapMinimumWeights {};
@@ -1279,7 +1284,8 @@ private:
 
             const auto decision = scheduleGrain(
                 selectedSourceMark, grainPeriod,
-                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_),
+                boundedSynthesisPeriod);
 
             // The decision transition owns cursor advancement: NotReady
             // retains the exact epoch, Accepted consumes it once, and an
@@ -1721,7 +1727,8 @@ private:
         return GrainDecision::Accepted;
     }
 
-    GrainDecision scheduleGrain(double sourceMark, float period, double synthesisCentre) noexcept
+    GrainDecision scheduleGrain(double sourceMark, float period, double synthesisCentre,
+                                float requestedSynthesisPeriod) noexcept
     {
         // Deterministic test seam for the transient source-readiness decision.
         // It is zero in production and never changes causal validation.
@@ -1963,6 +1970,10 @@ private:
                 const auto traceIndex = telemetry_->acceptedOutputTraceCount++;
                 telemetry_->acceptedOutputStarts[traceIndex] = outputStart;
                 telemetry_->acceptedSourceMarks[traceIndex] = sourceMark;
+                telemetry_->acceptedPreviousEpochs[traceIndex] = previousSourceMark_;
+                telemetry_->acceptedLatestEpochs[traceIndex] = latestSourceMark_;
+                telemetry_->acceptedRequestedSynthesisPeriods[traceIndex] =
+                    static_cast<double>(requestedSynthesisPeriod);
                 telemetry_->acceptedOutputCentres[traceIndex] = outputCentre;
                 telemetry_->acceptedOutputEnds[traceIndex] = outputEnd;
                 telemetry_->acceptedHalfLengths[traceIndex] = halfLength;
