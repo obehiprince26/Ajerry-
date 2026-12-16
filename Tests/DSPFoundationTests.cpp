@@ -4337,7 +4337,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
             warmupCleared = true;
         }
         engine.processBlock(block, inputHz, 0.99f, true,
-                            100.0f, 100.0f, 6, 0, false);
+                            100.0f, 100.0f, 0, 0, false);
     }
 
     CHECK(warmupCleared);
