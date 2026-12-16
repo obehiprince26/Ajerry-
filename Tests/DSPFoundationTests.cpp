@@ -679,6 +679,61 @@ void testSpotSchedulingEventMeasurements()
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
 
+        // Keep the source and synthesis timelines independent in the report.
+        // Every production source mark must match one of the two confirmed
+        // waveform epochs retained by the detector at scheduling time.
+        const auto expectedTraceCount = static_cast<std::size_t>(
+            std::min<std::uint64_t>(telemetry.acceptedGrains, 1024));
+        CHECK(telemetry.acceptedOutputTraceCount == expectedTraceCount);
+        CHECK(telemetry.detectedEpochTraceCount > 6);
+        CHECK(telemetry.synthesisHopStdDev() >= 0.0);
+        CHECK(telemetry.sourceMarkHopStdDev() >= 0.0);
+        for (std::size_t k = 0; k < expectedTraceCount; ++k)
+        {
+            CHECK(std::isfinite(telemetry.acceptedSourceMarks[k]));
+            CHECK(std::isfinite(telemetry.acceptedSynthesisTimes[k]));
+            CHECK(std::isfinite(telemetry.acceptedSourceToSynthesisOffsets[k]));
+            CHECK(std::isfinite(telemetry.acceptedSourceCycleErrors[k]));
+            CHECK(telemetry.acceptedSourceCycleErrors[k] <= 0.5);
+            const auto centre = static_cast<std::int64_t>(std::llround(
+                telemetry.acceptedSynthesisTimes[k]
+                + static_cast<double>(engine.getLatencySamples())
+                - static_cast<double>(telemetry.acceptedHalfLengths[k])));
+            CHECK(telemetry.acceptedOutputCentres[k] == centre);
+            CHECK(telemetry.acceptedOutputStarts[k]
+                  == centre - telemetry.acceptedHalfLengths[k]);
+            CHECK(telemetry.acceptedOutputEnds[k]
+                  == centre + telemetry.acceptedHalfLengths[k] + 1);
+            if (k > 0)
+            {
+                CHECK(telemetry.acceptedOutputEnds[k - 1]
+                      >= telemetry.acceptedOutputStarts[k]);
+                CHECK(telemetry.acceptedOverlapMinimumWeights[k] >= 0.005);
+            }
+        }
+
+        std::cout << "SPOT INDEPENDENT TIMELINES " << sampleRate << " Hz / "
+                  << inputHz << " Hz: accepted=" << telemetry.acceptedGrains
+                  << ", detectedEpochs=" << telemetry.detectedEpochTraceCount
+                  << ", sourceHop[min=" << telemetry.minimumSourceMarkHop
+                  << ", max=" << telemetry.maximumSourceMarkHop
+                  << ", mean=" << telemetry.meanSourceMarkHop
+                  << ", sd=" << telemetry.sourceMarkHopStdDev()
+                  << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
+                  << ", max=" << telemetry.maximumSynthesisHop
+                  << ", mean=" << telemetry.meanSynthesisHop
+                  << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
+        for (std::size_t k = 0; k < std::min<std::size_t>(20, expectedTraceCount); ++k)
+        {
+            std::cout << "  grain[" << k << "] D=" << telemetry.acceptedSourceMarks[k]
+                      << " S=" << telemetry.acceptedSynthesisTimes[k]
+                      << " offset=" << telemetry.acceptedSourceToSynthesisOffsets[k]
+                      << " cycleError=" << telemetry.acceptedSourceCycleErrors[k]
+                      << " output=[" << telemetry.acceptedOutputStarts[k] << ','
+                      << telemetry.acceptedOutputEnds[k] << ") minOverlapWeight="
+                      << telemetry.acceptedOverlapMinimumWeights[k] << '\\n';
+        }
+
         if (telemetry.firstAcceptedSample < 0 || telemetry.firstWetOutputSample < 0
             || telemetry.firstEpochSample < 0.0 || telemetry.firstAcceptedEpochSample < 0.0)
             continue;
