@@ -54,8 +54,40 @@ public:
         std::array<double, 1024> acceptedSourceToSynthesisOffsets {};
         double minimumSourceToSynthesisOffset = 0.0;
         double maximumSourceToSynthesisOffset = 0.0;
+        double meanSourceToSynthesisOffset = 0.0;
+        double m2SourceToSynthesisOffset = 0.0;
         double lastSourceToSynthesisOffset = 0.0;
+        // Synthesis-time trace and hop statistics are deliberately distinct
+        // from source-mark spacing: PSOLA source-cycle selection may reuse or
+        // skip source epochs while the output synthesis clock remains regular.
+        std::array<double, 1024> acceptedSynthesisTimes {};
+        double minimumSynthesisHop = 0.0;
+        double maximumSynthesisHop = 0.0;
+        double meanSynthesisHop = 0.0;
+        double m2SynthesisHop = 0.0;
+        double lastSynthesisHop = 0.0;
+        double previousAcceptedSynthesisTime = 0.0;
+        bool hasPreviousAcceptedSynthesisTime = false;
         std::size_t acceptedOutputTraceCount = 0;
+
+        double sourceToSynthesisOffsetStdDev() const noexcept
+        {
+            if (acceptedGrains < 2)
+                return 0.0;
+            const double variance = m2SourceToSynthesisOffset
+                / static_cast<double>(acceptedGrains - 1);
+            return std::sqrt(std::max(0.0, variance));
+        }
+
+        double synthesisHopStdDev() const noexcept
+        {
+            // There is one fewer hop observation than accepted grains.
+            if (acceptedGrains < 3)
+                return 0.0;
+            const double hopCount = static_cast<double>(acceptedGrains - 1);
+            const double variance = m2SynthesisHop / (hopCount - 1.0);
+            return std::sqrt(std::max(0.0, variance));
+        }
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
         std::int64_t maximumRequiredLatencySamples = 0;
@@ -1757,29 +1789,74 @@ private:
                 telemetry_->firstAcceptedOutputStart = outputStart;
             }
             const double synthesisTime = synthesisCentre
-                                    - static_cast<double>(latencySamples_);
-        const double sourceToSynthesisOffset = synthesisTime - sourceMark;
-        telemetry_->lastSourceToSynthesisOffset = sourceToSynthesisOffset;
-        if (telemetry_->acceptedGrains == 0)
-        {
-            telemetry_->minimumSourceToSynthesisOffset = sourceToSynthesisOffset;
-            telemetry_->maximumSourceToSynthesisOffset = sourceToSynthesisOffset;
-        }
-        else
-        {
-            telemetry_->minimumSourceToSynthesisOffset = std::min(
-                telemetry_->minimumSourceToSynthesisOffset, sourceToSynthesisOffset);
-            telemetry_->maximumSourceToSynthesisOffset = std::max(
-                telemetry_->maximumSourceToSynthesisOffset, sourceToSynthesisOffset);
-        }
-        if (telemetry_->acceptedGrains
-            < telemetry_->acceptedSourceToSynthesisOffsets.size())
-        {
-            telemetry_->acceptedSourceToSynthesisOffsets[
-                telemetry_->acceptedGrains] = sourceToSynthesisOffset;
-        }
+                - static_cast<double>(latencySamples_);
+            const double sourceToSynthesisOffset = synthesisTime - sourceMark;
+            const auto acceptedIndex = telemetry_->acceptedGrains;
+            telemetry_->lastSourceToSynthesisOffset = sourceToSynthesisOffset;
 
-        ++telemetry_->acceptedGrains;
+            // Welford online statistics: bounded O(1), allocation-free, and
+            // updated for every accepted grain even after fixed traces fill.
+            if (acceptedIndex == 0)
+            {
+                telemetry_->minimumSourceToSynthesisOffset = sourceToSynthesisOffset;
+                telemetry_->maximumSourceToSynthesisOffset = sourceToSynthesisOffset;
+                telemetry_->meanSourceToSynthesisOffset = sourceToSynthesisOffset;
+                telemetry_->m2SourceToSynthesisOffset = 0.0;
+            }
+            else
+            {
+                telemetry_->minimumSourceToSynthesisOffset = std::min(
+                    telemetry_->minimumSourceToSynthesisOffset, sourceToSynthesisOffset);
+                telemetry_->maximumSourceToSynthesisOffset = std::max(
+                    telemetry_->maximumSourceToSynthesisOffset, sourceToSynthesisOffset);
+                const double n = static_cast<double>(acceptedIndex + 1);
+                const double delta = sourceToSynthesisOffset
+                    - telemetry_->meanSourceToSynthesisOffset;
+                telemetry_->meanSourceToSynthesisOffset += delta / n;
+                const double delta2 = sourceToSynthesisOffset
+                    - telemetry_->meanSourceToSynthesisOffset;
+                telemetry_->m2SourceToSynthesisOffset += delta * delta2;
+            }
+
+            if (acceptedIndex < telemetry_->acceptedSourceToSynthesisOffsets.size())
+            {
+                telemetry_->acceptedSourceToSynthesisOffsets[acceptedIndex] =
+                    sourceToSynthesisOffset;
+                telemetry_->acceptedSynthesisTimes[acceptedIndex] = synthesisTime;
+            }
+
+            // Measure output synthesis-clock spacing independently of source
+            // mark spacing. Do not call this source-mark hop: those are
+            // intentionally selected from observed waveform epochs.
+            if (telemetry_->hasPreviousAcceptedSynthesisTime)
+            {
+                const double hop = synthesisTime
+                    - telemetry_->previousAcceptedSynthesisTime;
+                telemetry_->lastSynthesisHop = hop;
+                if (acceptedIndex == 1)
+                {
+                    telemetry_->minimumSynthesisHop = hop;
+                    telemetry_->maximumSynthesisHop = hop;
+                    telemetry_->meanSynthesisHop = hop;
+                    telemetry_->m2SynthesisHop = 0.0;
+                }
+                else
+                {
+                    telemetry_->minimumSynthesisHop = std::min(
+                        telemetry_->minimumSynthesisHop, hop);
+                    telemetry_->maximumSynthesisHop = std::max(
+                        telemetry_->maximumSynthesisHop, hop);
+                    const double hopCount = static_cast<double>(acceptedIndex);
+                    const double delta = hop - telemetry_->meanSynthesisHop;
+                    telemetry_->meanSynthesisHop += delta / hopCount;
+                    const double delta2 = hop - telemetry_->meanSynthesisHop;
+                    telemetry_->m2SynthesisHop += delta * delta2;
+                }
+            }
+            telemetry_->previousAcceptedSynthesisTime = synthesisTime;
+            telemetry_->hasPreviousAcceptedSynthesisTime = true;
+
+            ++telemetry_->acceptedGrains;
             if (telemetry_->acceptedOutputTraceCount < telemetry_->acceptedOutputStarts.size())
             {
                 const auto traceIndex = telemetry_->acceptedOutputTraceCount++;
