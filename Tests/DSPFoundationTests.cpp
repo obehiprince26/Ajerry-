@@ -708,7 +708,7 @@ void testSpotSchedulingEventMeasurements()
     }
 }
 
-template <double sampleRate>
+template <double sampleRate, double preparedMinimumFrequencyHz = 45.0>
 void testSpotEmpiricalWetGroupDelay()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -720,8 +720,10 @@ void testSpotEmpiricalWetGroupDelay()
 
     for (const float inputHz : testFrequencies)
     {
+        if (inputHz < preparedMinimumFrequencyHz)
+            continue;
         Engine engine;
-        engine.prepare(sampleRate, blockSize);
+        engine.prepare(sampleRate, blockSize, preparedMinimumFrequencyHz);
         Engine::TestTelemetry telemetry;
         std::vector<float> pureWetSignal(static_cast<std::size_t>(totalSamples), 0.0f);
         std::vector<float> dryLeakageWeight(static_cast<std::size_t>(totalSamples), 1.0f);
@@ -4757,6 +4759,10 @@ int main()
     testSpotSchedulingEventMeasurements<rate48>();
     testSpotEmpiricalWetGroupDelay<rate441>();
     testSpotEmpiricalWetGroupDelay<rate48>();
+    // Measure the actual Live Vocal (105 Hz prepared range) group delay,
+    // independently of the Extended/45 Hz configuration above.
+    testSpotEmpiricalWetGroupDelay<rate441, 105.0>();
+    testSpotEmpiricalWetGroupDelay<rate48, 105.0>();
     testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>();
     testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>();
     testSpotPsolaPitchConvergesToCMajorTargets();
