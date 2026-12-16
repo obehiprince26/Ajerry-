@@ -2079,6 +2079,56 @@ void testSpotPsolaLowF0Boundary()
         CHECK(std::isfinite(output[static_cast<std::size_t>(i)]));
 }
 
+
+template <double sampleRate>
+void testSpotLiveVocalColdAcquisitionLatencyProof()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    const std::array<int, 3> blockSizes {{ 1, 128, 512 }};
+    const std::array<double, 4> initialPhases {{ 0.0, 0.37, 1.10, 2.20 }};
+
+    for (const int blockSize : blockSizes)
+    {
+        for (const double initialPhase : initialPhases)
+        {
+            Engine engine;
+            engine.prepare(sampleRate, blockSize, 105.0);
+            Engine::TestTelemetry telemetry;
+            engine.setTestTelemetry(&telemetry);
+            juce::AudioBuffer<float> block(1, blockSize);
+            double phase = initialPhase;
+            const int totalSamples = static_cast<int>(sampleRate * 0.75);
+            int processed = 0;
+            while (processed < totalSamples)
+            {
+                const int count = std::min(blockSize, totalSamples - processed);
+                for (int i = 0; i < count; ++i)
+                {
+                    block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+                    phase += 2.0 * 3.14159265358979323846 * 105.0 / sampleRate;
+                    if (phase >= 2.0 * 3.14159265358979323846)
+                        phase -= 2.0 * 3.14159265358979323846;
+                }
+                if (count < blockSize)
+                    block.clear(0, count, blockSize - count);
+                engine.processBlock(block, 105.0f, 0.99f, true,
+                                    100.0f, 100.0f, 0, 2, false);
+                processed += count;
+            }
+
+            CHECK(telemetry.firstEpochDetectionSample >= 0);
+            CHECK(telemetry.firstAcceptedSample >= 0);
+            CHECK(telemetry.acceptedGrains > 0);
+            CHECK(telemetry.maximumRequiredLatencySamples > 0);
+            CHECK(telemetry.maximumRequiredLatencySamples <= engine.getLatencySamples());
+            CHECK(engine.getLatencySamples()
+                  <= static_cast<int>(std::floor(sampleRate * 0.015)));
+            CHECK(telemetry.rejectedTooLate == 0);
+            CHECK(telemetry.schedulerDeadlineSkips == 0);
+        }
+    }
+}
+
 template <double sampleRate>
 void testSpotWetOlaCoverageDuringSteadyVoicedTone()
 {
@@ -2483,7 +2533,7 @@ void testSpotFixedLatency()
 
 
 
-template <double sampleRate>
+template <double sampleRate, double preparedMinimumFrequencyHz = 45.0>
 void testSpotPsolaFormantEnvelope()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -2512,12 +2562,16 @@ void testSpotPsolaFormantEnvelope()
     struct RegisterShiftCase { float inputHz; int expectedDirection; };
     const std::array<RegisterShiftCase, 6> cases {{
         { 92.4986f,  1 }, { 103.8262f, -1 },
+        { 105.0f, 1 }, // Live Vocal lower boundary: retain the 105 Hz formant envelope.
         { 184.9972f, 1 }, { 207.6523f, -1 },
         { 369.9944f, 1 }, { 415.3047f, -1 }
     }};
 
     for (const auto& testCase : cases)
     {
+        if (testCase.inputHz < preparedMinimumFrequencyHz)
+            continue;
+
         const float shiftCents = Engine::computeTargetCents(testCase.inputHz, 0, 0);
         if (testCase.expectedDirection > 0)
             CHECK(shiftCents >= 50.0f);
@@ -2525,7 +2579,7 @@ void testSpotPsolaFormantEnvelope()
             CHECK(shiftCents <= -50.0f);
 
         Engine engine;
-        engine.prepare(sampleRate, blockSize);
+        engine.prepare(sampleRate, blockSize, preparedMinimumFrequencyHz);
         const int latencySamples = engine.getLatencySamples();
         CHECK(warmupSamples >= latencySamples);
 
@@ -2720,7 +2774,7 @@ void testSpotPsolaFormantEnvelope()
             / std::sqrt(std::max(1.0e-18, varSrc * varWet));
         CHECK(std::isfinite(envelopeRmseDb));
         CHECK(std::isfinite(envelopeCorrelation));
-        CHECK(envelopeRmseDb < 3.5);
+        CHECK(envelopeRmseDb < (testCase.inputHz == 105.0f ? 3.0 : 3.5));
         CHECK(envelopeCorrelation > 0.94);
 
         const auto findBandPeakHz = [](const std::vector<double>& freqs,
@@ -2744,7 +2798,8 @@ void testSpotPsolaFormantEnvelope()
         const double wetF1 = findBandPeakHz(wetFreqs, wetAmps, 400.0, 1050.0);
         const double wetF2 = findBandPeakHz(wetFreqs, wetAmps, 1100.0, 1950.0);
         const double wetF3 = findBandPeakHz(wetFreqs, wetAmps, 2050.0, 3100.0);
-        const double peakToleranceHz = static_cast<double>(targetHz) * 0.65 + 25.0;
+        const double peakToleranceHz = testCase.inputHz == 105.0f
+            ? 30.0 : static_cast<double>(targetHz) * 0.65 + 25.0;
         CHECK(srcF1 >= 400.0 && srcF1 <= 1050.0);
         CHECK(srcF2 >= 1100.0 && srcF2 <= 1950.0);
         CHECK(srcF3 >= 2050.0 && srcF3 <= 3100.0);
@@ -4489,7 +4544,9 @@ void testSpotLiveVocalMinimumF0LatencyBound()
 
     Engine::TestTelemetry telemetry;
     std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
     telemetry.capturedWetAvailable = &wetAvailable;
+    telemetry.capturedPureWet = &pureWet;
     Access::attachTelemetry(engine, &telemetry);
 
     juce::AudioBuffer<float> block(1, blockSize);
@@ -4538,6 +4595,33 @@ void testSpotLiveVocalMinimumF0LatencyBound()
     CHECK(telemetry.schedulerDeadlineSkips == 0);
     CHECK(uncoveredOlaSamples == 0);
     CHECK(minimumPositiveOlaWeight >= 0.005f);
+
+    // Five-millisecond RMS windows expose audible envelope pumping that a
+    // nonzero OLA-weight assertion cannot detect. Compare the minimum window
+    // against the median steady-state window; permitted dip is 1.5 dB.
+    const int rmsWindow = std::max(1, static_cast<int>(std::lround(sampleRate * 0.005)));
+    std::vector<double> windowRms;
+    for (std::size_t begin = 0; begin + static_cast<std::size_t>(rmsWindow) <= captured;
+         begin += static_cast<std::size_t>(rmsWindow))
+    {
+        double energy = 0.0;
+        for (int n = 0; n < rmsWindow; ++n)
+        {
+            const double value = pureWet[begin + static_cast<std::size_t>(n)];
+            energy += value * value;
+        }
+        windowRms.push_back(std::sqrt(energy / static_cast<double>(rmsWindow)));
+    }
+    CHECK(windowRms.size() >= 20);
+    if (!windowRms.empty())
+    {
+        std::sort(windowRms.begin(), windowRms.end());
+        const double medianRms = windowRms[windowRms.size() / 2];
+        const double minimumRms = windowRms.front();
+        CHECK(medianRms > 1.0e-6);
+        if (medianRms > 1.0e-6)
+            CHECK(20.0 * std::log10(std::max(1.0e-12, minimumRms / medianRms)) >= -1.5);
+    }
     for (std::size_t i = 0; i < captured; ++i)
         CHECK(wetAvailable[i] == 1u);
     Access::attachTelemetry(engine, nullptr);
@@ -4642,6 +4726,8 @@ int main()
     testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate48>();
     testSpotLiveVocalMinimumF0LatencyBound<rate441>();
     testSpotLiveVocalMinimumF0LatencyBound<rate48>();
+    testSpotLiveVocalColdAcquisitionLatencyProof<rate441>();
+    testSpotLiveVocalColdAcquisitionLatencyProof<rate48>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
@@ -4662,6 +4748,8 @@ int main()
     testSpotFixedLatency<rate48, 512>();
     testSpotPsolaFormantEnvelope<rate441>();
     testSpotPsolaFormantEnvelope<rate48>();
+    testSpotPsolaFormantEnvelope<rate441, 105.0>();
+    testSpotPsolaFormantEnvelope<rate48, 105.0>();
     testSpotTransientPassesThroughWithValidPitchTelemetry();
     testSpotDryAndBypassRemainFinite();
     testSpotResetFlushesPreDiscontinuityAudio();
