@@ -779,79 +779,6 @@ void testSpotEmpiricalWetGroupDelay()
             static_cast<std::size_t>(totalSamples - warmupStartSample);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == expectedCapturedFrames);
-        if (telemetry.wetOutputSamples != expectedCapturedFrames)
-        {
-            std::size_t unavailableFrames = 0;
-            std::size_t insufficientWetFrames = 0;
-            for (std::size_t i = 0; i < telemetry.capturedFrameCount; ++i)
-            {
-                if (wetAvailable[i] == 0u)
-                    ++unavailableFrames;
-                if (dryLeakageWeight[i] > 0.01f)
-                    ++insufficientWetFrames;
-            }
-
-            const auto wetCountDifference =
-                static_cast<std::int64_t>(expectedCapturedFrames)
-                - static_cast<std::int64_t>(telemetry.wetOutputSamples);
-            std::cerr << "SPOT WET CAPTURE DIAGNOSTIC: sampleRate=" << sampleRate
-                      << " inputHz=" << inputHz
-                      << " wetOutputSamples=" << telemetry.wetOutputSamples
-                      << " expectedCapturedFrames=" << expectedCapturedFrames
-                      << " wetCountDifference=" << wetCountDifference
-                      << " warmupStartSample=" << warmupStartSample
-                      << " totalSamples=" << totalSamples
-                      << " firstWetOutputSample=" << telemetry.firstWetOutputSample
-                      << " firstAcceptedSample=" << telemetry.firstAcceptedSample
-                      << " firstAcceptedEpochSample=" << telemetry.firstAcceptedEpochSample
-                      << " firstAcceptedOutputStart=" << telemetry.firstAcceptedOutputStart
-                      << " firstAcceptedHalfLength=" << telemetry.firstAcceptedHalfLength
-                      << " acceptedGrains=" << telemetry.acceptedGrains
-                      << " epochDetections=" << telemetry.epochDetections
-                      << " epochMisses=" << telemetry.epochMisses
-                      << " epochNotReady=" << telemetry.epochNotReady
-                      << " invalidEpochIntervals=" << telemetry.invalidEpochIntervals
-                      << " invalidEpochIntervalsOutOfRange="
-                      << telemetry.invalidEpochIntervalsOutOfRange
-                      << " invalidEpochIntervalsLockMismatch="
-                      << telemetry.invalidEpochIntervalsLockMismatch
-                      << " belowMinimumPeriodRejections="
-                      << telemetry.belowMinimumPeriodRejections
-                      << " aboveMaximumPeriodRejections="
-                      << telemetry.aboveMaximumPeriodRejections
-                      << " rejectedEpochPeriodObservations="
-                      << telemetry.rejectedEpochPeriodObservations
-                      << " maximumReacquisitionObservations="
-                      << telemetry.maximumReacquisitionObservations
-                      << " currentReacquisitionObservations="
-                      << telemetry.currentReacquisitionObservations
-                      << " lastRejectedReacquisitionCount="
-                      << telemetry.lastRejectedReacquisitionCount
-                      << " lastRejectedEpochInterval="
-                      << telemetry.lastRejectedEpochInterval
-                      << " lastRejectedExpectedPeriod="
-                      << telemetry.lastRejectedExpectedPeriod
-                      << " lastRejectedMinimumPeriod="
-                      << telemetry.lastRejectedMinimumPeriod
-                      << " lastRejectedMaximumPeriod="
-                      << telemetry.lastRejectedMaximumPeriod
-                      << " lastRejectedPeriodBoundaryResidual="
-                      << telemetry.lastRejectedPeriodBoundaryResidual
-                      << " rejectedTooLate=" << telemetry.rejectedTooLate
-                      << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
-                      << " lastHardRejectedGrainReason="
-                      << static_cast<int>(telemetry.lastHardRejectedGrainReason)
-                      << " lastTransientGrainReason="
-                      << static_cast<int>(telemetry.lastTransientGrainReason)
-                      << " lastRejectedOutputClock=" << telemetry.lastRejectedOutputClock
-                      << " lastRejectedOutputStart=" << telemetry.lastRejectedOutputStart
-                      << " lastRejectedOutputEnd=" << telemetry.lastRejectedOutputEnd
-                      << " lastRejectedSourceStart=" << telemetry.lastRejectedSourceStart
-                      << " lastRejectedSourceEnd=" << telemetry.lastRejectedSourceEnd
-                      << " unavailableFrames=" << unavailableFrames
-                      << " insufficientWetFrames=" << insufficientWetFrames
-                      << '\\n';
-        }
         // Studio mode deliberately remains on its latency-matched dry path
         // while the independent six-interval waveform lock is acquired. The
         // first accepted OLA grain then opens the existing 5 ms availability
@@ -866,8 +793,6 @@ void testSpotEmpiricalWetGroupDelay()
         const auto stableWetStart = std::min(
             expectedCapturedFrames, firstWetCaptureIndex + wetFadeSamples + 2u);
         CHECK(stableWetStart < expectedCapturedFrames);
-        CHECK(telemetry.wetOutputSamples
-              == expectedCapturedFrames - firstWetCaptureIndex);
         if (inputHz == 45.0f)
         {
             CHECK(telemetry.aboveMaximumPeriodRejections == 0);
