@@ -1,206 +1,179 @@
-# META REVIEW — AJERRY SPOT PRO SOURCE/SYNTHESIS TIMING CORRECTION
+# META REVIEW — AJERRY SPOT PRO SOURCE/SYNTHESIS TIMING
 
 **Repository:** `obehiprince26/Ajerry-`  
 **Branch:** `main` only  
-**Current instrumentation commit:** `92a5c5c51d136cce90db344bd6549c0edf8c6948`  
-**Engine instrumentation commit:** `9428198b356eee6daca09a8e6bc6d15bd595a949`  
-**Status:** Diagnostic code committed; production DSP correction NOT implemented; CI was still running when this note was written.
+**Review baseline commit:** `c2b8ebce80926124246b35f491f9012f46c12f09`  
+**Engine blob:** `8fb48628bf8806720053edfd9532585008499d03`  
+**Test blob:** `b363a3c038d7176cb4eb6cd0a48e3b64df7fe592`  
+**Status:** Independent timeline instrumentation and tests committed. Production source-selection correction remains HELD. CI was queued when this brief was prepared. No measured results are claimed.
 
-## 1. Your task
+## 1. Decision boundary
 
-Independently review the new timing telemetry and the production scheduling/source-read path. Then propose and implement the smallest correct production correction for any proven timing defect.
+The previous proposal to set `sourceMark = nextSynthesisSourceTime_` (§4.4 of the earlier proposal) is rejected as implementation-ready. It makes the diagnostic offset zero by construction, but does not establish pitch-synchronous source-cycle alignment.
 
-Do not accept a mathematically zero source-to-synthesis offset as proof of correct PSOLA. Do not change the production source-mark selection until you have proved that the replacement preserves waveform-cycle alignment, pitch accuracy, formants, causal reads, and output continuity.
+Do not implement that change. Do not implement a new `sourceCursor_` plus controlled-slip algorithm merely because it appears conceptually attractive. That algorithm also requires a proof of phase continuity, source-cycle reuse/skip policy, bounded real-time source age, causal tap residency, and overlap continuity.
 
-## 2. What changed
+The next task is to complete and inspect the independent measurements, then prove the mapping before any production change.
 
-Only test telemetry and its reporting were changed:
+## 2. Exact production caller audit
 
-- `TestTelemetry` now maintains Welford minimum, maximum, mean, and sample standard deviation for source-to-synthesis offset.
-- It separately measures output synthesis-centre hop (not source-mark hop).
-- It stores a fixed 1,024-entry synthesis-time trace alongside the existing offset trace.
-- Aggregates continue updating after the fixed trace fills; no dynamic allocation was introduced.
-- The DSP test prints the first 20 offset/synthesis-time pairs and aggregate statistics from the test thread.
+Current `Source/DSP/SpotProEngine.h` has exactly one production call to `scheduleGrain()`:
 
-These changes do not alter grain selection, scheduling, OLA, latency, windows, or GUI.
+| Path | Calls `scheduleGrain()`? | Source mark | Synthesis centre |
+|---|---:|---|---|
+| First anchor detection | No | Stores `detectedEpoch` in `previousSourceMark_` and `latestSourceMark_`; initializes the synthesis cursor | None |
+| Reacquisition observations 1–5 | No | Updates the confirmed detected-epoch pair | None |
+| Sixth observation / lock completion | No | Re-anchors `nextSynthesisSourceTime_` to `latestSourceMark_` | None |
+| Production scheduler | **Yes — sole production caller** | `selectSourceMarkForSynthesisEpoch(nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_)` | `nextSynthesisSourceTime_ + latencySamples_` |
+| Provisional / anchor grain | No such caller exists in this source revision | — | — |
+| Other production callers | None found | — | — |
 
-## 3. Important source facts to verify
+References in this baseline:
+- Production call: `scheduleAvailableGrains()`, approximately lines 1229–1287.
+- Anchor: approximately lines 1435–1446.
+- Lock completion: approximately lines 1552–1555.
+- Function definition: approximately line 1724.
+- The other textual occurrence of `scheduleGrain(` is the function definition, not another caller.
 
-The current production scheduler in `Source/DSP/SpotProEngine.h`:
+**Important correction to the earlier handoff:** do not describe anchor, confirmation, or sixth-epoch grains as provisional grains being passed to `scheduleGrain()`. They are not. The current source has no such call path.
 
-1. Generates synthesis epochs from `nextSynthesisSourceTime_`.
-2. Selects an observed source waveform epoch using `selectSourceMarkForSynthesisEpoch(synthesisTime, previousSourceMark_, latestSourceMark_)`.
-3. Calls `scheduleGrain(selectedSourceMark, grainPeriod, nextSynthesisSourceTime_ + latencySamples_)`.
-4. Advances the synthesis cursor by the bounded synthesis period after an accepted grain.
+## 3. Synthesis cursor audit
 
-Inside `scheduleGrain()`:
+The current production source contains these state transitions for `nextSynthesisSourceTime_`:
 
-- Source samples are read around `sourceMark`.
-- Output placement is centred from `synthesisCentre`.
-- The reported offset is `(synthesisCentre - latencySamples_) - sourceMark`.
+- Reset: `= 0.0` (approximately line 281).
+- Deadline-recovery re-anchor: `= latestSourceMark_` (approximately line 1184).
+- Deadline catch-up: `+= boundedSynthesisPeriod` (approximately line 1202).
+- Stale-source-age re-anchor: `= latestSourceMark_` (approximately line 1256).
+- Startup deferral: `+= boundedSynthesisPeriod` (approximately line 1274).
+- First waveform anchor: `= detectedEpoch` (approximately line 1452).
+- Sixth-observation lock completion: `= latestSourceMark_` (approximately line 1562).
+- Accepted grain: `+= max(1, synthesisPeriod)` inside `commitGrainDecision()` (approximately line 1596).
 
-Thus source-cycle selection and output synthesis placement are intentionally separate. A proposal that simply sets `sourceMark = nextSynthesisSourceTime_` must demonstrate that the selected source coordinate remains a valid pitch-synchronous waveform epoch. Do not assume this.
+These are not interchangeable. In particular, the recovery re-anchors and startup deferral must be included in any proposed two-cursor proof. A new source cursor must define what happens at every one of these transitions.
 
-## 4. Required independent measurements
+## 4. Independent timing telemetry now committed
 
-Run the timing diagnostics at 44.1 kHz and 48 kHz, including:
+The engine now records the detector's actual waveform epochs in a bounded fixed array in both active tracking and the below-minimum analysis path. Active tracking's epoch trace is recorded around lines 1422–1441.
 
-- 46.2493 Hz, the known failing continuity case.
-- 105 Hz prepared Live Vocal range.
-- 110 Hz and 220 Hz steady tones.
-- Upward and downward correction, glide, vibrato, and reacquisition.
+For accepted grains, the engine independently records:
+- source mark passed to `scheduleGrain()`;
+- synthesis mark `synthesisCentre - latencySamples_`;
+- source-to-synthesis offset;
+- rounded output centre, start, and exclusive end;
+- grain half-length;
+- source-cycle error relative to the two most recent confirmed detector epochs;
+- minimum accumulated OLA weight over the actual intersection with the preceding accepted output window.
 
-Report for every case:
+It separately maintains Welford statistics for source-mark hop and synthesis-centre hop. The trace is fixed at 1,024 entries; aggregate statistics continue to update after the trace is full.
 
+The test thread also recomputes each traced source mark's nearest-epoch error against the independently captured detector-epoch history. This is stronger than checking only against the selector's two arguments. It still proves proximity to a detected epoch, not every aspect of perceptual phase alignment or vocal-cycle identity.
+
+Relevant source locations:
+- Telemetry fields: approximately lines 25–115.
+- Active detector history: approximately lines 1422–1441.
+- Source mark, synthesis mark, offset and hop statistics: approximately lines 1823–1950.
+- Actual rounded output bounds and overlap weight trace: approximately lines 1951–1980.
+- Window function: approximately lines 1782–1804.
+
+## 5. Current test coverage added or extended
+
+The test suite now includes:
+- independent source/synthesis timeline reporting for 44.1 and 48 kHz at 45, 110, and 220 Hz;
+- independent detector-epoch history and source-cycle error checks;
+- exact rounded output-centre/start/end checks;
+- consecutive actual output-window intersection and measured overlap-weight checks;
+- first-20 source mark / synthesis mark / offset / cycle-error / OLA records;
+- 46.2493 Hz diagnostics at 44.1 and 48 kHz;
+- 105 Hz prepared Live Vocal diagnostics at 44.1 and 48 kHz;
+- a production `NotReady` retry test that now requires the retry counter to advance, accepted grains to occur, wet samples to be emitted, captured wet availability to become true, and zero voiced dry fallbacks.
+
+Key test locations:
+- `testSpotProductionSchedulerRetriesTransientNotReady()`: approximately lines 309–344.
+- `testSpotSchedulingEventMeasurements()`: approximately lines 653 onward.
+- `runSpotTelemetrySteadyStateVoicedTone()`: approximately lines 1467 onward.
+- The four required diagnostic invocations: approximately lines 1597–1600.
+- Test registrations: `main()`, approximately lines 5048 and 5063.
+
+Do not weaken any existing assertion or remove duplicate-registration checks.
+
+## 6. Window and OLA facts to verify
+
+The current implementation is not a Hann window in the grain-writing loop. It uses a flat-top region with a cosine edge taper:
+- `edgeTaperSamples = max(1, 2 * halfLength - ceil(period))`;
+- the window is 1.0 in the flat region;
+- the edge uses a half-cosine taper.
+
+The actual window is at approximately lines 1775–1804. Do not quote a theoretical Hann minimum weight for this code. The telemetry measures the accumulated weight over the actual rounded overlap. Meta must inspect the exact 105 Hz overlap geometry and returned measurements before accepting a minimum-weight threshold.
+
+## 7. Required source-mapping proof before any DSP correction
+
+Meta must independently establish:
+
+1. Which waveform feature constitutes a valid source pitch mark (the detector currently uses positive-going zero crossings when available, with a peak fallback).
+2. How selected source epochs relate to the synthesis centre during pitch-up, pitch-down, unity ratio, glide, vibrato, and reacquisition.
+3. Whether the observed source-to-synthesis offset variation is an intended PSOLA source-cycle displacement, a harmful time-varying output delay, or both.
+4. Whether the current nearest-of-two-epochs selector is phase-continuous when the pair advances.
+5. Whether the proposed two-cursor model has a mathematically consistent cycle-slip policy. State exactly when it skips or repeats a source cycle and how the selected waveform phase remains continuous through that event.
+6. Whether a source cursor can remain causally readable within the existing latency budget over long-running pitch shifts. A bounded offset alone is not proof of causal tap residency.
+7. Whether all interpolation taps are resident before reads and whether rounded OLA windows cover every output sample.
+8. Whether source-cycle slips require a dedicated crossfade. Do not assume the existing wet-availability/dry fallback smoother crossfades between two wet source phases; it does not establish that.
+9. Whether formants and transients remain preserved, using objective tests and listening evidence.
+
+Do not connect `resolveMappedSourceMark()` without a separate mapping and causal-lookback proof.
+
+## 8. Invalidation audit — path-specific
+
+Do not apply blanket OLA invalidation. Audit each path separately:
+- `NotReady`: retain cursor, lock, and valid pending OLA; later retry must render wet output.
+- production `TooLate` / `OutOfRange`: determine whether phase lock is invalid and whether stale OLA must be invalidated.
+- stale analysis window / epoch miss;
+- invalid interval / predictor rejection;
+- scheduler deadline skip;
+- bypass / unvoiced;
+- range change;
+- reset.
+
+The current `commitGrainDecision()` resets source lock/predictor/count for `TooLate` and `OutOfRange`, but does not itself call `invalidatePendingOla()`. Trace its caller and the scheduler's deadline-skip path before deciding whether this is a defect. There are no provisional grain callers in the current source revision, so do not invent provisional-only state transitions.
+
+## 9. Required CI and measured results
+
+Run and report separate 44.1 kHz and 48 kHz outcomes for:
+- 46.2493 Hz Extended continuity case;
+- 105 Hz Live Vocal preparation;
+- 110 Hz and 220 Hz steady tones;
+- pitch-up / pitch-down, glide, vibrato, and reacquisition.
+
+Report:
 - accepted grain count;
+- source mark and synthesis mark sequences independently;
+- source-mark hop and synthesis-centre hop min/max/mean/sample-SD;
 - source-to-synthesis offset min/max/mean/sample-SD;
-- first 20 offset/synthesis-time pairs;
-- output synthesis-centre hop min/max/mean/sample-SD;
-- source-mark hop separately (do not label it synthesis hop);
-- accepted output-start spacing and actual rounded OLA intervals;
-- zero/nonzero wet fallback and scheduler deadline-skip counts;
-- measured wet group delay and envelope correlation aligned by measured delay;
-- formant measurements at both sample rates.
+- source-cycle error sequence;
+- rounded output starts/ends and overlap-weight minimum;
+- voiced dry fallbacks and scheduler deadline skips;
+- measured wet group delay, cross-correlation alignment, and envelope correlation;
+- formant RMSE/correlation at both rates;
+- full DSP CTest and VST3 verification.
 
-The fixed trace is capped at 1,024 entries, but aggregates must continue to include all accepted grains. Explicitly verify this behavior.
+All measurements are **NOT RUN** until the corresponding CI output is available. Do not invent or infer a pass from committed assertions.
 
-## 5. Required design proof before changing source selection
-
-Explain and prove:
-
-1. What coordinate is a valid source pitch mark in this engine?
-2. How is the selected source cycle related to the synthesis centre during pitch-up, pitch-down, and 1:1 operation?
-3. Does the current nearest-observed-mark policy cause the measured delay variation, or is the measured variation actually an intended PSOLA source-cycle displacement?
-4. If a continuous source mapping is proposed, show its phase continuity across each newly detected waveform epoch and across predictor updates.
-5. Prove all source interpolation taps are resident before reading them.
-6. Prove rounded output windows cover every rendered sample and that OLA weights remain finite and bounded.
-7. Prove the correction does not increase actual measured group delay beyond the declared latency or alter host PDC.
-8. Explain how the correction preserves formants and transients.
-
-Do not use `resolveMappedSourceMark()` unless you prove its source mapping and causal lookback. Do not connect it merely because its name sounds appropriate.
-
-## 6. State invalidation review
-
-Do not add `invalidatePendingOla()` and provisional-state clearing to every error path mechanically.
-
-Trace each transition separately: stale analysis window, epoch miss, invalid interval, predictor rejection, scheduler deadline skip, `NotReady`, `TooLate`, `OutOfRange`, bypass, unvoiced input, range change, and reset.
-
-For each, state whether pending OLA is valid, whether phase lock remains valid, and whether provisional epochs remain valid. Preserve the existing `NotReady` retry contract: it must not consume the pending synthesis epoch or discard valid pending OLA.
-
-## 7. Regression requirements
-
-Add or extend tests without weakening existing thresholds:
-
-- source-cycle alignment is independently verified, not inferred from a zero offset;
-- synthesis-centre hop is checked against the requested synthesis period;
-- source-mark hop is measured separately;
-- no duplicate or backward source-cycle selection except where a documented PSOLA reuse policy explicitly permits it;
-- exact rounded OLA coverage and minimum weight are measured;
-- no voiced dry fallbacks or scheduler deadline skips in the required steady-state cases;
-- envelope correlation remains greater than 0.85 after alignment by measured delay;
-- group delay is measured by cross-correlation in the specified narrow window around declared latency;
-- formant envelope tests pass at 44.1 and 48 kHz;
-- `NotReady` retains cursor, lock, and valid pending OLA;
-- all tests remain registered exactly once.
-
-Do not invent measurements. Clearly label each result PROVED, DISPROVED, UNPROVEN, or NOT RUN.
-
-## 8. Hard project constraints
+## 10. Hard constraints and deliverables
 
 - Work on `main` only; no feature branches.
 - Do not modify `PluginEditor.cpp` or `PluginEditor.h`.
 - Do not change the master reference document.
-- Do not change declared latency without measured group-delay and PDC evidence.
+- Do not change declared latency or host PDC without empirical group-delay and PDC evidence.
 - No audio-thread allocation, locks, blocking, logging, or unbounded loops.
-- Do not remove or weaken existing tests.
-- Do not claim studio readiness until CI and listening/DAW checks pass.
-
-## 9. Deliverables
+- Do not weaken or delete tests.
+- Do not claim studio readiness until all objective checks and listening/DAW checks pass.
 
 Return:
-
-1. Exact source and test file/line references for every finding.
-2. A corrected implementation diff, not pseudocode.
-3. A test diff with assertions that fail when required conditions are not reached.
-4. CI results for 44.1 and 48 kHz.
+1. Exact source/test line references for each finding.
+2. A corrected production diff only after the mapping proof.
+3. Regression-test diffs that independently prove source-cycle alignment, synthesis-hop regularity, actual OLA coverage, and successful `NotReady` rendering.
+4. Separate CI outcomes for both sample rates.
 5. Before/after timing, continuity, formant, and latency measurements.
-6. A final verdict: APPROVE, APPROVE WITH CORRECTIONS, or REJECT.
+6. Final verdict: **APPROVE**, **APPROVE WITH CORRECTIONS**, or **REJECT**.
 
-**Important:** The current commits add measurement capability only. They are not the DSP fix and are not evidence that the 0.785 envelope-correlation failure has been corrected.
-
-
----
-
-## Addendum — independent timeline telemetry committed; production mapping remains HELD
-
-**Source revision:** `main` after telemetry commits `d7a35d6198479b3e44cb74276e69327043ae7e4e` and `8926e6e94984ea3daf9eae1faeb252b032b744c9`.  
-**Test revision:** `b2ba1089e72a9a6415bb59042ee24695ab1b1481`.  
-**No production source-selection change was made.**
-
-### A. Actual scheduleGrain caller table
-
-Inspection of the current engine source finds one production call site (excluding the function definition):
-
-| Path | Calls scheduleGrain? | Source mark | Synthesis centre |
-|---|---:|---|---|
-| First anchor detection | No | Stores `detectedEpoch` in source-mark state and initializes `nextSynthesisSourceTime_` | None |
-| Reacquisition observations 1–5 | No | Updates confirmed previous/latest detected epochs | None |
-| Sixth observation / lock completion | No | Re-anchors synthesis cursor to `latestSourceMark_` | None |
-| Production scheduler | Yes — only call site | `selectSourceMarkForSynthesisEpoch(nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_)` | `nextSynthesisSourceTime_ + latencySamples_` |
-| Other callers | None found | — | — |
-
-The production call is at the current engine line approximately 1264; the function definition is approximately 1699. Re-fetch line numbers after subsequent edits.
-
-### B. Cursor assignment audit
-
-The current source contains these distinct cursor operations; do not summarize them as only three assignments:
-
-- Anchor initialization: `nextSynthesisSourceTime_ = detectedEpoch`.
-- Lock completion: `nextSynthesisSourceTime_ = latestSourceMark_`.
-- Cold-acquisition / stale-cursor recovery: `nextSynthesisSourceTime_ = latestSourceMark_` (two separate recovery sites).
-- Deadline catch-up: increments by `boundedSynthesisPeriod`.
-- Startup deferral: increments by `boundedSynthesisPeriod`.
-- Accepted production grain: increments in `commitGrainDecision()` by the passed synthesis period.
-
-These are separate state transitions and must be assessed individually before proposing a second cursor.
-
-### C. Independent telemetry now recorded
-
-For each accepted grain, the fixed 1,024-entry trace now independently records:
-
-- source mark passed to `scheduleGrain()`;
-- synthesis mark `synthesisCentre - latencySamples_`;
-- source-to-synthesis offset;
-- rounded output centre, output start, and exclusive output end;
-- grain half-length;
-- distance from the selected source mark to the nearer of the two confirmed waveform epochs retained by the detector;
-- minimum accumulated OLA weight over the actual intersection with the preceding accepted output window.
-
-The engine also maintains bounded Welford statistics for source-mark hop separately from synthesis-centre hop. The test checks source-cycle proximity independently, verifies actual rounded output boundaries, checks consecutive output-window intersection, and prints the first 20 source/synthesis/offset/error/OLA records from the test thread.
-
-**Interpretation caveat:** the current source-cycle-error metric is proximity to the detector's two retained confirmed epochs, not a full historical nearest-epoch search. It is an independent check of the current two-candidate selector, not a universal source-phase proof. A stronger source-cycle phase metric may require retaining a bounded epoch history or generating an independent reference epoch sequence in the test.
-
-### D. Current review boundary
-
-- `sourceMark = nextSynthesisSourceTime_` is NOT implemented.
-- The proposed `sourceCursor_` plus controlled-slip model is NOT implemented.
-- No production scheduling, OLA window, latency, host PDC, or GUI behavior was changed by these telemetry commits.
-- The two-cursor proposal is a candidate model, not yet a proved correction. Meta must prove its slip policy, source-cycle phase continuity, and causal source availability before implementation.
-- CI/test measurements remain NOT RUN until workflow results are returned. No measured offsets, cycle errors, overlap weights, group delay, or formant results are asserted here.
-
-
-### E. Diagnostic coverage update
-
-The diagnostic test now runs four deterministic cases in the same registered test:
-
-- 44.1 kHz, 46.2493 Hz, Extended preparation (45 Hz minimum);
-- 48 kHz, 46.2493 Hz, Extended preparation;
-- 44.1 kHz, 105 Hz, Live Vocal preparation (105 Hz minimum);
-- 48 kHz, 105 Hz, Live Vocal preparation.
-
-It retains detector epoch history from warm-up, then computes each accepted source mark's nearest-epoch error on the test thread against that independent captured history. The test separately checks the synthesis-mark sequence, actual rounded output centres/starts/ends, adjacent output-window intersection, and measured minimum accumulated OLA weight in each actual overlap. It requires more than ten accepted grains and prints the first twenty records.
-
-**Current latest test commit:** `8789d4e07de536818659b686d91f375ab48ed6a9`.  
-**Current latest engine commit:** `78a21cdba9235fb1606e10b9483c12bbada786ef`.
-
-No CI run has yet been returned for these commits by the GitHub workflow-run lookup. Therefore every numerical diagnostic and every test outcome remains **NOT RUN**. Do not infer success from the presence of assertions.
+**Current decision:** investigation and independent telemetry are approved; production mapping changes remain **HELD**. No zero-offset shortcut, no speculative source-cursor implementation, no studio-readiness claim.
