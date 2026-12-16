@@ -185,3 +185,12 @@ The current 1.5-period causal grain plus the final confirmation-window age means
 ### Validation status
 
 These are source-level changes and a mathematical deadline bound. Compilation, CTest, measured wet group delay, host PDC, and DAW playback remain NOT VERIFIED. The next required verification is the existing empirical wet-group-delay and continuous-OLA test suite at 44.1/48 kHz, followed by a targeted boundary test at the prepared minimum F0 with maximum downward correction. Do not describe the new latency as runtime-verified until those tests execute.
+
+
+## Work-session engineering checkpoint — 2026-12-16 (direct scheduler-cursor deadline measurement)
+
+- Re-examined the reduced `ceil(2P + 8)` argument against the live scheduling path. The output deadline is governed by `nextSynthesisSourceTime_` (the synthesis cursor), not directly by `latestSourceMark_`. A bound on detected-mark age alone is therefore insufficient to prove the host latency.
+- Added test telemetry `maximumRequiredLatencySamples`, measured from the exact cursor, current `outputClock_`, and the same rounded output-centre calculation used by `scheduleGrain()`. It records the minimum integer latency needed for each scheduler candidate to place the first OLA output sample at or after its emission deadline.
+- Strengthened `testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()` to assert that the observed maximum requirement is positive and does not exceed the prepared host latency, alongside its existing continuous-wet/no-late-grain checks.
+- This is a targeted source-level regression, not a runtime result. It still requires compilation and execution. If the measured requirement exceeds the current 923-sample Live Vocal latency, the latency formula must be revised or the scheduler architecture changed before further reduction.
+- No latency value, grain geometry, host PDC, GUI, or signal-chain behaviour was changed. Build, CTest, measured wet group delay, and DAW acceptance remain NOT VERIFIED.
