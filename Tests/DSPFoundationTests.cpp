@@ -2813,6 +2813,42 @@ void testSpotPsolaFormantEnvelope()
         CHECK(f2Error <= peakToleranceHz);
         CHECK(f3Error <= peakToleranceHz);
 
+        if (testCase.inputHz == 105.0f)
+        {
+            const auto findBandPeakAmplitude = [](const std::vector<double>& freqs,
+                                                  const std::vector<double>& amps,
+                                                  double lowHz, double highHz)
+            {
+                double peak = 0.0;
+                for (std::size_t idx = 0; idx < freqs.size(); ++idx)
+                    if (freqs[idx] >= lowHz && freqs[idx] <= highHz)
+                        peak = std::max(peak, amps[idx]);
+                return peak;
+            };
+            const std::array<double, 3> sourceFormantPeaks {{
+                findBandPeakAmplitude(srcFreqs, srcAmps, 400.0, 1050.0),
+                findBandPeakAmplitude(srcFreqs, srcAmps, 1100.0, 1950.0),
+                findBandPeakAmplitude(srcFreqs, srcAmps, 2050.0, 3100.0)
+            }};
+            const std::array<double, 3> wetFormantPeaks {{
+                findBandPeakAmplitude(wetFreqs, wetAmps, 400.0, 1050.0),
+                findBandPeakAmplitude(wetFreqs, wetAmps, 1100.0, 1950.0),
+                findBandPeakAmplitude(wetFreqs, wetAmps, 2050.0, 3100.0)
+            }};
+            for (std::size_t formant = 0; formant < sourceFormantPeaks.size(); ++formant)
+            {
+                CHECK(sourceFormantPeaks[formant] > 1.0e-6);
+                CHECK(wetFormantPeaks[formant] > 1.0e-6);
+                if (sourceFormantPeaks[formant] > 1.0e-6
+                    && wetFormantPeaks[formant] > 1.0e-6)
+                {
+                    const double magnitudeErrorDb = std::abs(20.0 * std::log10(
+                        wetFormantPeaks[formant] / sourceFormantPeaks[formant]));
+                    CHECK(magnitudeErrorDb <= 3.0);
+                }
+            }
+        }
+
         std::cout << "PSOLA formants " << sampleRate << "Hz F0 "
                   << testCase.inputHz << "->" << targetHz
                   << " RMSE=" << envelopeRmseDb << "dB corr=" << envelopeCorrelation
