@@ -801,6 +801,11 @@ void testSpotEmpiricalWetGroupDelay()
                       << ", epochMisses=" << telemetry.epochMisses
                       << ", reacquisition=" << telemetry.currentReacquisitionObservations
                       << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                      << ", requiredAtSampleClock=" << telemetry.lastRequiredLatencySampleClock
+                      << ", sourceMark=" << telemetry.lastRequiredSourceMark
+                      << ", sourceStart=" << telemetry.lastRequiredSourceStart
+                      << ", sourceMarkAge=" << telemetry.lastRequiredSourceMarkAgeSamples
+                      << ", grainLookback=" << telemetry.lastRequiredGrainLookbackSamples
                       << ", declaredLatency=" << declaredLatency << '\n';
         }
         const auto expectedCapturedFrames =
