@@ -722,7 +722,7 @@ void testSpotSchedulingEventMeasurements()
                   << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
                   << ", max=" << telemetry.maximumSynthesisHop
                   << ", mean=" << telemetry.meanSynthesisHop
-                  << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
+                  << ", sd=" << telemetry.synthesisHopStdDev() << "]\n";
         for (std::size_t k = 0; k < std::min<std::size_t>(20, expectedTraceCount); ++k)
         {
             std::cout << "  grain[" << k << "] D=" << telemetry.acceptedSourceMarks[k]
@@ -731,7 +731,7 @@ void testSpotSchedulingEventMeasurements()
                       << " cycleError=" << telemetry.acceptedSourceCycleErrors[k]
                       << " output=[" << telemetry.acceptedOutputStarts[k] << ','
                       << telemetry.acceptedOutputEnds[k] << ") minOverlapWeight="
-                      << telemetry.acceptedOverlapMinimumWeights[k] << '\\n';
+                      << telemetry.acceptedOverlapMinimumWeights[k] << '\n';
         }
 
         if (telemetry.firstAcceptedSample < 0 || telemetry.firstWetOutputSample < 0
