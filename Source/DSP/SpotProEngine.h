@@ -1524,6 +1524,21 @@ private:
         const auto outputStart = outputCentre - halfLength;
         const auto outputEnd = outputCentre + halfLength + 1;
 
+        // Record the actual source lookback demanded by every scheduled grain,
+        // including cold acquisition and reacquisition. This is the causal
+        // latency requirement (next input write cursor minus earliest source tap),
+        // not merely the latency of grains that happened to miss a deadline.
+        if (telemetry_ != nullptr && std::isfinite(sourceStart))
+        {
+            const double required = std::ceil(
+                static_cast<double>(sampleClock_) - sourceStart);
+            if (required > 0.0
+                && required <= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
+                telemetry_->maximumRequiredLatencySamples = std::max(
+                    telemetry_->maximumRequiredLatencySamples,
+                    static_cast<std::int64_t>(required));
+        }
+
         const auto decision = validateGrain(sourceStart, sourceEnd, outputStart, outputEnd);
         if (decision != GrainDecision::Accepted)
             return decision;
