@@ -1420,8 +1420,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                             100.0f, 100.0f, 9, 0, false);
     }
 
-    telemetry.reset();
-    for (int sample = 0; sample < measuredSamples; ++sample)
+    for (int sample = 0; sample < measuredSamples; ++sample
     {
         block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
         phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
