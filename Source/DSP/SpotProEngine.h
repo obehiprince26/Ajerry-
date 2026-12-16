@@ -64,6 +64,7 @@ public:
         std::array<double, 1024> acceptedSynthesisTimes {};
         std::array<std::int64_t, 1024> acceptedOutputCentres {};
         std::array<std::int64_t, 1024> acceptedOutputEnds {};
+        std::array<int, 1024> acceptedHalfLengths {};
         std::array<double, 1024> acceptedSourceCycleErrors {};
         std::array<double, 1024> acceptedOverlapMinimumWeights {};
         double minimumSourceMarkHop = 0.0;
@@ -1840,6 +1841,7 @@ private:
                 telemetry_->acceptedSynthesisTimes[acceptedIndex] = synthesisTime;
                 telemetry_->acceptedOutputCentres[acceptedIndex] = outputCentre;
                 telemetry_->acceptedOutputEnds[acceptedIndex] = outputEnd;
+                telemetry_->acceptedHalfLengths[acceptedIndex] = halfLength;
 
                 // Compare sourceMark independently with the two confirmed
                 // waveform epochs retained by the detector at acceptance time.
@@ -1941,6 +1943,7 @@ private:
                 telemetry_->acceptedSourceMarks[traceIndex] = sourceMark;
                 telemetry_->acceptedOutputCentres[traceIndex] = outputCentre;
                 telemetry_->acceptedOutputEnds[traceIndex] = outputEnd;
+                telemetry_->acceptedHalfLengths[traceIndex] = halfLength;
                 telemetry_->acceptedSourceCycleErrors[traceIndex] =
                     std::min(std::abs(sourceMark - previousSourceMark_),
                              std::abs(sourceMark - latestSourceMark_));
