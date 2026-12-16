@@ -798,7 +798,14 @@ void testSpotEmpiricalWetGroupDelay()
                       << ", candidateCentre=" << telemetry.lastDeadlineSkipCandidateCentre
                       << ", fallbacks=" << telemetry.voicedDryFallbacks
                       << ", accepted=" << telemetry.acceptedGrains
+                      << ", epochDetections=" << telemetry.epochDetections
                       << ", epochMisses=" << telemetry.epochMisses
+                      << ", invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << ", intervalOutOfRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << ", intervalLockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << ", rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
+                      << ", lastRejectedInterval=" << telemetry.lastRejectedEpochInterval
+                      << ", expectedEpochPeriod=" << telemetry.lastRejectedExpectedPeriod
                       << ", reacquisition=" << telemetry.currentReacquisitionObservations
                       << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
                       << ", requiredAtSampleClock=" << telemetry.lastRequiredLatencySampleClock
