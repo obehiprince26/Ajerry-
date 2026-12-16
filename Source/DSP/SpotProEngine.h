@@ -735,21 +735,26 @@ private:
                            std::int64_t causalRightLimit,
                            std::int64_t minAllowedMark,
                            double& epoch,
-                           double maximumSearchPeriods = 1.05) const noexcept
+                           double maximumSearchPeriods = 1.05,
+                           int rightRadius = -1) const noexcept
     {
         if (!std::isfinite(expected) || !std::isfinite(boundedPeriod)
-            || boundedPeriod <= 0.0 || radius < 1 || inputRingSize_ <= 0)
+            || boundedPeriod <= 0.0 || radius < 1 || rightRadius == 0
+            || rightRadius < -1 || inputRingSize_ <= 0)
             return false;
 
         const auto centre = static_cast<std::int64_t>(std::llround(expected));
+        const auto effectiveRightRadius = rightRadius < 0 ? radius : rightRadius;
         const auto requestedFirst = std::max<std::int64_t>(
             1, centre - static_cast<std::int64_t>(radius));
         const auto first = std::max(requestedFirst, minAllowedMark);
-        // The right interpolation tap must already have been written. The
-        // causal limit is inclusive, so a candidate peak may be at most one
-        // sample earlier than it.
-        const auto last = std::min(centre + static_cast<std::int64_t>(radius),
-                                   causalRightLimit - 1);
+        // Tracking is intentionally asymmetric: retain the full historical
+        // left search for phase tolerance, but limit right-side lookahead so
+        // a confirmed epoch is available to the grain scheduler sooner.
+        // The right interpolation tap must already have been written.
+        const auto last = std::min(
+            centre + static_cast<std::int64_t>(effectiveRightRadius),
+            causalRightLimit - 1);
         const auto maximumSearchWidth = static_cast<std::int64_t>(std::ceil(
             maximumSearchPeriods * sampleRate_ / static_cast<double>(minimumFrequencyHz))) + 4;
         if (last <= first || last - first > maximumSearchWidth)
@@ -1203,6 +1208,16 @@ private:
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         const int radius = coldAcquisition ? acquisitionRadius
             : (confirmationPhase ? confirmationRadius : trackingRadius);
+        // Once six independent waveform intervals establish phase lock, the
+        // next epoch need not wait for a symmetric +0.12P search window to
+        // become resident. Keep the broad left tolerance, but cap causal
+        // lookahead at 1% of a period (at least four samples). This recovers
+        // source-mark age without changing the declared host delay or grain
+        // support. Cold acquisition and six-interval confirmation retain
+        // their complete symmetric windows.
+        const int searchRightRadius = waveformPeriodLocked
+            ? std::max(4, static_cast<int>(std::ceil(0.01 * activeSearchPeriod)))
+            : radius;
         const double timingSigmaFraction = waveformPeriodLocked ? 0.08 : 0.16;
         const bool useTimingWeight = !coldAcquisition;
 
@@ -1238,7 +1253,7 @@ private:
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
-            expectedCentre + static_cast<std::int64_t>(radius) + 1;
+            expectedCentre + static_cast<std::int64_t>(searchRightRadius) + 1;
         // Cold acquisition has no reliable phase anchor; confirmation and
         // locked tracking retain a timing preference, with a wider sigma until
         // the independent six-interval waveform lock is complete.
@@ -1261,7 +1276,8 @@ private:
         double detectedEpoch = 0.0;
         if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
-                               oldestInputSample, detectedEpoch))
+                               oldestInputSample, detectedEpoch, 1.05,
+                               searchRightRadius))
         {
             // A partial right-hand window is not a miss; retain its expected
             // phase until the interpolation guard becomes causally available.
