@@ -187,3 +187,20 @@ The engine also maintains bounded Welford statistics for source-mark hop separat
 - No production scheduling, OLA window, latency, host PDC, or GUI behavior was changed by these telemetry commits.
 - The two-cursor proposal is a candidate model, not yet a proved correction. Meta must prove its slip policy, source-cycle phase continuity, and causal source availability before implementation.
 - CI/test measurements remain NOT RUN until workflow results are returned. No measured offsets, cycle errors, overlap weights, group delay, or formant results are asserted here.
+
+
+### E. Diagnostic coverage update
+
+The diagnostic test now runs four deterministic cases in the same registered test:
+
+- 44.1 kHz, 46.2493 Hz, Extended preparation (45 Hz minimum);
+- 48 kHz, 46.2493 Hz, Extended preparation;
+- 44.1 kHz, 105 Hz, Live Vocal preparation (105 Hz minimum);
+- 48 kHz, 105 Hz, Live Vocal preparation.
+
+It retains detector epoch history from warm-up, then computes each accepted source mark's nearest-epoch error on the test thread against that independent captured history. The test separately checks the synthesis-mark sequence, actual rounded output centres/starts/ends, adjacent output-window intersection, and measured minimum accumulated OLA weight in each actual overlap. It requires more than ten accepted grains and prints the first twenty records.
+
+**Current latest test commit:** `8789d4e07de536818659b686d91f375ab48ed6a9`.  
+**Current latest engine commit:** `78a21cdba9235fb1606e10b9483c12bbada786ef`.
+
+No CI run has yet been returned for these commits by the GitHub workflow-run lookup. Therefore every numerical diagnostic and every test outcome remains **NOT RUN**. Do not infer success from the presence of assertions.
