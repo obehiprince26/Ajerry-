@@ -127,3 +127,63 @@ Return:
 6. A final verdict: APPROVE, APPROVE WITH CORRECTIONS, or REJECT.
 
 **Important:** The current commits add measurement capability only. They are not the DSP fix and are not evidence that the 0.785 envelope-correlation failure has been corrected.
+
+
+---
+
+## Addendum — independent timeline telemetry committed; production mapping remains HELD
+
+**Source revision:** `main` after telemetry commits `d7a35d6198479b3e44cb74276e69327043ae7e4e` and `8926e6e94984ea3daf9eae1faeb252b032b744c9`.  
+**Test revision:** `b2ba1089e72a9a6415bb59042ee24695ab1b1481`.  
+**No production source-selection change was made.**
+
+### A. Actual scheduleGrain caller table
+
+Inspection of the current engine source finds one production call site (excluding the function definition):
+
+| Path | Calls scheduleGrain? | Source mark | Synthesis centre |
+|---|---:|---|---|
+| First anchor detection | No | Stores `detectedEpoch` in source-mark state and initializes `nextSynthesisSourceTime_` | None |
+| Reacquisition observations 1–5 | No | Updates confirmed previous/latest detected epochs | None |
+| Sixth observation / lock completion | No | Re-anchors synthesis cursor to `latestSourceMark_` | None |
+| Production scheduler | Yes — only call site | `selectSourceMarkForSynthesisEpoch(nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_)` | `nextSynthesisSourceTime_ + latencySamples_` |
+| Other callers | None found | — | — |
+
+The production call is at the current engine line approximately 1264; the function definition is approximately 1699. Re-fetch line numbers after subsequent edits.
+
+### B. Cursor assignment audit
+
+The current source contains these distinct cursor operations; do not summarize them as only three assignments:
+
+- Anchor initialization: `nextSynthesisSourceTime_ = detectedEpoch`.
+- Lock completion: `nextSynthesisSourceTime_ = latestSourceMark_`.
+- Cold-acquisition / stale-cursor recovery: `nextSynthesisSourceTime_ = latestSourceMark_` (two separate recovery sites).
+- Deadline catch-up: increments by `boundedSynthesisPeriod`.
+- Startup deferral: increments by `boundedSynthesisPeriod`.
+- Accepted production grain: increments in `commitGrainDecision()` by the passed synthesis period.
+
+These are separate state transitions and must be assessed individually before proposing a second cursor.
+
+### C. Independent telemetry now recorded
+
+For each accepted grain, the fixed 1,024-entry trace now independently records:
+
+- source mark passed to `scheduleGrain()`;
+- synthesis mark `synthesisCentre - latencySamples_`;
+- source-to-synthesis offset;
+- rounded output centre, output start, and exclusive output end;
+- grain half-length;
+- distance from the selected source mark to the nearer of the two confirmed waveform epochs retained by the detector;
+- minimum accumulated OLA weight over the actual intersection with the preceding accepted output window.
+
+The engine also maintains bounded Welford statistics for source-mark hop separately from synthesis-centre hop. The test checks source-cycle proximity independently, verifies actual rounded output boundaries, checks consecutive output-window intersection, and prints the first 20 source/synthesis/offset/error/OLA records from the test thread.
+
+**Interpretation caveat:** the current source-cycle-error metric is proximity to the detector's two retained confirmed epochs, not a full historical nearest-epoch search. It is an independent check of the current two-candidate selector, not a universal source-phase proof. A stronger source-cycle phase metric may require retaining a bounded epoch history or generating an independent reference epoch sequence in the test.
+
+### D. Current review boundary
+
+- `sourceMark = nextSynthesisSourceTime_` is NOT implemented.
+- The proposed `sourceCursor_` plus controlled-slip model is NOT implemented.
+- No production scheduling, OLA window, latency, host PDC, or GUI behavior was changed by these telemetry commits.
+- The two-cursor proposal is a candidate model, not yet a proved correction. Meta must prove its slip policy, source-cycle phase continuity, and causal source availability before implementation.
+- CI/test measurements remain NOT RUN until workflow results are returned. No measured offsets, cycle errors, overlap weights, group delay, or formant results are asserted here.
