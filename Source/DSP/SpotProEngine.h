@@ -1133,14 +1133,42 @@ private:
             // extract from the nearest *observed* waveform epoch. This avoids
             // reading a fractional-cycle-shifted source window while retaining
             // causal source taps and the same declared output timeline.
-            const double selectedSourceMark = selectSourceMarkForSynthesisEpoch(
+            double selectedSourceMark = selectSourceMarkForSynthesisEpoch(
                 nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
+
+            // A synthesis cursor can remain close to the previous observed
+            // epoch while the newest observed epoch is already available. The
+            // nearest-mark choice is phase-safe, but using that old mark can
+            // make source age + grain lookback exceed the fixed host delay.
+            // In that case, re-anchor to the newest *observed* epoch only when
+            // its complete source span is resident within the declared delay
+            // and its corresponding OLA window is still in the future. This
+            // discards stale synthesis time rather than emitting wet audio
+            // whose source is older than the latency-matched dry path.
+            const int halfLength = computePreparedGrainHalfLength(grainPeriod);
+            const double maximumSourceMarkAge =
+                static_cast<double>(latencySamples_)
+                - 2.0 * static_cast<double>(halfLength);
+            if (static_cast<double>(sampleClock_) - selectedSourceMark
+                    > maximumSourceMarkAge
+                && static_cast<double>(sampleClock_) - latestSourceMark_
+                    <= maximumSourceMarkAge)
+            {
+                const auto latestCandidateCentre =
+                    static_cast<std::int64_t>(std::llround(
+                        latestSourceMark_ + static_cast<double>(latencySamples_)
+                        - static_cast<double>(halfLength)));
+                if (latestCandidateCentre - halfLength >= outputClock_)
+                {
+                    nextSynthesisSourceTime_ = latestSourceMark_;
+                    selectedSourceMark = latestSourceMark_;
+                }
+            }
 
             // Defer only a source span that begins before stream sample zero.
             // Use the exact shared half-length calculation and source-start
             // expression used by scheduleGrain(); genuine ring expiry after
             // the stream has advanced remains the validator's responsibility.
-            const int halfLength = computePreparedGrainHalfLength(grainPeriod);
             const double candidateSourceStart =
                 selectedSourceMark - 2.0 * static_cast<double>(halfLength);
             const auto minReadIndex =
