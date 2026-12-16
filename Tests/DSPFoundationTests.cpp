@@ -597,8 +597,17 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
                 phase -= 2.0 * 3.14159265358979323846;
 
             block.setSample(0, 0, input);
-            engine.processBlock(block, inputHz, 0.99f, true,
-                                100.0f, 100.0f, 0, 0, false);
+            // Measure the engine's fixed transport delay at unity pitch ratio.
+        // The previous fixed C-major target intentionally pitch-shifted several
+        // carriers in this sweep, so their amplitude-modulation envelope was not
+        // a valid constant-delay reference for the host PDC assertion.
+        const int nearestMidi = static_cast<int>(std::lround(
+            69.0 + 12.0 * std::log2(static_cast<double>(inputHz) / 440.0)));
+        const int matchingRoot = (nearestMidi % 12 + 12) % 12;
+        CHECK(std::abs(Engine::computeTargetCents(
+            inputHz, matchingRoot, 0)) < 0.01f);
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, matchingRoot, 0, false);
 
             const float output = block.getSample(0, 0);
             CHECK(std::isfinite(output));
@@ -923,6 +932,12 @@ void testSpotEmpiricalWetGroupDelay()
         }
 
         CHECK(bestLag >= 0);
+        if (std::abs(bestLag - declaredLatency) > 128 || bestScore <= 0.85)
+            std::cerr << "SPOT EMPIRICAL GROUP DELAY: sampleRate=" << sampleRate
+                      << " inputHz=" << inputHz
+                      << " measuredLag=" << bestLag
+                      << " declaredLatency=" << declaredLatency
+                      << " correlation=" << bestScore << '\\n';
         CHECK(std::abs(bestLag - declaredLatency) <= 128);
         CHECK(bestScore > 0.85);
     }
