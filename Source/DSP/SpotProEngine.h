@@ -131,10 +131,10 @@ public:
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
         // Live Vocal (105 Hz) uses a shorter, still-overlapped Hann support:
-        // H = ceil(0.515P). Adjacent one-period synthesis grains overlap by
-        // at least 0.03P; the Hann weight remains above kWetThreshold. The
-        // source mark is at most two confirmation radii plus causal guards
-        // old (0.5P + 6), so the fixed budget is 1.53P + 8.
+        // H = ceil(0.515P). The edge-tapered plateau window makes the
+        // minimum one-period overlap complementary. The fixed latency
+        // budget remains a candidate bound and must be checked against
+        // measured cold-acquisition and scheduling requirements.
         // Extended mode retains the established 0.75P support and 2P + 8
         // latency envelope; its low-F0 behaviour is deliberately unchanged.
         const bool liveVocalPrepared = preparedMinimumFrequencyHz_ >= 104.99f;
@@ -1518,7 +1518,7 @@ private:
             synthesisCentre - static_cast<double>(halfLength)));
 
         // Use the same authoritative validator as the scheduler contract.
-        // outputEnd is exclusive; the Hann loop writes through +halfLength.
+        // outputEnd is exclusive; the window loop writes through +halfLength.
         const double sourceStart = sourceMark - 2.0 * static_cast<double>(halfLength);
         const double sourceEnd = sourceMark;
         const auto outputStart = outputCentre - halfLength;
