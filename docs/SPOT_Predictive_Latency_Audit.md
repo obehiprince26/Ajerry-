@@ -136,3 +136,17 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - Added `testGateListenSampleRateConversionBounds()` for normal 44.1/48 kHz values, zero/negative rates, NaN, infinity, and oversized rates.
 - Transport changes were committed on `main` in the preceding transport-boundary update; GATE rate conversion changes committed as `23e9096ac7ba0ba29c4086640386c59a0049acfa` and its regression as `68240a3be409ec652cadfc92f374744017adad34`.
 - Source-level checks only; compilation and test execution remain NOT VERIFIED. No GUI, CMake, Catch2 configuration, host latency, or DSP signal-chain changes were made. Continue with the next small DSP utility/worker checks; run full build and CTest only once at final validation.
+
+
+## Work-session engineering checkpoint — 2026-12-16 (prepared-range latency)
+
+### Implemented on main
+- SPOT preparation now accepts the selected minimum-F0 boundary and calculates its fixed host latency from that prepared range, instead of always reserving the 45 Hz Extended range.
+- Live Vocal (105 Hz) therefore uses the existing causal latency formula at its actual prepared period. At 48 kHz this is approximately 1,257 samples / 26.2 ms; at 44.1 kHz it is approximately 1,154 samples / 26.2 ms. This is a genuine reduction from the former approximately 61 ms configuration, but it is not yet the 10–15 ms target.
+- Extended (45 Hz) retains the original approximately 61 ms latency.
+- Runtime range automation is constrained by the prepared minimum-F0 envelope. Switching from Live Vocal to a wider, lower-F0 Extended range while processing is active is deferred until the host prepares the processor again; this prevents the engine from accepting lower pitches than its reported PDC can safely support. No audio-thread host-latency changes are made.
+- Updated the range regression to verify Live Vocal and Extended latency calculations and the runtime widening guard.
+
+### Not yet verified
+- These changes are source-level only in this checkpoint. No compilation, CTest execution, host PDC test, or DAW test is claimed.
+- The current 26.2 ms Live Vocal result is an intermediate safe reduction, not the final low-latency target. Further look-ahead reduction requires a separate causal proof for acquisition timing, grain support, OLA coverage under correction transitions, and measured wet group delay.
