@@ -95,6 +95,14 @@ public:
             return std::sqrt(std::max(0.0, variance));
         }
 
+        double sourceMarkHopStdDev() const noexcept
+        {
+            if (acceptedGrains < 3)
+                return 0.0;
+            const double count = static_cast<double>(acceptedGrains - 1);
+            return std::sqrt(std::max(0.0, m2SourceMarkHop / (count - 1.0)));
+        }
+
         double synthesisHopStdDev() const noexcept
         {
             // There is one fewer hop observation than accepted grains.
