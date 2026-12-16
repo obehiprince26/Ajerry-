@@ -4361,6 +4361,68 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
     Access::attachTelemetry(engine, nullptr);
 }
 
+
+template <double sampleRate>
+void testSpotLiveVocalMinimumF0LatencyBound()
+{
+    constexpr int blockSize = 128;
+    constexpr float inputHz = 105.0f;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 1.4);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.6);
+
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    Engine engine;
+    engine.prepare(sampleRate, blockSize, 105.0);
+    CHECK(engine.getMinimumFrequencyHz() == 105.0f);
+
+    Engine::TestTelemetry telemetry;
+    std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    telemetry.capturedWetAvailable = &wetAvailable;
+    Access::attachTelemetry(engine, &telemetry);
+
+    juce::AudioBuffer<float> block(1, blockSize);
+    double phase = 0.0;
+    bool warmupCleared = false;
+    for (int offset = 0; offset < totalSamples; offset += blockSize)
+    {
+        const int count = std::min(blockSize, totalSamples - offset);
+        for (int i = 0; i < count; ++i)
+        {
+            block.setSample(0, i, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+        if (count < blockSize)
+            block.clear(0, count, blockSize - count);
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+        // Chromatic mode keeps the 105 Hz boundary tone on its measured pitch
+        // class while exercising the maximum prepared source/grain period.
+        engine.processBlock(block, inputHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 2, false);
+    }
+
+    CHECK(warmupCleared);
+    const std::size_t captured = telemetry.capturedFrameCount;
+    CHECK(!telemetry.captureOverflow);
+    CHECK(captured >= static_cast<std::size_t>(sampleRate * 0.6));
+    CHECK(telemetry.wetOutputSamples == captured);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.maximumRequiredLatencySamples > 0);
+    CHECK(telemetry.maximumRequiredLatencySamples <= engine.getLatencySamples());
+    CHECK(telemetry.schedulerDeadlineSkips == 0);
+    for (std::size_t i = 0; i < captured; ++i)
+        CHECK(wetAvailable[i] == 1u);
+    Access::attachTelemetry(engine, nullptr);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -4456,6 +4518,8 @@ int main()
     testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>();
     testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate441>();
     testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate48>();
+    testSpotLiveVocalMinimumF0LatencyBound<rate441>();
+    testSpotLiveVocalMinimumF0LatencyBound<rate48>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
     testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
     testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
