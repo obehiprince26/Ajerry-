@@ -782,6 +782,27 @@ void testSpotEmpiricalWetGroupDelay()
 
         CHECK(warmupCleared);
         CHECK(warmupStartSample >= warmupSamples);
+        if (telemetry.schedulerDeadlineSkips > 0 || telemetry.voicedDryFallbacks > 0)
+        {
+            std::cerr << "SPOT EMPIRICAL SCHEDULER TRACE " << sampleRate
+                      << " Hz / " << inputHz << " Hz: skips="
+                      << telemetry.schedulerDeadlineSkips
+                      << ", lastSkipCount=" << telemetry.lastDeadlineSkipCount
+                      << ", sampleClock=" << telemetry.lastDeadlineSkipSampleClock
+                      << ", outputClock=" << telemetry.lastDeadlineSkipOutputClock
+                      << ", sourceCursor=" << telemetry.lastDeadlineSkipSourceCursor
+                      << ", latestSource=" << telemetry.lastDeadlineSkipLatestSourceMark
+                      << ", period=" << telemetry.lastDeadlineSkipPeriod
+                      << ", half=" << telemetry.lastDeadlineSkipHalfLength
+                      << ", candidateStart=" << telemetry.lastDeadlineSkipOutputStart
+                      << ", candidateCentre=" << telemetry.lastDeadlineSkipCandidateCentre
+                      << ", fallbacks=" << telemetry.voicedDryFallbacks
+                      << ", accepted=" << telemetry.acceptedGrains
+                      << ", epochMisses=" << telemetry.epochMisses
+                      << ", reacquisition=" << telemetry.currentReacquisitionObservations
+                      << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                      << ", declaredLatency=" << declaredLatency << '\\n';
+        }
         const auto expectedCapturedFrames =
             static_cast<std::size_t>(totalSamples - warmupStartSample);
         CHECK(!telemetry.captureOverflow);
