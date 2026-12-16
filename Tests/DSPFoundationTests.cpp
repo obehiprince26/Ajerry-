@@ -1438,6 +1438,42 @@ void testSpotTelemetrySteadyStateVoicedTone()
     CHECK(telemetry.rejectedTooLate == 0);
     CHECK(telemetry.rejectedOutOfRange == 0);
     CHECK(telemetry.voicedDryFallbacks == 0);
+
+    // Timing instrumentation is diagnostic only: this test deliberately does
+    // not require zero source-to-synthesis offset or a particular PSOLA mapping.
+    // Source marks and output synthesis centres are different timelines.
+    CHECK(telemetry.acceptedGrains > 2);
+    CHECK(telemetry.acceptedOutputTraceCount
+          == std::min<std::uint64_t>(telemetry.acceptedGrains, 1024));
+    CHECK(std::isfinite(telemetry.minimumSourceToSynthesisOffset));
+    CHECK(std::isfinite(telemetry.maximumSourceToSynthesisOffset));
+    CHECK(std::isfinite(telemetry.meanSourceToSynthesisOffset));
+    CHECK(std::isfinite(telemetry.sourceToSynthesisOffsetStdDev()));
+    CHECK(std::isfinite(telemetry.minimumSynthesisHop));
+    CHECK(std::isfinite(telemetry.maximumSynthesisHop));
+    CHECK(std::isfinite(telemetry.meanSynthesisHop));
+    CHECK(std::isfinite(telemetry.synthesisHopStdDev()));
+    CHECK(telemetry.maximumSourceToSynthesisOffset
+          >= telemetry.minimumSourceToSynthesisOffset);
+    CHECK(telemetry.maximumSynthesisHop >= telemetry.minimumSynthesisHop);
+
+    std::cout << "SPOT TIMING STATS " << sampleRate << " Hz / " << inputHz
+              << " Hz: accepted=" << telemetry.acceptedGrains
+              << ", offset[min=" << telemetry.minimumSourceToSynthesisOffset
+              << ", max=" << telemetry.maximumSourceToSynthesisOffset
+              << ", mean=" << telemetry.meanSourceToSynthesisOffset
+              << ", sd=" << telemetry.sourceToSynthesisOffsetStdDev()
+              << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
+              << ", max=" << telemetry.maximumSynthesisHop
+              << ", mean=" << telemetry.meanSynthesisHop
+              << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
+    const auto traceCount = std::min<std::uint64_t>(
+        telemetry.acceptedGrains, telemetry.acceptedSourceToSynthesisOffsets.size());
+    std::cout << "SPOT FIRST OFFSETS";
+    for (std::size_t i = 0; i < std::min<std::uint64_t>(20, traceCount); ++i)
+        std::cout << " [" << i << ':' << telemetry.acceptedSourceToSynthesisOffsets[i]
+                  << ", synthesis=" << telemetry.acceptedSynthesisTimes[i] << ']';
+    std::cout << '\\n';
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
