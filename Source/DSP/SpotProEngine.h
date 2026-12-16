@@ -1323,7 +1323,7 @@ private:
             {
                 const auto halfLengthForDeadline =
                     computeGrainHalfLength(grainPeriod, inputRingSize_);
-                const auto unlatencedOutputCentre = static_cast<std::int64_t>(
+                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(
                     std::llround(nextSynthesisSourceTime_
                                  - static_cast<double>(halfLengthForDeadline)));
                 const auto requiredLatency = outputClock_ - unlatencedOutputCentre
