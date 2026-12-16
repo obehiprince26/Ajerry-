@@ -2500,7 +2500,7 @@ void testSpotFixedLatency()
     ajerry::dsp::SpotProEngine engine;
     engine.prepare(sampleRate, blockSize);
     const double minimumPeriod = sampleRate / 45.0;
-    const int expectedLatency = static_cast<int>(std::ceil(2.0 * minimumPeriod + 8.0));
+    const int expectedLatency = static_cast<int>(std::ceil(2.5 * minimumPeriod + 8.0));
     CHECK(engine.getLatencySamples() == expectedLatency);
 
     juce::AudioBuffer<float> block(2, blockSize);
@@ -4203,7 +4203,7 @@ void testSpotEnginePreparedRangeControlsLatencyEnvelope()
 
     engine.prepare(rate48, 128, 45.0);
     const double extendedPeriod = rate48 / 45.0;
-    const int extendedLatency = static_cast<int>(std::ceil(2.0 * extendedPeriod + 8.0));
+    const int extendedLatency = static_cast<int>(std::ceil(2.5 * extendedPeriod + 8.0));
     CHECK(engine.getLatencySamples() == extendedLatency);
     CHECK(engine.getLatencySamples() > liveLatency);
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
