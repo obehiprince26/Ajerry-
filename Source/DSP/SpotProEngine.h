@@ -44,6 +44,9 @@ public:
         std::uint64_t epochNotReady = 0;
         std::uint64_t epochDetections = 0;
         std::uint64_t epochMisses = 0;
+        std::uint64_t localPeriodicityRejects = 0;
+        std::int64_t firstLocalPeriodicityRejectSample = -1;
+        std::int64_t lastLocalPeriodicityRejectSample = -1;
         std::uint64_t acceptedGrains = 0;
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
@@ -409,6 +412,13 @@ public:
             }
             else
             {
+                if (voiced && telemetry_ != nullptr)
+                {
+                    ++telemetry_->localPeriodicityRejects;
+                    if (telemetry_->firstLocalPeriodicityRejectSample < 0)
+                        telemetry_->firstLocalPeriodicityRejectSample = sampleClock_;
+                    telemetry_->lastLocalPeriodicityRejectSample = sampleClock_;
+                }
                 // A waveform-level unvoiced decision invalidates predictor
                 // history as well as epoch continuity; stale pitch periods
                 // must not survive noise, silence, or a transient dropout.
