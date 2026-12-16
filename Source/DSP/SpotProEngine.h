@@ -1430,6 +1430,15 @@ private:
             }
             telemetry_->lastDetectedEpochSample = detectedEpoch;
             telemetry_->lastEpochDetectionSample = sampleClock_;
+            // Keep an independent trace of waveform epochs detected by the
+            // production acquisition/tracking path. This is not reconstructed
+            // from accepted source marks, so tests can compare the two streams.
+            if (telemetry_->detectedEpochTraceCount
+                < telemetry_->detectedEpochSamples.size())
+            {
+                telemetry_->detectedEpochSamples[
+                    telemetry_->detectedEpochTraceCount++] = detectedEpoch;
+            }
         }
 
         if (!haveSourceMark_)
@@ -1957,6 +1966,13 @@ private:
                 telemetry_->acceptedOutputCentres[traceIndex] = outputCentre;
                 telemetry_->acceptedOutputEnds[traceIndex] = outputEnd;
                 telemetry_->acceptedHalfLengths[traceIndex] = halfLength;
+                // Compare the independently passed source mark against the
+                // detector's two most recent confirmed waveform epochs.
+                // A zero error is meaningful only alongside this separate
+                // detector history; it is not inferred from the synthesis mark.
+                telemetry_->acceptedSourceCycleErrors[traceIndex] = std::min(
+                    std::abs(sourceMark - previousSourceMark_),
+                    std::abs(sourceMark - latestSourceMark_));
                 telemetry_->acceptedOverlapMinimumWeights[traceIndex] =
                     overlapMinimumWeight;
             }
