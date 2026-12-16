@@ -4402,8 +4402,8 @@ void testSpotLiveVocalMinimumF0LatencyBound()
             telemetry.reset();
             warmupCleared = true;
         }
-        // Chromatic mode keeps the 105 Hz boundary tone on its measured pitch
-        // class while exercising the maximum prepared source/grain period.
+        // Chromatic mode gives a deterministic nearest-semitone target while
+        // exercising the maximum prepared source/grain period at 105 Hz.
         engine.processBlock(block, inputHz, 0.99f, true,
                             100.0f, 100.0f, 0, 2, false);
     }
