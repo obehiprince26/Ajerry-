@@ -1236,16 +1236,15 @@ private:
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         const int radius = coldAcquisition ? acquisitionRadius
             : (confirmationPhase ? confirmationRadius : trackingRadius);
-        // Once six independent waveform intervals establish phase lock, the
-        // next epoch need not wait for a symmetric +0.12P search window to
-        // become resident. Keep the broad left tolerance, but cap causal
-        // lookahead at 1% of a period (at least four samples). This recovers
-        // source-mark age without changing the declared host delay or grain
-        // support. Cold acquisition and six-interval confirmation retain
-        // their complete symmetric windows.
-        const int searchRightRadius = waveformPeriodLocked
-            ? std::max(4, static_cast<int>(std::ceil(0.01 * activeSearchPeriod)))
-            : radius;
+        // Keep the locked epoch search symmetric. The previous 1%-period
+        // right-hand cap made the detector brittle when the vocal waveform's
+        // positive peak shifted with its amplitude envelope; a missed or
+        // displaced epoch creates an OLA hole even when the scheduler itself
+        // records no deadline skip. The measured Live Vocal source lookback
+        // is 417 samples against 651 declared, leaving room for the bounded
+        // tracking radius without increasing host latency. Cold acquisition,
+        // confirmation, and locked tracking all use their selected radius.
+        const int searchRightRadius = radius;
         const double timingSigmaFraction = waveformPeriodLocked ? 0.08 : 0.16;
         const bool useTimingWeight = !coldAcquisition;
 
