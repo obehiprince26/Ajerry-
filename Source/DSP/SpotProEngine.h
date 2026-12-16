@@ -130,15 +130,17 @@ public:
         inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
-        // outputClock_ advances in lockstep with sampleClock_. The first grain
-        // can be scheduled only after six confirmed waveform intervals; that
-        // final confirmation search uses radius <= 0.25P (plus integer guards).
-        // Grain half-length is <= ceil(0.75P), so 2H <= 1.5P + 2.
-        // The source mark is at most two confirmation radii plus the causal
-        // guard old: markAge <= 0.5P + 6. Together these bound L by 2P + 8.
-        // The synthesis period is clamped to the prepared maximum period, even
-        // at the defensive 0.5 pitch-ratio limit, so H cannot exceed 0.75P.
-        latencySamples_ = static_cast<int>(std::ceil(2.0 * minimumPeriod + 8.0));
+        // Live Vocal (105 Hz) uses a shorter, still-overlapped Hann support:
+        // H = ceil(0.515P). Adjacent one-period synthesis grains overlap by
+        // at least 0.03P; the Hann weight remains above kWetThreshold. The
+        // source mark is at most two confirmation radii plus causal guards
+        // old (0.5P + 6), so the fixed budget is 1.53P + 8.
+        // Extended mode retains the established 0.75P support and 2P + 8
+        // latency envelope; its low-F0 behaviour is deliberately unchanged.
+        const bool liveVocalPrepared = preparedMinimumFrequencyHz_ >= 104.99f;
+        const double grainSupportFraction = liveVocalPrepared ? 0.515 : 0.75;
+        const double latencyPeriods = 0.5 + 2.0 * grainSupportFraction;
+        latencySamples_ = static_cast<int>(std::ceil(latencyPeriods * minimumPeriod + 8.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
         {
@@ -550,10 +552,22 @@ private:
         OutOfRange
     };
 
-    static int computeGrainHalfLength(float period, int inputRingSize) noexcept
+    static int computeGrainHalfLength(float period, int inputRingSize,
+                                       float supportFraction = 0.75f) noexcept
     {
-        return std::clamp(static_cast<int>(std::ceil(period * 0.75f)), 8,
+        const float safeFraction = std::isfinite(supportFraction)
+            ? std::clamp(supportFraction, 0.5f, 0.75f) : 0.75f;
+        return std::clamp(static_cast<int>(std::ceil(period * safeFraction)), 8,
                           static_cast<int>(inputRingSize / 3));
+    }
+
+    int computePreparedGrainHalfLength(float period) const noexcept
+    {
+        // Keep Extended's 45 Hz support unchanged. Only prepared Live Vocal
+        // uses compact grains to meet the shorter fixed-latency budget.
+        const float supportFraction = preparedMinimumFrequencyHz_ >= 104.99f
+            ? 0.515f : 0.75f;
+        return computeGrainHalfLength(period, inputRingSize_, supportFraction);
     }
 
     static size_t ringIndex(std::int64_t absoluteSample, int size) noexcept
@@ -882,7 +896,7 @@ private:
         // by +lockedPeriod upon real peak arrival.
         double mappedSourceMark = synthesisTime - 2.0 * lockedPeriod;
 
-        const int halfLength = computeGrainHalfLength(period, inputRingSize_);
+        const int halfLength = computePreparedGrainHalfLength(period);
         const double span = 2.0 * static_cast<double>(halfLength);
         const double sourceStart = mappedSourceMark - span;
 
@@ -1253,7 +1267,7 @@ private:
             int skipped = 0;
             while (skipped < 4)
             {
-                const int candidateHalf = computeGrainHalfLength(grainPeriod, inputRingSize_);
+                const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
                 const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
                 const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
@@ -1298,7 +1312,7 @@ private:
             // Use the exact shared half-length calculation and source-start
             // expression used by scheduleGrain(); genuine ring expiry after
             // the stream has advanced remains the validator's responsibility.
-            const int halfLength = computeGrainHalfLength(grainPeriod, inputRingSize_);
+            const int halfLength = computePreparedGrainHalfLength(grainPeriod);
             const double candidateSourceStart =
                 selectedSourceMark - 2.0 * static_cast<double>(halfLength);
             const auto minReadIndex =
@@ -1495,11 +1509,10 @@ private:
             return GrainDecision::NotReady;
         }
 
-        const int halfLength = computeGrainHalfLength(period, inputRingSize_);
-        // A causal 1.5-period grain spans [epoch - 1.5P, epoch]. With
-        // synthesis hops near one period, adjacent grains overlap by 0.5P;
-        // OLA weight normalization maintains the overlap level without any
-        // future-source read.
+        const int halfLength = computePreparedGrainHalfLength(period);
+        // Grain support is selected by the prepared range. Live Vocal uses
+        // H=ceil(0.515P), leaving a 0.03P overlap at the maximum one-period
+        // synthesis hop; Extended retains H=ceil(0.75P). Both remain causal.
         const double sourceCentre = sourceMark - static_cast<double>(halfLength);
         const auto outputCentre = static_cast<std::int64_t>(std::llround(
             synthesisCentre - static_cast<double>(halfLength)));
