@@ -925,6 +925,16 @@ void testSpotEmpiricalWetGroupDelay()
         CHECK(std::isfinite(telemetry.minimumSourceToSynthesisOffset));
         CHECK(std::isfinite(telemetry.maximumSourceToSynthesisOffset));
         CHECK(std::isfinite(telemetry.lastSourceToSynthesisOffset));
+        const auto expectedTraceCount = static_cast<std::size_t>(
+            std::min<std::uint64_t>(telemetry.acceptedGrains,
+                telemetry.acceptedSourceToSynthesisOffsets.size()));
+        CHECK(telemetry.acceptedOutputTraceCount == expectedTraceCount);
+        std::cerr << "SPOT SOURCE/SYNTHESIS OFFSET TRACE " << sampleRate
+                  << " Hz / " << inputHz << " Hz:";
+        for (std::size_t trace = 0; trace < expectedTraceCount; ++trace)
+            std::cerr << " [" << trace << ':'
+                      << telemetry.acceptedSourceToSynthesisOffsets[trace] << ']';
+        std::cerr << '\\n';
 
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
