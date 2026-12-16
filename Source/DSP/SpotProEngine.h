@@ -47,6 +47,7 @@ public:
         std::uint64_t acceptedGrains = 0;
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
+        std::int64_t maximumRequiredLatencySamples = 0;
         std::uint64_t rejectedOutOfRange = 0;
         // Last hard grain rejection and exact bounds; POD-only test diagnostics.
         GrainRejectionReason lastHardRejectedGrainReason = GrainRejectionReason::None;
@@ -1310,6 +1311,25 @@ private:
                     static_cast<double>(boundedSynthesisPeriod);
                 ++startupDeferrals;
                 continue;
+            }
+
+            // Measure the actual scheduler-cursor deadline requirement, not a
+            // proxy based on the most recently detected waveform mark. Since
+            // latencySamples_ is an integer, llround(cursor + L - H) is
+            // llround(cursor - H) + L for this non-negative stream timeline.
+            // This records the minimum integer L that would put outputStart
+            // at or after outputClock_ for this exact candidate.
+            if (telemetry_ != nullptr)
+            {
+                const auto halfLengthForDeadline =
+                    computeGrainHalfLength(grainPeriod, inputRingSize_);
+                const auto unlatencedOutputCentre = static_cast<std::int64_t>(
+                    std::llround(nextSynthesisSourceTime_
+                                 - static_cast<double>(halfLengthForDeadline)));
+                const auto requiredLatency = outputClock_ - unlatencedOutputCentre
+                    + static_cast<std::int64_t>(halfLengthForDeadline);
+                telemetry_->maximumRequiredLatencySamples = std::max(
+                    telemetry_->maximumRequiredLatencySamples, requiredLatency);
             }
 
             const auto decision = scheduleGrain(
