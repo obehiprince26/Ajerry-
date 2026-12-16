@@ -77,13 +77,17 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     eqListenWorker.setSampleRate(activeSampleRate);
     eqListenWorker.resetSession();
     eqListenWorker.start();
-    spotProEngine.prepare(activeSampleRate, samplesPerBlock);
     const int initialSpotRange = spotRangeParam_ != nullptr
         ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
     const auto initialSpotMode = initialSpotRange == 1
         ? AjerryParameters::SpotRangeMode::Extended
         : AjerryParameters::SpotRangeMode::LiveVocal;
-    spotProEngine.setMinimumFrequencyHz(AjerryParameters::getSpotMinFrequencyHz(initialSpotMode));
+    // Prepare SPOT for the selected range so the host receives a truthful,
+    // range-specific latency. Switching to a wider (lower-F0) range while
+    // running is deferred until the next prepare/restart; the audio thread
+    // must never widen the accepted range underneath the current PDC value.
+    spotProEngine.prepare(activeSampleRate, samplesPerBlock,
+        AjerryParameters::getSpotMinFrequencyHz(initialSpotMode));
     setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
@@ -916,9 +920,9 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? static_cast<int>(spotScaleParameter->load(std::memory_order_relaxed)) : 0;
     const bool spotBypassed = spotBypassParameter != nullptr
         && spotBypassParameter->load(std::memory_order_relaxed) > 0.5f;
-    // Apply range automation on the audio thread. The engine setter only
-    // updates scalar tracking state and invalidates stale phase/OLA history;
-    // host latency remains the conservative 45 Hz prepared value.
+    // Apply range automation on the audio thread. The engine accepts changes
+    // within the prepared latency envelope; widening to a lower F0 is deferred
+    // until the host prepares the processor again.
     const int currentSpotRange = spotRangeParam_ != nullptr
         ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
     const auto currentSpotMode = currentSpotRange == 1
