@@ -4505,7 +4505,7 @@ void testSpotLiveVocalMinimumF0LatencyBound()
             warmupCleared = true;
         }
         // Inspect the actual OLA slot before each one-sample render. This
-        // catches narrow Hann-overlap troughs that wet/dry smoothing could hide.
+        // catches low-weight overlap troughs that wet/dry smoothing could hide.
         const float olaWeight = Access::nextOutputWeight(engine);
         if (offset >= warmupSamples + engine.getLatencySamples())
         {
