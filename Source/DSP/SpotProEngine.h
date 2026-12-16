@@ -1532,10 +1532,26 @@ private:
         if (extractionBounds != GrainDecision::Accepted)
             return extractionBounds;
 
+        // Use a flat-top window with a cosine edge taper whose width is
+        // the minimum overlap at a one-period synthesis hop. For equal
+        // adjacent hops, the two edge tapers are complementary (their weights
+        // sum to one); for shorter hops, the flat regions overlap instead of
+        // creating a narrow Hann trough. The scheduler passes max(source,
+        // synthesis) period, so the available support is never shorter than
+        // the synthesis hop.
+        const int edgeTaperSamples = std::max(
+            1, 2 * halfLength - static_cast<int>(std::ceil(period)));
         for (int offset = -halfLength; offset <= halfLength; ++offset)
         {
-            const float normalized = static_cast<float>(offset) / static_cast<float>(halfLength);
-            const float window = 0.5f + 0.5f * std::cos(juce::MathConstants<float>::pi * normalized);
+            const int distanceToEdge = halfLength - std::abs(offset);
+            const float taperPosition = std::clamp(
+                static_cast<float>(distanceToEdge)
+                    / static_cast<float>(edgeTaperSamples),
+                0.0f, 1.0f);
+            const float window = distanceToEdge >= edgeTaperSamples
+                ? 1.0f
+                : 0.5f - 0.5f * std::cos(
+                    juce::MathConstants<float>::pi * taperPosition);
             if (window <= 0.0f)
                 continue;
 
