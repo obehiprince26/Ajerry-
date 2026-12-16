@@ -1058,20 +1058,6 @@ private:
             while (skipped < 4)
             {
                 const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
-                // The synthesis cursor is an output-time coordinate, not
-                // necessarily an observed waveform epoch. Use the nearest
-                // confirmed source epoch for the causal lookback calculation;
-                // otherwise the scheduler budgets an extra fractional-cycle
-                // delay that scheduleGrain() does not need to read.
-                const double candidateSourceMark = selectSourceMarkForSynthesisEpoch(
-                    nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
-                const double candidateSourceStart = candidateSourceMark
-                    - 2.0 * static_cast<double>(candidateHalf);
-                const auto requiredLatency = static_cast<std::int64_t>(std::ceil(
-                    static_cast<double>(sampleClock_) - candidateSourceStart));
-                if (telemetry_ != nullptr)
-                    telemetry_->maximumRequiredLatencySamples = std::max(
-                        telemetry_->maximumRequiredLatencySamples, requiredLatency);
 
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
