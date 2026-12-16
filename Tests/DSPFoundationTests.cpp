@@ -1440,7 +1440,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
     // Timing instrumentation is diagnostic only: this test deliberately does
     // not require zero source-to-synthesis offset or a particular PSOLA mapping.
     // Source marks and output synthesis centres are different timelines.
-    CHECK(telemetry.acceptedGrains > 2);
+    CHECK(telemetry.acceptedGrains > 10);
     CHECK(telemetry.acceptedOutputTraceCount
           == std::min<std::uint64_t>(telemetry.acceptedGrains, 1024));
     CHECK(std::isfinite(telemetry.minimumSourceToSynthesisOffset));
