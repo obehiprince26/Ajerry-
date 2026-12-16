@@ -48,6 +48,10 @@ public:
         std::int64_t firstLocalPeriodicityRejectSample = -1;
         std::int64_t lastLocalPeriodicityRejectSample = -1;
         std::uint64_t acceptedGrains = 0;
+        // Fixed-capacity test trace of accepted OLA placement; written by index only.
+        std::array<std::int64_t, 1024> acceptedOutputStarts {};
+        std::array<double, 1024> acceptedSourceMarks {};
+        std::size_t acceptedOutputTraceCount = 0;
         std::uint64_t retriedNotReady = 0;
         std::uint64_t rejectedTooLate = 0;
         std::int64_t maximumRequiredLatencySamples = 0;
@@ -1738,6 +1742,12 @@ private:
                 telemetry_->firstAcceptedOutputStart = outputStart;
             }
             ++telemetry_->acceptedGrains;
+            if (telemetry_->acceptedOutputTraceCount < telemetry_->acceptedOutputStarts.size())
+            {
+                const auto traceIndex = telemetry_->acceptedOutputTraceCount++;
+                telemetry_->acceptedOutputStarts[traceIndex] = outputStart;
+                telemetry_->acceptedSourceMarks[traceIndex] = sourceMark;
+            }
         }
         return GrainDecision::Accepted;
     }
