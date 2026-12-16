@@ -116,15 +116,21 @@ public:
     static constexpr float maximumFrequencyHz = 1000.0f;
     static constexpr float kWetThreshold = 1.0e-5f;
 
-    void prepare(double sampleRate, int /*maxBlockSize*/)
+    void prepare(double sampleRate, int /*maxBlockSize*/,
+                 double preparedMinimumFrequencyHz = minimumFrequencyHz)
     {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(8000.0, sampleRate) : 44100.0;
+        preparedMinimumFrequencyHz_ = static_cast<float>(std::clamp(
+            std::isfinite(preparedMinimumFrequencyHz)
+                ? preparedMinimumFrequencyHz : static_cast<double>(minimumFrequencyHz),
+            static_cast<double>(minimumFrequencyHz), 200.0));
+        minimumFrequencyHz_ = preparedMinimumFrequencyHz_;
         inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         // The 1.5-period, past-only grains need their full source span plus
         // the epoch-search uncertainty before the output window can begin safely.
         // Keep a small interpolation/rounding margin at the 45 Hz lower boundary.
-        const double minimumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz);
+        const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
         const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
         // A 1.5-period past-only grain preserves 50% overlap at a one-period
         // synthesis hop. Include the complete epoch-search uncertainty.
@@ -195,14 +201,15 @@ public:
 
     int getLatencySamples() const noexcept { return latencySamples_; }
 
-    // Range selection changes the accepted lower F0 boundary only. The host
-    // latency remains prepared for the full 45 Hz range, so automation never
-    // changes plugin delay compensation from the real-time audio callback.
+    // The prepared range defines the host-reported latency for this processing
+    // configuration. A request to widen below that boundary is deferred until
+    // the host prepares the processor again; never accept a lower F0 than the
+    // currently reported latency can safely support.
     void setMinimumFrequencyHz(double minimumHz) noexcept
     {
         const float selected = static_cast<float>(std::clamp(
-            std::isfinite(minimumHz) ? minimumHz : static_cast<double>(minimumFrequencyHz),
-            static_cast<double>(minimumFrequencyHz), 200.0));
+            std::isfinite(minimumHz) ? minimumHz : static_cast<double>(preparedMinimumFrequencyHz_),
+            static_cast<double>(preparedMinimumFrequencyHz_), 200.0));
         if (std::abs(selected - minimumFrequencyHz_) <= 0.01f)
             return;
         minimumFrequencyHz_ = selected;
@@ -1553,6 +1560,7 @@ private:
 
     double sampleRate_ = 44100.0;
     float minimumFrequencyHz_ = minimumFrequencyHz;
+    float preparedMinimumFrequencyHz_ = minimumFrequencyHz;
     int inputRingSize_ = 0;
     int outputRingSize_ = 0;
     int latencySamples_ = 0;
