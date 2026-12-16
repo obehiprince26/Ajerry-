@@ -936,7 +936,7 @@ void testSpotEmpiricalWetGroupDelay()
         {
             const int minimumTwelveMs = static_cast<int>(std::ceil(sampleRate * 0.012));
             const int maximumFifteenMs = static_cast<int>(std::floor(sampleRate * 0.015));
-            const double measuredDelayMs = toMs(static_cast<double>(bestLag));
+            const double measuredDelayMs = 1000.0 * static_cast<double>(bestLag) / sampleRate;
             std::cout << "SPOT LIVE VOCAL EMPIRICAL GROUP DELAY " << sampleRate
                       << " Hz / " << inputHz << " Hz: measured=" << bestLag
                       << " samples (" << measuredDelayMs << " ms), declared="
