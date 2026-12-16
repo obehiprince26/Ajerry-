@@ -1456,6 +1456,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
           >= telemetry.minimumSourceToSynthesisOffset);
     CHECK(telemetry.maximumSynthesisHop >= telemetry.minimumSynthesisHop);
     CHECK(telemetry.maximumSourceMarkHop >= telemetry.minimumSourceMarkHop);
+    CHECK(std::isfinite(telemetry.sourceMarkHopStdDev()));
     CHECK(telemetry.acceptedOutputTraceCount > 2);
 
     const auto traceCount = telemetry.acceptedOutputTraceCount;
@@ -1476,6 +1477,8 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                   >= telemetry.acceptedOutputStarts[i]);
             CHECK(telemetry.acceptedSynthesisTimes[i]
                   > telemetry.acceptedSynthesisTimes[i - 1]);
+            CHECK(std::isfinite(telemetry.acceptedOverlapMinimumWeights[i]));
+            CHECK(telemetry.acceptedOverlapMinimumWeights[i] > 0.0);
         }
     }
 
@@ -1488,6 +1491,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
               << "], sourceHop[min=" << telemetry.minimumSourceMarkHop
               << ", max=" << telemetry.maximumSourceMarkHop
               << ", mean=" << telemetry.meanSourceMarkHop
+              << ", sd=" << telemetry.sourceMarkHopStdDev()
               << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
               << ", max=" << telemetry.maximumSynthesisHop
               << ", mean=" << telemetry.meanSynthesisHop
