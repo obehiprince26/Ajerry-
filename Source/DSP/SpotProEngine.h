@@ -1044,8 +1044,14 @@ private:
         // jump between analysis frames; using it here moves the causal OLA
         // window boundary independently of nextSynthesisSourceTime_, creating
         // uncovered output intervals even when every grain is accepted.
-        const double boundedPeriod = std::clamp(static_cast<double>(sourcePeriod_),
-                                                minimumPeriod, maximumPeriod);
+        // Confirmed waveform epochs define source-cycle support. The
+        // slew-limited pitch-tracker period can lag during F0 acquisition or
+        // octave correction; using it alone can make early grains too short
+        // for the observed source cycle and leave uncovered OLA intervals.
+        const float confirmedSourcePeriod = epochPeriodPredictor_.hasPrediction(6)
+            ? epochPeriodPredictor_.value(sourcePeriod_) : sourcePeriod_;
+        const double boundedPeriod = std::clamp(
+            static_cast<double>(confirmedSourcePeriod), minimumPeriod, maximumPeriod);
         // Predictive scheduling may extend only two locked waveform periods
         // beyond the newest confirmed source mark.
         // The output hop grows during downward correction. Size the Hann
