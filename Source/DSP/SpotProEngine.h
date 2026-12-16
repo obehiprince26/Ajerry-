@@ -1326,7 +1326,7 @@ private:
                 const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(
                     std::llround(nextSynthesisSourceTime_
                                  - static_cast<double>(halfLengthForDeadline)));
-                const auto requiredLatency = outputClock_ - unlatencedOutputCentre
+                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
                     + static_cast<std::int64_t>(halfLengthForDeadline);
                 telemetry_->maximumRequiredLatencySamples = std::max(
                     telemetry_->maximumRequiredLatencySamples, requiredLatency);
