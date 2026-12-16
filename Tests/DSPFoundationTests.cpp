@@ -1015,7 +1015,6 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
     CHECK(telemetry.wetOutputSamples > 0);
 }
 
-template <double sampleRate>
 void testSpotWaveformEpochTracksLateAsymmetricPositiveLobe()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -1061,6 +1060,7 @@ void testSpotWaveformEpochTracksLateAsymmetricPositiveLobe()
     CHECK(std::abs(detectedEpoch - truePositiveCrossing) < 0.6);
 }
 
+template <double sampleRate>
 void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
 {
     using Engine = ajerry::dsp::SpotProEngine;
