@@ -164,7 +164,7 @@ For each grain:
 - The deadline is `outputStart >= outputClock_ == sampleClock_`.
 - Therefore the exact deadline inequality is (L \ge (sampleClock - synthesisCursor) + 2H).
 
-The first wet grain is not scheduled on the cold-acquisition anchor. It waits for six subsequent confirmed waveform intervals. The sixth interval is still in confirmation phase, whose search radius is at most (0.25P) (plus integer/measurement guards). The detected mark can be at most two such radii plus the causal guard behind the current sample clock. Combining that mark-age bound with (2H \le 1.5P + 2) gives a conservative requirement of approximately (L \ge 2P + 6) samples. The implementation now reserves (\lceil 2P + 8 \rceil), retaining additional rounding/interpolation margin.
+The detected mark can be at most two such radii plus the causal guard behind the current sample clock, giving mark age `<= 0.5P + 6` samples. Since `H <= ceil(0.75P)`, the grain span is `2H <= 1.5P + 2`. Together these give `L >= 2P + 8` samples. The implementation reserves `ceil(2P + 8)`; the integer allowances already include the confirmation-radius, interpolation, and rounding guards.
 
 ### Implemented on main
 
