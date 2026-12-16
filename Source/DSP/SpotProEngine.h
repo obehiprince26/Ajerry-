@@ -1058,10 +1058,17 @@ private:
             while (skipped < 4)
             {
                 const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
-                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
-                    nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
-                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
-                    + static_cast<std::int64_t>(candidateHalf);
+                // The synthesis cursor is an output-time coordinate, not
+                // necessarily an observed waveform epoch. Use the nearest
+                // confirmed source epoch for the causal lookback calculation;
+                // otherwise the scheduler budgets an extra fractional-cycle
+                // delay that scheduleGrain() does not need to read.
+                const double candidateSourceMark = selectSourceMarkForSynthesisEpoch(
+                    nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
+                const double candidateSourceStart = candidateSourceMark
+                    - 2.0 * static_cast<double>(candidateHalf);
+                const auto requiredLatency = static_cast<std::int64_t>(std::ceil(
+                    static_cast<double>(sampleClock_) - candidateSourceStart));
                 if (telemetry_ != nullptr)
                     telemetry_->maximumRequiredLatencySamples = std::max(
                         telemetry_->maximumRequiredLatencySamples, requiredLatency);
@@ -1129,12 +1136,12 @@ private:
                 break;
             }
 
-            // The loop condition guarantees this synthesis epoch is not
-            // ahead of the newest confirmed source epoch. Keep the source and
-            // synthesis coordinates identical so the wet signal receives
-            // exactly the declared fixed latency, without speculative cycle
-            // lookback being added to the output timeline.
-            const double selectedSourceMark = nextSynthesisSourceTime_;
+            // Keep output timing on the corrected synthesis clock, but
+            // extract from the nearest *observed* waveform epoch. This avoids
+            // reading a fractional-cycle-shifted source window while retaining
+            // causal source taps and the same declared output timeline.
+            const double selectedSourceMark = selectSourceMarkForSynthesisEpoch(
+                nextSynthesisSourceTime_, previousSourceMark_, latestSourceMark_);
 
             // Defer only a source span that begins before stream sample zero.
             // Use the exact shared half-length calculation and source-start
