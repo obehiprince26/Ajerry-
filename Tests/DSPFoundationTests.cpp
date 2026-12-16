@@ -4065,6 +4065,12 @@ void testSpotEnginePreparedRangeControlsLatencyEnvelope()
     CHECK(engine.getLatencySamples() < static_cast<int>(rate48 * 0.030));
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
 
+    ajerry::dsp::SpotProEngine engine441;
+    engine441.prepare(rate441, 128, 105.0);
+    const double livePeriod441 = rate441 / 105.0;
+    CHECK(engine441.getLatencySamples()
+          == static_cast<int>(std::ceil(2.0 * livePeriod441 + 8.0)));
+
     // Runtime automation may narrow the range, but cannot widen below the
     // prepared PDC envelope. Extended mode takes effect after re-prepare.
     engine.setMinimumFrequencyHz(200.0);
