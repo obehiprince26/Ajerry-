@@ -808,7 +808,7 @@ void testSpotEmpiricalWetGroupDelay()
         // Preserve exact continuity diagnostics on failure so CI identifies
         // whether the dropout follows scheduler starvation, a missed deadline,
         // or a wet-availability hole. The zero-fallback assertion remains strict.
-        std::cout << "SPOT WET CONTINUITY " << sampleRate << " Hz / " << inputHz
+        std::cerr << "SPOT WET CONTINUITY " << sampleRate << " Hz / " << inputHz
                   << " Hz: fallbacks=" << telemetry.voicedDryFallbacks
                   << ", accepted=" << telemetry.acceptedGrains
                   << ", deadlineSkips=" << telemetry.schedulerDeadlineSkips
