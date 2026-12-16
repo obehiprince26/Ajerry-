@@ -1009,7 +1009,18 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
             const float current = block.getSample(0, i);
             CHECK(std::isfinite(current));
             if (offset + i > warmupSamples)
-                CHECK(std::abs(current - previousSample) < 0.25f);
+            {
+                const float discontinuity = std::abs(current - previousSample);
+                if (discontinuity >= 0.25f)
+                    std::cerr << "SPOT TRANSITION DISCONTINUITY: sampleRate=" << sampleRate
+                              << " sample=" << (offset + i)
+                              << " unvoiced=" << isUnvoicedSegment
+                              << " currentHz=" << currentHz
+                              << " current=" << current
+                              << " previous=" << previousSample
+                              << " delta=" << discontinuity << '\\n';
+                CHECK(discontinuity < 0.25f);
+            }
             previousSample = current;
         }
     }
