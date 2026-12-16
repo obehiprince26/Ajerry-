@@ -2302,13 +2302,23 @@ void testSpotWetAndDryShareReportedLatency()
     const int latency = engine.getLatencySamples();
     juce::AudioBuffer<float> block(1, blockSize);
     std::vector<float> input(static_cast<std::size_t>(totalSamples), 0.0f);
-    std::vector<float> output(static_cast<std::size_t>(totalSamples), 0.0f);
+    std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+    std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    Engine::TestTelemetry telemetry;
+    telemetry.capturedPureWet = &pureWet;
+    telemetry.capturedWetAvailable = &wetAvailable;
+    Access::attachTelemetry(engine, &telemetry);
+
     double phase = 0.0;
     int wetBlocks = 0;
     int comparedSamples = 0;
+    int wetComparedSamples = 0;
     double crossEnergy = 0.0;
     double inputEnergy = 0.0;
     double outputEnergy = 0.0;
+    double pureWetCrossEnergy = 0.0;
+    double pureWetInputEnergy = 0.0;
+    double pureWetOutputEnergy = 0.0;
 
     // A3 is in the A-major scale, so this exercises the wet PSOLA path at a
     // unity pitch ratio while retaining the exact same host-reported delay.
@@ -2347,6 +2357,15 @@ void testSpotWetAndDryShareReportedLatency()
                 inputEnergy += static_cast<double>(reference) * reference;
                 outputEnergy += static_cast<double>(value) * value;
                 ++comparedSamples;
+
+                if (wetAvailable[static_cast<std::size_t>(absolute)] == 1u)
+                {
+                    const double wet = pureWet[static_cast<std::size_t>(absolute)];
+                    pureWetCrossEnergy += wet * reference;
+                    pureWetInputEnergy += static_cast<double>(reference) * reference;
+                    pureWetOutputEnergy += wet * wet;
+                    ++wetComparedSamples;
+                }
             }
         }
     }
@@ -2357,6 +2376,17 @@ void testSpotWetAndDryShareReportedLatency()
     CHECK(normalizer > 1.0e-9);
     const double correlation = crossEnergy / normalizer;
     CHECK(correlation > 0.97);
+
+    const double pureWetNormalizer = std::sqrt(pureWetInputEnergy * pureWetOutputEnergy);
+    CHECK(telemetry.capturedFrameCount == static_cast<std::size_t>(totalSamples));
+    CHECK(!telemetry.captureOverflow);
+    CHECK(wetComparedSamples > static_cast<int>(sampleRate * 0.5));
+    CHECK(pureWetNormalizer > 1.0e-9);
+    const double pureWetCorrelation = pureWetCrossEnergy / pureWetNormalizer;
+    // Measure the pre-blend PSOLA signal independently: the wet grain output
+    // itself must share the host-reported delay, not merely the dry fallback.
+    CHECK(pureWetCorrelation > 0.97);
+    Access::attachTelemetry(engine, nullptr);
 }
 
 template <double sampleRate>
