@@ -762,6 +762,11 @@ void testSpotEmpiricalWetGroupDelay()
 
             if (!warmupCleared && offset >= warmupSamples)
             {
+                // Start the measurement from a genuinely cold Studio engine.
+                // Resetting telemetry alone left already-scheduled warmup OLA
+                // grains active, so wet output could precede the recorded
+                // firstAcceptedSample/firstWetOutputSample markers.
+                engine.reset();
                 telemetry.reset(); // Retains preallocated capture-buffer pointers.
                 warmupCleared = true;
                 warmupStartSample = offset;
@@ -784,9 +789,11 @@ void testSpotEmpiricalWetGroupDelay()
         // first accepted OLA grain then opens the existing 5 ms availability
         // crossfade. Treat that initial acquisition as a fade-in, not as a
         // missing-grain dropout; after the fade, wet coverage must be complete.
-        CHECK(telemetry.firstWetOutputSample >= warmupStartSample);
+        // engine.reset() restarts the sample/output clocks at the capture
+        // boundary, so this timestamp is already capture-relative.
+        CHECK(telemetry.firstWetOutputSample >= 0);
         const auto firstWetCaptureIndex = static_cast<std::size_t>(
-            telemetry.firstWetOutputSample - warmupStartSample);
+            telemetry.firstWetOutputSample);
         CHECK(firstWetCaptureIndex < expectedCapturedFrames);
         const auto wetFadeSamples = static_cast<std::size_t>(
             std::ceil(sampleRate * 0.005));
