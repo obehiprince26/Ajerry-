@@ -805,6 +805,18 @@ void testSpotEmpiricalWetGroupDelay()
             CHECK(telemetry.aboveMaximumPeriodRejections == 0);
             CHECK(telemetry.acceptedGrains > 0);
         }
+        // Preserve exact continuity diagnostics on failure so CI identifies
+        // whether the dropout follows scheduler starvation, a missed deadline,
+        // or a wet-availability hole. The zero-fallback assertion remains strict.
+        std::cout << "SPOT WET CONTINUITY " << sampleRate << " Hz / " << inputHz
+                  << " Hz: fallbacks=" << telemetry.voicedDryFallbacks
+                  << ", accepted=" << telemetry.acceptedGrains
+                  << ", deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                  << ", tooLate=" << telemetry.rejectedTooLate
+                  << ", outOfRange=" << telemetry.rejectedOutOfRange
+                  << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                  << ", firstAccepted=" << telemetry.firstAcceptedSample
+                  << ", firstWet=" << telemetry.firstWetOutputSample << "\\n";
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
         CHECK(telemetry.voicedDryFallbacks == 0);
