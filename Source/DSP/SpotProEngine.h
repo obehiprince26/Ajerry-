@@ -480,8 +480,12 @@ public:
                     {
                         if (hasWet && mix > 0.001f)
                             ++telemetry_->wetOutputSamples;
+                        // The initial acquisition interval is intentionally
+                        // latency-matched dry. Count only holes after wet output
+                        // has begun; those are genuine continuity regressions.
                         if (delayedInputTime >= 0
-                            && amount * active * voicedMix > 0.001f && !hasWet)
+                            && amount * active * voicedMix > 0.001f && !hasWet
+                            && telemetry_->firstWetOutputSample >= 0)
                             ++telemetry_->voicedDryFallbacks;
                     }
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
