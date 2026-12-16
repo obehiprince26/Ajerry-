@@ -848,6 +848,52 @@ void testSpotEmpiricalWetGroupDelay()
                   << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
                   << ", firstAccepted=" << telemetry.firstAcceptedSample
                   << ", firstWet=" << telemetry.firstWetOutputSample << "\\n";
+        // On a strict continuity failure, report contiguous missing-OLA
+        // ranges from the captured availability stream. This is diagnostic
+        // only: it does not alter the zero-fallback assertion or its threshold.
+        if (telemetry.voicedDryFallbacks > 0)
+        {
+            std::size_t missingWetFrames = 0;
+            std::size_t missingRuns = 0;
+            std::size_t gapStart = 0;
+            bool inGap = false;
+            for (std::size_t i = firstWetCaptureIndex; i < expectedCapturedFrames; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    ++missingWetFrames;
+                    if (!inGap)
+                    {
+                        gapStart = i;
+                        inGap = true;
+                    }
+                }
+                else if (inGap)
+                {
+                    if (missingRuns < 24)
+                        std::cerr << "SPOT OLA GAP " << sampleRate << " Hz / "
+                                  << inputHz << " Hz: [" << gapStart << ", " << i
+                                  << ") length=" << (i - gapStart) << '\\n';
+                    ++missingRuns;
+                    inGap = false;
+                }
+            }
+            if (inGap)
+            {
+                if (missingRuns < 24)
+                    std::cerr << "SPOT OLA GAP " << sampleRate << " Hz / "
+                              << inputHz << " Hz: [" << gapStart << ", "
+                              << expectedCapturedFrames << ") length="
+                              << (expectedCapturedFrames - gapStart) << '\\n';
+                ++missingRuns;
+            }
+            std::cerr << "SPOT OLA GAP SUMMARY " << sampleRate << " Hz / "
+                      << inputHz << " Hz: missingFrames=" << missingWetFrames
+                      << ", contiguousRuns=" << missingRuns
+                      << ", firstWet=" << firstWetCaptureIndex
+                      << ", stableWetStart=" << stableWetStart
+                      << ", captured=" << expectedCapturedFrames << '\\n';
+        }
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
         CHECK(telemetry.voicedDryFallbacks == 0);
