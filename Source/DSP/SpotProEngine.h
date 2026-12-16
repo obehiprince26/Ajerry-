@@ -1005,6 +1005,146 @@ private:
         expectedAnalysisMark_ = detectedEpoch + period;
     }
 
+    // Retry retained source epochs every audio sample. A newly detected
+    // epoch can be one interpolation tap short; waiting for the next waveform
+    // detection would make it a full period late despite the tap becoming
+    // resident on the following sample.
+    void scheduleAvailableGrains(float period, float synthesisPeriod) noexcept
+    {
+        const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
+        const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
+        const double boundedPeriod = std::clamp(static_cast<double>(period),
+                                                minimumPeriod, maximumPeriod);
+        // Predictive scheduling may extend only two locked waveform periods
+        // beyond the newest confirmed source mark.
+        // The output hop grows during downward correction. Size the Hann
+        // support from the larger of the source and synthesis periods so
+        // adjacent synthesis grains retain overlap. Cap it at the engine's
+        // 45 Hz design period so the past-only source span remains within the
+        // already-declared fixed-latency budget.
+        const float preparedMinPeriod = static_cast<float>(
+            sampleRate_ / static_cast<double>(maximumFrequencyHz));
+        const float preparedMaxPeriod = static_cast<float>(
+            sampleRate_ / static_cast<double>(minimumFrequencyHz_));
+        const float boundedSynthesisPeriod = std::clamp(
+            synthesisPeriod, preparedMinPeriod, preparedMaxPeriod);
+        const float grainPeriod = static_cast<float>(std::max(
+            boundedPeriod, static_cast<double>(boundedSynthesisPeriod)));
+
+        // Generate synthesis epochs at the corrected period. For upward
+        // correction a source grain can be reused; for downward correction
+        // some source epochs are skipped. Source grains themselves remain
+        // un-resampled, preserving their local spectral envelope.
+        int scheduled = 0;
+        // updatePitchMarksAndSchedule() runs once per input sample. Bound
+        // startup-only deferrals independently from accepted-grain scheduling.
+        int startupDeferrals = 0;
+        // Schedule only synthesis epochs whose source-time coordinate is
+        // already resident. Predicting up to two periods ahead maps those
+        // future epochs onto older source cycles and adds that lookback to the
+        // wet path on top of the declared PDC delay.
+        while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
+               && nextSynthesisSourceTime_ <= latestSourceMark_)
+        {
+            // If a correction jump makes a synthesis epoch too old to emit, skip
+            // that epoch rather than writing into already-consumed OLA memory.
+            // The bounded catch-up keeps processBlock deterministic.
+            int skipped = 0;
+            while (skipped < 4)
+            {
+                const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
+                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
+                    nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
+                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
+                    + static_cast<std::int64_t>(candidateHalf);
+                if (telemetry_ != nullptr)
+                    telemetry_->maximumRequiredLatencySamples = std::max(
+                        telemetry_->maximumRequiredLatencySamples, requiredLatency);
+
+                const auto candidateCentre = static_cast<std::int64_t>(std::llround(
+                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
+                    - static_cast<double>(candidateHalf)));
+                if (candidateCentre - candidateHalf >= outputClock_)
+                    break;
+
+                // Capture the candidate that actually missed its deadline,
+                // before advancing the synthesis cursor for bounded recovery.
+                if (telemetry_ != nullptr)
+                {
+                    telemetry_->lastDeadlineSkipSampleClock = sampleClock_;
+                    telemetry_->lastDeadlineSkipOutputClock = outputClock_;
+                    telemetry_->lastDeadlineSkipSourceCursor = nextSynthesisSourceTime_;
+                    telemetry_->lastDeadlineSkipLatestSourceMark = latestSourceMark_;
+                    telemetry_->lastDeadlineSkipPeriod = grainPeriod;
+                    telemetry_->lastDeadlineSkipHalfLength = candidateHalf;
+                    telemetry_->lastDeadlineSkipCandidateCentre = candidateCentre;
+                    telemetry_->lastDeadlineSkipOutputStart = candidateCentre - candidateHalf;
+                }
+                nextSynthesisSourceTime_ += boundedSynthesisPeriod;
+                ++skipped;
+            }
+            if (telemetry_ != nullptr && skipped > 0)
+            {
+                telemetry_->schedulerDeadlineSkips += static_cast<std::uint64_t>(skipped);
+                telemetry_->lastDeadlineSkipCount = skipped;
+            }
+
+            // A deadline miss is not an ordinary synthesis-hop skip: the
+            // phase relationship between the pending cursor and the source
+            // marks is no longer proven. Do not substitute the nearest old
+            // mark or resume wet output from the advanced cursor. Re-anchor
+            // from a newly detected waveform epoch and complete the normal
+            // six-interval reacquisition before scheduling again.
+            if (skipped > 0)
+            {
+                haveSourceMark_ = false;
+                epochPeriodPredictor_.reset();
+                reacquisitionObservations_ = 0;
+                break;
+            }
+
+            // The loop condition guarantees this synthesis epoch is not
+            // ahead of the newest confirmed source epoch. Keep the source and
+            // synthesis coordinates identical so the wet signal receives
+            // exactly the declared fixed latency, without speculative cycle
+            // lookback being added to the output timeline.
+            const double selectedSourceMark = nextSynthesisSourceTime_;
+
+            // Defer only a source span that begins before stream sample zero.
+            // Use the exact shared half-length calculation and source-start
+            // expression used by scheduleGrain(); genuine ring expiry after
+            // the stream has advanced remains the validator's responsibility.
+            const int halfLength = computePreparedGrainHalfLength(grainPeriod);
+            const double candidateSourceStart =
+                selectedSourceMark - 2.0 * static_cast<double>(halfLength);
+            const auto minReadIndex =
+                static_cast<std::int64_t>(std::floor(candidateSourceStart));
+            const auto oldestInputSample = std::max<std::int64_t>(
+                0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
+
+            if (oldestInputSample == 0 && minReadIndex < 0)
+            {
+                nextSynthesisSourceTime_ +=
+                    static_cast<double>(boundedSynthesisPeriod);
+                ++startupDeferrals;
+                continue;
+            }
+
+            const auto decision = scheduleGrain(
+                selectedSourceMark, grainPeriod,
+                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
+
+            // The decision transition owns cursor advancement: NotReady
+            // retains the exact epoch, Accepted consumes it once, and an
+            // expired/late span invalidates phase continuity.
+            if (!commitGrainDecision(decision, boundedSynthesisPeriod))
+                break;
+
+            ++scheduled;
+        }
+
+    }
+
     void updatePitchMarksAndSchedule(float /*mono*/, float period,
                                       float synthesisPeriod,
                                       float acquisitionPeriod) noexcept
@@ -1020,6 +1160,10 @@ private:
             std::isfinite(acquisitionPeriod) && acquisitionPeriod > 0.0f
                 ? static_cast<double>(acquisitionPeriod) : boundedPeriod,
             minimumPeriod, maximumPeriod);
+        // Retry a retained epoch before waiting for another waveform detection.
+        if (haveSourceMark_ && reacquisitionObservations_ >= 6
+            && epochPeriodPredictor_.hasPrediction(6))
+            scheduleAvailableGrains(period, synthesisPeriod);
         const bool coldAcquisition = !haveAnalysisMark_ || !haveSourceMark_;
         const bool waveformPeriodLocked = haveSourceMark_
             && reacquisitionObservations_ >= 6
@@ -1251,134 +1395,7 @@ private:
         if (completingReacquisition)
             nextSynthesisSourceTime_ = latestSourceMark_;
 
-        // Keep the synthesis cursor's fractional phase through lock acquisition.
-        // Predictive scheduling may extend only two locked waveform periods
-        // beyond the newest confirmed source mark.
-        // The output hop grows during downward correction. Size the Hann
-        // support from the larger of the source and synthesis periods so
-        // adjacent synthesis grains retain overlap. Cap it at the engine's
-        // 45 Hz design period so the past-only source span remains within the
-        // already-declared fixed-latency budget.
-        const float preparedMinPeriod = static_cast<float>(
-            sampleRate_ / static_cast<double>(maximumFrequencyHz));
-        const float preparedMaxPeriod = static_cast<float>(
-            sampleRate_ / static_cast<double>(minimumFrequencyHz_));
-        const float boundedSynthesisPeriod = std::clamp(
-            synthesisPeriod, preparedMinPeriod, preparedMaxPeriod);
-        const float grainPeriod = static_cast<float>(std::max(
-            boundedPeriod, static_cast<double>(boundedSynthesisPeriod)));
-
-        // Generate synthesis epochs at the corrected period. For upward
-        // correction a source grain can be reused; for downward correction
-        // some source epochs are skipped. Source grains themselves remain
-        // un-resampled, preserving their local spectral envelope.
-        int scheduled = 0;
-        // updatePitchMarksAndSchedule() runs once per input sample. Bound
-        // startup-only deferrals independently from accepted-grain scheduling.
-        int startupDeferrals = 0;
-        // Schedule only synthesis epochs whose source-time coordinate is
-        // already resident. Predicting up to two periods ahead maps those
-        // future epochs onto older source cycles and adds that lookback to the
-        // wet path on top of the declared PDC delay.
-        while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
-               && nextSynthesisSourceTime_ <= latestSourceMark_)
-        {
-            // If a correction jump makes a synthesis epoch too old to emit, skip
-            // that epoch rather than writing into already-consumed OLA memory.
-            // The bounded catch-up keeps processBlock deterministic.
-            int skipped = 0;
-            while (skipped < 4)
-            {
-                const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
-                const auto zeroLatencyOutputCentre = static_cast<std::int64_t>(std::llround(
-                    nextSynthesisSourceTime_ - static_cast<double>(candidateHalf)));
-                const auto requiredLatency = outputClock_ - zeroLatencyOutputCentre
-                    + static_cast<std::int64_t>(candidateHalf);
-                if (telemetry_ != nullptr)
-                    telemetry_->maximumRequiredLatencySamples = std::max(
-                        telemetry_->maximumRequiredLatencySamples, requiredLatency);
-
-                const auto candidateCentre = static_cast<std::int64_t>(std::llround(
-                    nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
-                    - static_cast<double>(candidateHalf)));
-                if (candidateCentre - candidateHalf >= outputClock_)
-                    break;
-
-                // Capture the candidate that actually missed its deadline,
-                // before advancing the synthesis cursor for bounded recovery.
-                if (telemetry_ != nullptr)
-                {
-                    telemetry_->lastDeadlineSkipSampleClock = sampleClock_;
-                    telemetry_->lastDeadlineSkipOutputClock = outputClock_;
-                    telemetry_->lastDeadlineSkipSourceCursor = nextSynthesisSourceTime_;
-                    telemetry_->lastDeadlineSkipLatestSourceMark = latestSourceMark_;
-                    telemetry_->lastDeadlineSkipPeriod = grainPeriod;
-                    telemetry_->lastDeadlineSkipHalfLength = candidateHalf;
-                    telemetry_->lastDeadlineSkipCandidateCentre = candidateCentre;
-                    telemetry_->lastDeadlineSkipOutputStart = candidateCentre - candidateHalf;
-                }
-                nextSynthesisSourceTime_ += boundedSynthesisPeriod;
-                ++skipped;
-            }
-            if (telemetry_ != nullptr && skipped > 0)
-            {
-                telemetry_->schedulerDeadlineSkips += static_cast<std::uint64_t>(skipped);
-                telemetry_->lastDeadlineSkipCount = skipped;
-            }
-
-            // A deadline miss is not an ordinary synthesis-hop skip: the
-            // phase relationship between the pending cursor and the source
-            // marks is no longer proven. Do not substitute the nearest old
-            // mark or resume wet output from the advanced cursor. Re-anchor
-            // from a newly detected waveform epoch and complete the normal
-            // six-interval reacquisition before scheduling again.
-            if (skipped > 0)
-            {
-                haveSourceMark_ = false;
-                epochPeriodPredictor_.reset();
-                reacquisitionObservations_ = 0;
-                break;
-            }
-
-            // The loop condition guarantees this synthesis epoch is not
-            // ahead of the newest confirmed source epoch. Keep the source and
-            // synthesis coordinates identical so the wet signal receives
-            // exactly the declared fixed latency, without speculative cycle
-            // lookback being added to the output timeline.
-            const double selectedSourceMark = nextSynthesisSourceTime_;
-
-            // Defer only a source span that begins before stream sample zero.
-            // Use the exact shared half-length calculation and source-start
-            // expression used by scheduleGrain(); genuine ring expiry after
-            // the stream has advanced remains the validator's responsibility.
-            const int halfLength = computePreparedGrainHalfLength(grainPeriod);
-            const double candidateSourceStart =
-                selectedSourceMark - 2.0 * static_cast<double>(halfLength);
-            const auto minReadIndex =
-                static_cast<std::int64_t>(std::floor(candidateSourceStart));
-            const auto oldestInputSample = std::max<std::int64_t>(
-                0, sampleClock_ - static_cast<std::int64_t>(inputRingSize_));
-
-            if (oldestInputSample == 0 && minReadIndex < 0)
-            {
-                nextSynthesisSourceTime_ +=
-                    static_cast<double>(boundedSynthesisPeriod);
-                ++startupDeferrals;
-                continue;
-            }
-
-            const auto decision = scheduleGrain(
-                selectedSourceMark, grainPeriod,
-                nextSynthesisSourceTime_ + static_cast<double>(latencySamples_));
-
-            // The decision transition owns cursor advancement: NotReady
-            // retains the exact epoch, Accepted consumes it once, and an
-            // expired/late span invalidates phase continuity.
-            if (!commitGrainDecision(decision, boundedSynthesisPeriod))
-                break;
-
-            ++scheduled;
-        }
+        scheduleAvailableGrains(period, synthesisPeriod);
 
         expectedAnalysisMark_ = detectedEpoch
             + static_cast<double>(epochPeriodPredictor_.value(
