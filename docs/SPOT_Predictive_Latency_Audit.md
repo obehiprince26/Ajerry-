@@ -150,3 +150,27 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 ### Not yet verified
 - These changes are source-level only in this checkpoint. No compilation, CTest execution, host PDC test, or DAW test is claimed.
 - The current 26.2 ms Live Vocal result is an intermediate safe reduction, not the final low-latency target. Further look-ahead reduction requires a separate causal proof for acquisition timing, grain support, OLA coverage under correction transitions, and measured wet group delay.
+
+
+## Work-session engineering checkpoint — 2026-12-16 (10–15 ms feasibility bound)
+
+### Re-derived scheduler deadline from the live implementation
+
+For a grain with half-length H, the current code writes the output interval:
+
+- outputStart = synthesisCentre - 2H
+- outputEnd (exclusive) = synthesisCentre + 1
+
+where synthesisCentre is the synthesis cursor plus the declared latency L. The output consumer is at outputClock = sampleClock - L. Therefore the exact start-deadline condition is:
+
+`2L >= (sampleClock - synthesisCursor) + 2H`
+
+(up to integer rounding margins handled by the validator). This is the controlling inequality; changing only `latencySamples_` cannot make an otherwise late grain valid.
+
+The current grain sizing uses `H = ceil(0.75 * max(Psource, Psynthesis))`. The pitch ratio is allowed to reach 0.5, so `Psynthesis = Psource / ratio` can reach 2P and H can reach 1.5P. At that boundary the grain-support term alone is approximately 3P in the inequality. The epoch finder also needs a causal future window: its positive-lobe scoring may inspect up to 0.85P after a candidate crossing, while locked tracking searches up to 0.12P around the expected mark. Cold acquisition uses a wider 0.525P radius. These terms must be included in a real worst-case bound, together with cursor-to-latest-mark mapping and integer/interpolation guards.
+
+At 105 Hz and 48 kHz, P is about 457.14 samples. A 10–15 ms budget is only 480–720 samples (about 1.05–1.58P). It cannot be certified for the full existing 0.5–2.0 synthesis-period ratio while retaining the present 1.5-period source grain and causal lobe-search policy. For unity ratio, the support term is smaller and a 10–15 ms target may be feasible after a complete acquisition/deadline proof; for the worst downward-correction ratio it is not. The existing 26.2 ms prepared-range latency is therefore not to be halved mechanically.
+
+### Engineering decision
+
+The next implementation must choose and test an actual low-latency architecture trade-off rather than falsify PDC. Candidate work is to decouple source-grain duration from the maximum synthesis hop and prove a positive OLA-weight lower bound under the full ratio slew, or explicitly constrain the correction envelope with product approval. Neither is applied in this checkpoint. The current 26.2 ms Live Vocal / approximately 61 ms Extended source settings remain unchanged. No runtime behaviour, compilation, CTest, host PDC, or DAW acceptance is claimed by this analysis.
