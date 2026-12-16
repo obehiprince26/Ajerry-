@@ -4265,6 +4265,92 @@ void testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth()
 }
 
 template <double sampleRate>
+void testSpotLowF0VariableBlocksAndRapidPeriodChanges()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    constexpr int maximumBlockSize = 1024;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 1.8);
+    constexpr int warmupSamples = static_cast<int>(sampleRate * 0.4);
+    constexpr int segmentSamples = static_cast<int>(sampleRate * 0.24);
+    constexpr std::array<int, 8> blockPattern { 1, 7, 31, 64, 127, 256, 511, 1024 };
+    constexpr std::array<float, 7> frequencies {
+        45.5f, 52.0f, 47.5f, 60.0f, 46.25f, 55.0f, 45.5f
+    };
+
+    Engine engine;
+    engine.prepare(sampleRate, maximumBlockSize);
+    engine.setMinimumFrequencyHz(45.0);
+
+    Engine::TestTelemetry telemetry;
+    std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+    std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    telemetry.capturedPureWet = &pureWet;
+    telemetry.capturedWetAvailable = &wetAvailable;
+    Access::attachTelemetry(engine, &telemetry);
+
+    std::array<float, maximumBlockSize> blockSamples {};
+    float* channelData[] { blockSamples.data() };
+    double phase = 0.0;
+    int offset = 0;
+    int blockIndex = 0;
+    bool warmupCleared = false;
+
+    while (offset < totalSamples)
+    {
+        const int requested = blockPattern[static_cast<std::size_t>(
+            blockIndex % static_cast<int>(blockPattern.size()))];
+        const int count = std::min(requested, totalSamples - offset);
+        const float telemetryHz = frequencies[static_cast<std::size_t>(
+            (offset / segmentSamples) % static_cast<int>(frequencies.size()))];
+
+        for (int i = 0; i < count; ++i)
+        {
+            const int absoluteSample = offset + i;
+            const float inputHz = frequencies[static_cast<std::size_t>(
+                (absoluteSample / segmentSamples) % static_cast<int>(frequencies.size()))];
+            blockSamples[static_cast<std::size_t>(i)] =
+                0.5f * std::sin(static_cast<float>(phase));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+        }
+
+        if (!warmupCleared && offset >= warmupSamples)
+        {
+            telemetry.reset();
+            warmupCleared = true;
+        }
+
+        juce::AudioBuffer<float> block(channelData, 1, count);
+        engine.processBlock(block, telemetryHz, 0.99f, true,
+                            100.0f, 100.0f, 0, 2, false);
+
+        offset += count;
+        ++blockIndex;
+    }
+
+    CHECK(warmupCleared);
+    const std::size_t captured = telemetry.capturedFrameCount;
+    CHECK(!telemetry.captureOverflow);
+    CHECK(captured >= static_cast<std::size_t>(sampleRate * 1.1));
+    CHECK(telemetry.rejectedOutOfRange == 0);
+    CHECK(telemetry.rejectedTooLate == 0);
+    CHECK(telemetry.wetOutputSamples > 0);
+
+    std::size_t wetFrames = 0;
+    for (std::size_t i = 0; i < captured; ++i)
+    {
+        CHECK(std::isfinite(pureWet[i]));
+        if (wetAvailable[i] != 0u)
+            ++wetFrames;
+    }
+    CHECK(wetFrames > captured / 2);
+    Access::attachTelemetry(engine, nullptr);
+}
+
+template <double sampleRate>
 void testSpotLowF0ActualWetPitchShiftAt45Hz()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -4558,6 +4644,8 @@ int main()
     testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate441>();
     testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate48>();
     testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth();
+    testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate441>();
+    testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate48>();
     testSpotLowF0ActualWetPitchShiftAt45Hz<rate441>();
     testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>();
     testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate441>();
