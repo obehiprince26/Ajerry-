@@ -1456,23 +1456,55 @@ void testSpotTelemetrySteadyStateVoicedTone()
     CHECK(telemetry.maximumSourceToSynthesisOffset
           >= telemetry.minimumSourceToSynthesisOffset);
     CHECK(telemetry.maximumSynthesisHop >= telemetry.minimumSynthesisHop);
+    CHECK(telemetry.maximumSourceMarkHop >= telemetry.minimumSourceMarkHop);
+    CHECK(telemetry.acceptedOutputTraceCount > 2);
 
-    std::cout << "SPOT TIMING STATS " << sampleRate << " Hz / " << inputHz
+    const auto traceCount = telemetry.acceptedOutputTraceCount;
+    const int latency = engine.getLatencySamples();
+    for (std::size_t i = 0; i < traceCount; ++i)
+    {
+        const auto synthesisMark = telemetry.acceptedSynthesisTimes[i];
+        const auto half = telemetry.acceptedHalfLengths[i];
+        const auto expectedCentre = static_cast<std::int64_t>(
+            std::llround(synthesisMark + static_cast<double>(latency - half)));
+        CHECK(std::abs(telemetry.acceptedSourceCycleErrors[i]) <= 0.5);
+        CHECK(telemetry.acceptedOutputCentres[i] == expectedCentre);
+        CHECK(telemetry.acceptedOutputStarts[i] == expectedCentre - half);
+        CHECK(telemetry.acceptedOutputEnds[i] == expectedCentre + half + 1);
+        if (i > 0)
+        {
+            CHECK(telemetry.acceptedOutputEnds[i - 1]
+                  >= telemetry.acceptedOutputStarts[i]);
+            CHECK(telemetry.acceptedSynthesisTimes[i]
+                  > telemetry.acceptedSynthesisTimes[i - 1]);
+        }
+    }
+
+    std::cout << "SPOT INDEPENDENT TIMING " << sampleRate << " Hz / " << inputHz
               << " Hz: accepted=" << telemetry.acceptedGrains
               << ", offset[min=" << telemetry.minimumSourceToSynthesisOffset
               << ", max=" << telemetry.maximumSourceToSynthesisOffset
               << ", mean=" << telemetry.meanSourceToSynthesisOffset
               << ", sd=" << telemetry.sourceToSynthesisOffsetStdDev()
+              << "], sourceHop[min=" << telemetry.minimumSourceMarkHop
+              << ", max=" << telemetry.maximumSourceMarkHop
+              << ", mean=" << telemetry.meanSourceMarkHop
               << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
               << ", max=" << telemetry.maximumSynthesisHop
               << ", mean=" << telemetry.meanSynthesisHop
               << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
-    const auto traceCount = std::min<std::uint64_t>(
-        telemetry.acceptedGrains, telemetry.acceptedSourceToSynthesisOffsets.size());
-    std::cout << "SPOT FIRST OFFSETS";
-    for (std::size_t i = 0; i < std::min<std::uint64_t>(20, traceCount); ++i)
-        std::cout << " [" << i << ':' << telemetry.acceptedSourceToSynthesisOffsets[i]
-                  << ", synthesis=" << telemetry.acceptedSynthesisTimes[i] << ']';
+    std::cout << "SPOT FIRST 20 SOURCE/SYNTHESIS/OFFSET/ERROR/OLA";
+    for (std::size_t i = 0; i < std::min<std::size_t>(20, traceCount); ++i)
+        std::cout << " [" << i
+                  << ":source=" << telemetry.acceptedSourceMarks[i]
+                  << ", synthesis=" << telemetry.acceptedSynthesisTimes[i]
+                  << ", offset=" << telemetry.acceptedSourceToSynthesisOffsets[i]
+                  << ", sourceCycleError=" << telemetry.acceptedSourceCycleErrors[i]
+                  << ", outputStart=" << telemetry.acceptedOutputStarts[i]
+                  << ", outputCentre=" << telemetry.acceptedOutputCentres[i]
+                  << ", outputEnd=" << telemetry.acceptedOutputEnds[i]
+                  << ", overlapMinWeight=" << telemetry.acceptedOverlapMinimumWeights[i]
+                  << ']';
     std::cout << '\\n';
 }
 
