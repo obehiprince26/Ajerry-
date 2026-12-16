@@ -407,7 +407,15 @@ public:
                 // active scheduling state (unvoiced, bypass, or zero amount).
                 // The generation tag makes this O(1) and prevents old grains
                 // from reopening the wet path after processing resumes.
-                if (wasScheduling_)
+                // A voicing dropout is observed at input time, but its audio
+                // reaches the output only after the fixed host latency. Keep
+                // already-scheduled grains alive so the delayed voiced gate and
+                // wet-availability crossfade can close on that same output
+                // timeline. Invalidating here would erase wet audio roughly one
+                // latency interval before the corresponding dry/unvoiced samples.
+                // Explicit bypass/zero-amount transitions still invalidate stale
+                // grains because those are intentional effect-state changes.
+                if (wasScheduling_ && (bypass || amountTarget <= 0.0001f))
                     invalidatePendingOla();
                 if (!belowMinimumAnalysisOnly)
                 {
