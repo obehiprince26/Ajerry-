@@ -127,19 +127,17 @@ public:
         minimumFrequencyHz_ = preparedMinimumFrequencyHz_;
         inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
-        // The 1.5-period, past-only grains need their full source span plus
-        // the epoch-search uncertainty before the output window can begin safely.
-        // Keep a small interpolation/rounding margin at the 45 Hz lower boundary.
         const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
-        const double maximumSearchRadius = std::round(minimumPeriod * 0.12);
-        // A 1.5-period past-only grain preserves 50% overlap at a one-period
-        // synthesis hop. Include the complete epoch-search uncertainty.
-        // At first detection the expected epoch is one period plus one search
-        // radius behind the current sample. The search can select another radius
-        // earlier; the 1.5-period output window adds its full span before its
-        // first sample can be emitted. Keep the reported delay causal and aligned.
-        latencySamples_ = static_cast<int>(std::ceil(2.5 * minimumPeriod
-            + 2.0 * maximumSearchRadius + 4.0));
+        // outputClock_ advances in lockstep with sampleClock_. The first grain
+        // can be scheduled only after six confirmed waveform intervals; that
+        // final confirmation search uses radius <= 0.25P (plus integer guards).
+        // Grain half-length is <= ceil(0.75P), and the source mark can be at
+        // most two confirmation radii plus the causal interpolation guard old.
+        // Thus L >= 2H + markAge <= 1.5P + 0.5P + 6 samples. Keep two more
+        // samples of margin for rounding and the linear-interpolation guard.
+        // The synthesis period is clamped to the prepared maximum period, so
+        // the full -12 semitone request cannot enlarge H beyond 0.75P.
+        latencySamples_ = static_cast<int>(std::ceil(2.0 * minimumPeriod + 8.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
         {
