@@ -319,6 +319,12 @@ void testSpotProductionSchedulerRetriesTransientNotReady()
     engine.prepare(sampleRate, blockSize);
     Access::injectNotReadyRetries(engine, 8);
 
+    Engine::TestTelemetry telemetry;
+    std::vector<std::uint8_t> wetAvailable(
+        static_cast<std::size_t>(sampleRate * 0.8), 0u);
+    telemetry.capturedWetAvailable = &wetAvailable;
+    engine.setTestTelemetry(&telemetry);
+
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
     for (int b = 0; b < 300; ++b)
@@ -341,6 +347,14 @@ void testSpotProductionSchedulerRetriesTransientNotReady()
     // scheduleGrain(), and commitGrainDecision() together.
     CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
     CHECK(Access::hasPendingCurrentOla(engine));
+    CHECK(telemetry.retriedNotReady >= 8);
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(telemetry.wetOutputSamples > 0);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(!telemetry.captureOverflow);
+    CHECK(telemetry.capturedFrameCount == wetAvailable.size());
+    CHECK(std::find(wetAvailable.begin(), wetAvailable.end(), 1u)
+          != wetAvailable.end());
 }
 
 void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
