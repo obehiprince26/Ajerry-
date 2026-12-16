@@ -932,6 +932,18 @@ void testSpotEmpiricalWetGroupDelay()
                       << " correlation=" << bestScore << '\\n';
         CHECK(std::abs(bestLag - declaredLatency) <= 128);
         CHECK(bestScore > 0.85);
+        if constexpr (preparedMinimumFrequencyHz >= 104.99)
+        {
+            const int minimumTwelveMs = static_cast<int>(std::ceil(sampleRate * 0.012));
+            const int maximumFifteenMs = static_cast<int>(std::floor(sampleRate * 0.015));
+            const double measuredDelayMs = toMs(static_cast<double>(bestLag));
+            std::cout << "SPOT LIVE VOCAL EMPIRICAL GROUP DELAY " << sampleRate
+                      << " Hz / " << inputHz << " Hz: measured=" << bestLag
+                      << " samples (" << measuredDelayMs << " ms), declared="
+                      << declaredLatency << " samples, correlation=" << bestScore << '\\n';
+            CHECK(bestLag >= minimumTwelveMs);
+            CHECK(bestLag <= maximumFifteenMs);
+        }
     }
 }
 
