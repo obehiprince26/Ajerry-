@@ -903,6 +903,12 @@ void testSpotEmpiricalWetGroupDelay()
                       << ", firstWet=" << firstWetCaptureIndex
                       << ", stableWetStart=" << stableWetStart
                       << ", captured=" << expectedCapturedFrames << '\\n';
+            std::cerr << "SPOT ACCEPTED OLA PLACEMENTS " << sampleRate << " Hz / "
+                      << inputHz << " Hz:";
+            for (std::size_t trace = 0; trace < telemetry.acceptedOutputTraceCount; ++trace)
+                std::cerr << " [" << telemetry.acceptedOutputStarts[trace] << ",src="
+                          << telemetry.acceptedSourceMarks[trace] << "]";
+            std::cerr << '\\n';
         }
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
