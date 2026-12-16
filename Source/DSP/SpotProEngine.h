@@ -60,7 +60,22 @@ public:
         // Synthesis-time trace and hop statistics are deliberately distinct
         // from source-mark spacing: PSOLA source-cycle selection may reuse or
         // skip source epochs while the output synthesis clock remains regular.
+        // Independent accepted-grain timelines and actual rounded OLA bounds.
         std::array<double, 1024> acceptedSynthesisTimes {};
+        std::array<std::int64_t, 1024> acceptedOutputCentres {};
+        std::array<std::int64_t, 1024> acceptedOutputEnds {};
+        std::array<double, 1024> acceptedSourceCycleErrors {};
+        std::array<double, 1024> acceptedOverlapMinimumWeights {};
+        double minimumSourceMarkHop = 0.0;
+        double maximumSourceMarkHop = 0.0;
+        double meanSourceMarkHop = 0.0;
+        double m2SourceMarkHop = 0.0;
+        double lastSourceMarkHop = 0.0;
+        double previousAcceptedSourceMark = 0.0;
+        bool hasPreviousAcceptedSourceMark = false;
+        std::int64_t previousAcceptedOutputStart = 0;
+        std::int64_t previousAcceptedOutputEnd = 0;
+        bool hasPreviousAcceptedOutputBounds = false;
         double minimumSynthesisHop = 0.0;
         double maximumSynthesisHop = 0.0;
         double meanSynthesisHop = 0.0;
@@ -1823,7 +1838,69 @@ private:
                 telemetry_->acceptedSourceToSynthesisOffsets[acceptedIndex] =
                     sourceToSynthesisOffset;
                 telemetry_->acceptedSynthesisTimes[acceptedIndex] = synthesisTime;
+                telemetry_->acceptedOutputCentres[acceptedIndex] = outputCentre;
+                telemetry_->acceptedOutputEnds[acceptedIndex] = outputEnd;
+
+                // Compare sourceMark independently with the two confirmed
+                // waveform epochs retained by the detector at acceptance time.
+                telemetry_->acceptedSourceCycleErrors[acceptedIndex] =
+                    std::min(std::abs(sourceMark - previousSourceMark_),
+                             std::abs(sourceMark - latestSourceMark_));
             }
+
+            // Measure source-mark spacing independently of synthesis-clock spacing.
+            if (telemetry_->hasPreviousAcceptedSourceMark)
+            {
+                const double sourceHop = sourceMark
+                    - telemetry_->previousAcceptedSourceMark;
+                telemetry_->lastSourceMarkHop = sourceHop;
+                if (acceptedIndex == 1)
+                {
+                    telemetry_->minimumSourceMarkHop = sourceHop;
+                    telemetry_->maximumSourceMarkHop = sourceHop;
+                    telemetry_->meanSourceMarkHop = sourceHop;
+                    telemetry_->m2SourceMarkHop = 0.0;
+                }
+                else
+                {
+                    telemetry_->minimumSourceMarkHop = std::min(
+                        telemetry_->minimumSourceMarkHop, sourceHop);
+                    telemetry_->maximumSourceMarkHop = std::max(
+                        telemetry_->maximumSourceMarkHop, sourceHop);
+                    const double count = static_cast<double>(acceptedIndex);
+                    const double delta = sourceHop - telemetry_->meanSourceMarkHop;
+                    telemetry_->meanSourceMarkHop += delta / count;
+                    telemetry_->m2SourceMarkHop += delta
+                        * (sourceHop - telemetry_->meanSourceMarkHop);
+                }
+            }
+            telemetry_->previousAcceptedSourceMark = sourceMark;
+            telemetry_->hasPreviousAcceptedSourceMark = true;
+
+            // Measure accumulated OLA weight over the actual intersection with
+            // the preceding accepted output window, using rounded boundaries.
+            double overlapMinimumWeight = 0.0;
+            if (telemetry_->hasPreviousAcceptedOutputBounds)
+            {
+                const auto overlapStart = std::max(
+                    outputStart, telemetry_->previousAcceptedOutputStart);
+                const auto overlapEnd = std::min(
+                    outputEnd, telemetry_->previousAcceptedOutputEnd);
+                if (overlapEnd > overlapStart)
+                {
+                    overlapMinimumWeight = std::numeric_limits<double>::infinity();
+                    for (auto sample = overlapStart; sample < overlapEnd; ++sample)
+                    {
+                        const auto index = ringIndex(sample, outputRingSize_);
+                        const double weight = outputGeneration_[index] == olaGeneration_
+                            ? static_cast<double>(outputWeight_[index]) : 0.0;
+                        overlapMinimumWeight = std::min(overlapMinimumWeight, weight);
+                    }
+                }
+            }
+            telemetry_->previousAcceptedOutputStart = outputStart;
+            telemetry_->previousAcceptedOutputEnd = outputEnd;
+            telemetry_->hasPreviousAcceptedOutputBounds = true;
 
             // Measure output synthesis-clock spacing independently of source
             // mark spacing. Do not call this source-mark hop: those are
@@ -1862,6 +1939,13 @@ private:
                 const auto traceIndex = telemetry_->acceptedOutputTraceCount++;
                 telemetry_->acceptedOutputStarts[traceIndex] = outputStart;
                 telemetry_->acceptedSourceMarks[traceIndex] = sourceMark;
+                telemetry_->acceptedOutputCentres[traceIndex] = outputCentre;
+                telemetry_->acceptedOutputEnds[traceIndex] = outputEnd;
+                telemetry_->acceptedSourceCycleErrors[traceIndex] =
+                    std::min(std::abs(sourceMark - previousSourceMark_),
+                             std::abs(sourceMark - latestSourceMark_));
+                telemetry_->acceptedOverlapMinimumWeights[traceIndex] =
+                    overlapMinimumWeight;
             }
         }
         return GrainDecision::Accepted;
