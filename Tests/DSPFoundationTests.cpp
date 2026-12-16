@@ -802,6 +802,10 @@ void testSpotEmpiricalWetGroupDelay()
                       << " warmupStartSample=" << warmupStartSample
                       << " totalSamples=" << totalSamples
                       << " firstWetOutputSample=" << telemetry.firstWetOutputSample
+                      << " firstAcceptedSample=" << telemetry.firstAcceptedSample
+                      << " firstAcceptedEpochSample=" << telemetry.firstAcceptedEpochSample
+                      << " firstAcceptedOutputStart=" << telemetry.firstAcceptedOutputStart
+                      << " firstAcceptedHalfLength=" << telemetry.firstAcceptedHalfLength
                       << " acceptedGrains=" << telemetry.acceptedGrains
                       << " epochDetections=" << telemetry.epochDetections
                       << " epochMisses=" << telemetry.epochMisses
