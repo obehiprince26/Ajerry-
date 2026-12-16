@@ -1214,10 +1214,8 @@ private:
         // Keep the synthesis cursor's fractional phase through lock acquisition.
         // Predictive scheduling may extend only two locked waveform periods
         // beyond the newest confirmed source mark.
-        const bool predictiveReady = epochPeriodPredictor_.hasPrediction(6)
+        const bool waveformPeriodLocked = epochPeriodPredictor_.hasPrediction(6)
             && haveSourceMark_;
-        const double lockedEpochPeriod = predictiveReady
-            ? static_cast<double>(epochPeriodPredictor_.value(0.0f)) : 0.0;
 
         // The output hop grows during downward correction. Size the Hann
         // support from the larger of the source and synthesis periods so
@@ -1241,11 +1239,12 @@ private:
         // updatePitchMarksAndSchedule() runs once per input sample. Bound
         // startup-only deferrals independently from accepted-grain scheduling.
         int startupDeferrals = 0;
+        // Schedule only synthesis epochs whose source-time coordinate is
+        // already resident. Predicting up to two periods ahead maps those
+        // future epochs onto older source cycles and adds that lookback to the
+        // wet path on top of the declared PDC delay.
         while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
-               && (nextSynthesisSourceTime_ <= latestSourceMark_
-                   || (predictiveReady
-                       && nextSynthesisSourceTime_ <= latestSourceMark_
-                           + 2.0 * lockedEpochPeriod)))
+               && nextSynthesisSourceTime_ <= latestSourceMark_)
         {
             // If a correction jump makes a synthesis epoch too old to emit, skip
             // that epoch rather than writing into already-consumed OLA memory.
@@ -1287,23 +1286,12 @@ private:
                 break;
             }
 
-            // Deadline catch-up may have moved the virtual cursor outside the
-            // bounded predictive horizon. Never consume a synthesis hop unless
-            // a source epoch can be resolved inside the current causal window.
-            const bool canResolvePredictively = predictiveReady
-                && nextSynthesisSourceTime_ > latestSourceMark_
-                && nextSynthesisSourceTime_ <= latestSourceMark_
-                    + 2.0 * lockedEpochPeriod;
-            if (nextSynthesisSourceTime_ > latestSourceMark_
-                && !canResolvePredictively)
-                break;
-
-            // Resolve the source mark using the same right-hand waveform-peak
-            // convention as scheduleGrain(). When the synthesis cursor is
-            // ahead, project its fractional cycle phase onto the latest
-            // completed source cycle; never read beyond resident input taps.
-            const double selectedSourceMark = resolveMappedSourceMark(
-                nextSynthesisSourceTime_, grainPeriod);
+            // The loop condition guarantees this synthesis epoch is not
+            // ahead of the newest confirmed source epoch. Keep the source and
+            // synthesis coordinates identical so the wet signal receives
+            // exactly the declared fixed latency, without speculative cycle
+            // lookback being added to the output timeline.
+            const double selectedSourceMark = nextSynthesisSourceTime_;
 
             // Defer only a source span that begins before stream sample zero.
             // Use the exact shared half-length calculation and source-start
@@ -1339,9 +1327,8 @@ private:
         }
 
         expectedAnalysisMark_ = detectedEpoch
-            + (predictiveReady ? lockedEpochPeriod
-                : static_cast<double>(epochPeriodPredictor_.value(
-                    static_cast<float>(boundedAcquisitionPeriod))));
+            + static_cast<double>(epochPeriodPredictor_.value(
+                static_cast<float>(boundedAcquisitionPeriod)));
     }
 
     bool commitGrainDecision(GrainDecision decision, float synthesisPeriod) noexcept
