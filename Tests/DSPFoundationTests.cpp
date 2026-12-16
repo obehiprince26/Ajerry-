@@ -910,6 +910,22 @@ void testSpotEmpiricalWetGroupDelay()
                           << telemetry.acceptedSourceMarks[trace] << "]";
             std::cerr << '\\n';
         }
+        // Source-to-synthesis timing diagnostic: extrema cover every accepted
+        // grain; the fixed trace stores only the first 1024 offsets by design.
+        std::cerr << "SPOT SOURCE/SYNTHESIS OFFSET " << sampleRate << " Hz / "
+                  << inputHz << " Hz: accepted=" << telemetry.acceptedGrains
+                  << ", min=" << telemetry.minimumSourceToSynthesisOffset
+                  << ", max=" << telemetry.maximumSourceToSynthesisOffset
+                  << ", last=" << telemetry.lastSourceToSynthesisOffset
+                  << ", traced="
+                  << std::min<std::uint64_t>(telemetry.acceptedGrains,
+                      telemetry.acceptedSourceToSynthesisOffsets.size())
+                  << '\\n';
+        CHECK(telemetry.acceptedGrains > 0);
+        CHECK(std::isfinite(telemetry.minimumSourceToSynthesisOffset));
+        CHECK(std::isfinite(telemetry.maximumSourceToSynthesisOffset));
+        CHECK(std::isfinite(telemetry.lastSourceToSynthesisOffset));
+
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
         CHECK(telemetry.voicedDryFallbacks == 0);
