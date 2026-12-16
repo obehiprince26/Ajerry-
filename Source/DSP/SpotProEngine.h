@@ -66,6 +66,8 @@ public:
         std::array<std::int64_t, 1024> acceptedOutputEnds {};
         std::array<int, 1024> acceptedHalfLengths {};
         std::array<double, 1024> acceptedSourceCycleErrors {};
+        std::array<double, 1024> detectedEpochSamples {};
+        std::size_t detectedEpochTraceCount = 0;
         std::array<double, 1024> acceptedOverlapMinimumWeights {};
         double minimumSourceMarkHop = 0.0;
         double maximumSourceMarkHop = 0.0;
@@ -1068,6 +1070,12 @@ private:
             }
             telemetry_->lastDetectedEpochSample = detectedEpoch;
             telemetry_->lastEpochDetectionSample = sampleClock_;
+            if (telemetry_->detectedEpochTraceCount
+                < telemetry_->detectedEpochSamples.size())
+            {
+                telemetry_->detectedEpochSamples[
+                    telemetry_->detectedEpochTraceCount++] = detectedEpoch;
+            }
         }
         if (haveSourceMark_)
         {
@@ -1853,9 +1861,6 @@ private:
 
                 // Compare sourceMark independently with the two confirmed
                 // waveform epochs retained by the detector at acceptance time.
-                telemetry_->acceptedSourceCycleErrors[acceptedIndex] =
-                    std::min(std::abs(sourceMark - previousSourceMark_),
-                             std::abs(sourceMark - latestSourceMark_));
             }
 
             // Measure source-mark spacing independently of synthesis-clock spacing.
@@ -1952,9 +1957,6 @@ private:
                 telemetry_->acceptedOutputCentres[traceIndex] = outputCentre;
                 telemetry_->acceptedOutputEnds[traceIndex] = outputEnd;
                 telemetry_->acceptedHalfLengths[traceIndex] = halfLength;
-                telemetry_->acceptedSourceCycleErrors[traceIndex] =
-                    std::min(std::abs(sourceMark - previousSourceMark_),
-                             std::abs(sourceMark - latestSourceMark_));
                 telemetry_->acceptedOverlapMinimumWeights[traceIndex] =
                     overlapMinimumWeight;
             }
