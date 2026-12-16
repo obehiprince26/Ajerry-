@@ -4300,16 +4300,16 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
 {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 128;
-    constexpr float inputHz = 146.83f; // D3; in F# major (root 6), snaps down to C#3 (138.59 Hz).
+    constexpr float inputHz = 116.54f; // B-flat 2; C major snaps down to A2 by 100 cents.
     constexpr int totalSamples = static_cast<int>(sampleRate * 1.4);
     constexpr int warmupSamples = static_cast<int>(sampleRate * 0.6);
 
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
 
+    CHECK(Engine::computeTargetCents(inputHz, 0, 0) <= -99.0f);
     Engine engine;
-    engine.prepare(sampleRate, blockSize);
-    engine.setMinimumFrequencyHz(105.0);
+    engine.prepare(sampleRate, blockSize, 105.0);
 
     Engine::TestTelemetry telemetry;
     std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
