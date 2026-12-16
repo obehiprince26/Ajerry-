@@ -1214,9 +1214,6 @@ private:
         // Keep the synthesis cursor's fractional phase through lock acquisition.
         // Predictive scheduling may extend only two locked waveform periods
         // beyond the newest confirmed source mark.
-        const bool waveformPeriodLocked = epochPeriodPredictor_.hasPrediction(6)
-            && haveSourceMark_;
-
         // The output hop grows during downward correction. Size the Hann
         // support from the larger of the source and synthesis periods so
         // adjacent synthesis grains retain overlap. Cap it at the engine's
