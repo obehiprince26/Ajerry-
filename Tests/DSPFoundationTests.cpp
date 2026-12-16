@@ -1460,14 +1460,25 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
     CHECK(telemetry.acceptedOutputTraceCount > 2);
 
     const auto traceCount = telemetry.acceptedOutputTraceCount;
+    CHECK(telemetry.detectedEpochTraceCount > 0);
     const int latency = engine.getLatencySamples();
     for (std::size_t i = 0; i < traceCount; ++i)
     {
+        // Compute cycle error on the test thread against the independently
+        // captured detector history, not against the selector's two inputs.
+        double nearestDetectedEpochDistance = std::numeric_limits<double>::infinity();
+        for (std::size_t epoch = 0; epoch < telemetry.detectedEpochTraceCount; ++epoch)
+            nearestDetectedEpochDistance = std::min(
+                nearestDetectedEpochDistance,
+                std::abs(telemetry.acceptedSourceMarks[i]
+                         - telemetry.detectedEpochSamples[epoch]));
+        telemetry.acceptedSourceCycleErrors[i] = nearestDetectedEpochDistance;
+        CHECK(telemetry.acceptedSourceCycleErrors[i] <= 0.5);
+
         const auto synthesisMark = telemetry.acceptedSynthesisTimes[i];
         const auto half = telemetry.acceptedHalfLengths[i];
         const auto expectedCentre = static_cast<std::int64_t>(
             std::llround(synthesisMark + static_cast<double>(latency - half)));
-        CHECK(std::abs(telemetry.acceptedSourceCycleErrors[i]) <= 0.5);
         CHECK(telemetry.acceptedOutputCentres[i] == expectedCentre);
         CHECK(telemetry.acceptedOutputStarts[i] == expectedCentre - half);
         CHECK(telemetry.acceptedOutputEnds[i] == expectedCentre + half + 1);
