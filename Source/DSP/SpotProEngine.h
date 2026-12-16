@@ -1067,6 +1067,27 @@ private:
                 if (candidateCentre - candidateHalf >= outputClock_)
                     break;
 
+                // The synthesis cursor can legitimately trail the newest
+                // confirmed source epoch by one waveform period when a
+                // previous grain was deferred during cold acquisition. Do
+                // not count that stale epoch as a deadline miss: first test
+                // whether re-anchoring to the newest confirmed waveform mark
+                // restores a future output window. This preserves the phase
+                // lock and uses a real, already-observed source cycle; it does
+                // not predict an unobserved epoch or increase host latency.
+                if (latestSourceMark_ > nextSynthesisSourceTime_)
+                {
+                    const auto latestCandidateCentre =
+                        static_cast<std::int64_t>(std::llround(
+                            latestSourceMark_ + static_cast<double>(latencySamples_)
+                            - static_cast<double>(candidateHalf)));
+                    if (latestCandidateCentre - candidateHalf >= outputClock_)
+                    {
+                        nextSynthesisSourceTime_ = latestSourceMark_;
+                        break;
+                    }
+                }
+
                 // Capture the candidate that actually missed its deadline,
                 // before advancing the synthesis cursor for bounded recovery.
                 if (telemetry_ != nullptr)
