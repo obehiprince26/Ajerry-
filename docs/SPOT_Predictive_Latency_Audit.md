@@ -194,3 +194,13 @@ These are source-level changes and a mathematical deadline bound. Compilation, C
 - Strengthened `testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()` to assert that the observed maximum requirement is positive and does not exceed the prepared host latency, alongside its existing continuous-wet/no-late-grain checks.
 - This is a targeted source-level regression, not a runtime result. It still requires compilation and execution. If the measured requirement exceeds the current 923-sample Live Vocal latency, the latency formula must be revised or the scheduler architecture changed before further reduction.
 - No latency value, grain geometry, host PDC, GUI, or signal-chain behaviour was changed. Build, CTest, measured wet group delay, and DAW acceptance remain NOT VERIFIED.
+
+
+## Work-session engineering checkpoint — 2026-12-16 (105 Hz Live Vocal boundary regression)
+
+- Added `testSpotLiveVocalMinimumF0LatencyBound()` for both 44.1 and 48 kHz. It prepares the engine at exactly 105 Hz, drives a sustained 105 Hz tone, and measures the scheduler's maximum required latency after warm-up.
+- The regression requires continuous wet availability throughout the captured interval, zero voiced dry fallbacks, zero late-grain rejections, zero scheduler deadline skips, and a measured required latency no greater than the prepared host latency.
+- This complements the existing 116.54 Hz downward-correction test: the new case exercises the maximum prepared source period and its full grain support at the Live Vocal lower boundary.
+- The new test is registered once per sample rate in the existing test entry point. No production DSP, host PDC, GUI, or signal-chain code changed in this batch.
+- Commit: `0730d6883dc61d875b4f6ef5fd628a00e6f80aa3`; follow-up comment clarification: `21f4b4017a9ebce8c57790946347fadb0521b4a7`.
+- Source-level only. GitHub returned no push workflow runs for the test commit at inspection time; compilation, CTest, measured wet group delay, host PDC, and DAW playback remain NOT VERIFIED.
