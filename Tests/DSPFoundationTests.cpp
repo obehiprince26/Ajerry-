@@ -4079,7 +4079,7 @@ void testSpotEnginePreparedRangeControlsLatencyEnvelope()
     // Live Vocal prepares for 105 Hz and reports the matching fixed latency.
     engine.prepare(rate48, 128, 105.0);
     const double livePeriod = rate48 / 105.0;
-    const int liveLatency = static_cast<int>(std::ceil(2.0 * livePeriod + 8.0));
+    const int liveLatency = static_cast<int>(std::ceil(1.53 * livePeriod + 8.0));
     CHECK(engine.getLatencySamples() == liveLatency);
     CHECK(engine.getLatencySamples() < static_cast<int>(rate48 * 0.030));
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
@@ -4088,7 +4088,7 @@ void testSpotEnginePreparedRangeControlsLatencyEnvelope()
     engine441.prepare(rate441, 128, 105.0);
     const double livePeriod441 = rate441 / 105.0;
     CHECK(engine441.getLatencySamples()
-          == static_cast<int>(std::ceil(2.0 * livePeriod441 + 8.0)));
+          == static_cast<int>(std::ceil(1.53 * livePeriod441 + 8.0)));
 
     // Runtime automation may narrow the range, but cannot widen below the
     // prepared PDC envelope. Extended mode takes effect after re-prepare.
@@ -4481,6 +4481,9 @@ void testSpotLiveVocalMinimumF0LatencyBound()
     Engine engine;
     engine.prepare(sampleRate, blockSize, 105.0);
     CHECK(engine.getMinimumFrequencyHz() == 105.0f);
+    // Live Vocal must meet the agreed 15 ms ceiling at both supported rates.
+    CHECK(engine.getLatencySamples()
+          <= static_cast<int>(std::floor(sampleRate * 0.015)));
 
     Engine::TestTelemetry telemetry;
     std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
