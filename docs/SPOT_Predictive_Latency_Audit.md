@@ -152,25 +152,36 @@ This is an engineering audit/decision record, not a claim that predictive PSOLA 
 - The current 26.2 ms Live Vocal result is an intermediate safe reduction, not the final low-latency target. Further look-ahead reduction requires a separate causal proof for acquisition timing, grain support, OLA coverage under correction transitions, and measured wet group delay.
 
 
-## Work-session engineering checkpoint — 2026-12-16 (10–15 ms feasibility bound)
+## Work-session engineering checkpoint — 2026-12-16 (corrected scheduler deadline and latency reduction)
 
-### Re-derived scheduler deadline from the live implementation
+### Correction to the preceding feasibility note
 
-For a grain with half-length H, the current code writes the output interval:
+The previous note used an incorrect output-clock relationship and an incorrect worst-case synthesis-period assumption. The live code increments `sampleClock_` and `outputClock_` together from zero, so `outputClock_ == sampleClock_`; it is not `sampleClock_ - latency`. Also, `boundedSynthesisPeriod` is clamped to the prepared maximum period, so a -12-semitone request cannot increase the synthesis hop beyond the prepared period. The actual maximum grain period is therefore the prepared period (P), not (2P).
 
-- outputStart = synthesisCentre - 2H
-- outputEnd (exclusive) = synthesisCentre + 1
+For each grain:
+- (H = \lceil 0.75P \rceil).
+- The first output sample is `synthesisCursor + L - 2H`.
+- The deadline is `outputStart >= outputClock_ == sampleClock_`.
+- Therefore the exact deadline inequality is (L \ge (sampleClock - synthesisCursor) + 2H).
 
-where synthesisCentre is the synthesis cursor plus the declared latency L. The output consumer is at outputClock = sampleClock - L. Therefore the exact start-deadline condition is:
+The first wet grain is not scheduled on the cold-acquisition anchor. It waits for six subsequent confirmed waveform intervals. The sixth interval is still in confirmation phase, whose search radius is at most (0.25P) (plus integer/measurement guards). The detected mark can be at most two such radii plus the causal guard behind the current sample clock. Combining that mark-age bound with (2H \le 1.5P + 2) gives a conservative requirement of approximately (L \ge 2P + 6) samples. The implementation now reserves (\lceil 2P + 8 \rceil), retaining additional rounding/interpolation margin.
 
-`2L >= (sampleClock - synthesisCursor) + 2H`
+### Implemented on main
 
-(up to integer rounding margins handled by the validator). This is the controlling inequality; changing only `latencySamples_` cannot make an otherwise late grain valid.
+- Replaced the former `ceil(2.5P + 2R + 4)` latency formula with `ceil(2.0P + 8)`.
+- Updated `testSpotEnginePreparedRangeControlsLatencyEnvelope()` to assert the new exact formula for Live Vocal and Extended preparation.
+- No grain length, synthesis-hop clamp, pitch-correction range, source mapping, OLA window, dry path, host PDC call, GUI, or signal-chain behaviour was changed.
+- The reduction is derived from the actual output clock and six-interval reacquisition sequence; it is not a change to the reported number alone.
 
-The current grain sizing uses `H = ceil(0.75 * max(Psource, Psynthesis))`. The pitch ratio is allowed to reach 0.5, so `Psynthesis = Psource / ratio` can reach 2P and H can reach 1.5P. At that boundary the grain-support term alone is approximately 3P in the inequality. The epoch finder’s readiness gate waits for the complete search window and interpolation guard: locked tracking uses a radius of about 0.12P, while cold acquisition uses about 0.525P. Its positive-lobe scoring can inspect as far as 0.85P after a candidate crossing, but it is bounded by the current causal right edge and does not itself wait for the full 0.85P; that look-ahead must not be incorrectly added as a fixed acquisition delay. A real worst-case bound must use the actual search-window readiness and cursor-to-latest-mark mapping, plus integer/interpolation guards.
+### New calculated latency envelope
 
-At 105 Hz and 48 kHz, P is about 457.14 samples. A 10–15 ms budget is only 480–720 samples (about 1.05–1.58P). It cannot be certified for the full existing 0.5–2.0 synthesis-period ratio while retaining the present 1.5-period source grain and causal lobe-search policy. For unity ratio, the support term is smaller and a 10–15 ms target may be feasible after a complete acquisition/deadline proof; for the worst downward-correction ratio it is not. The existing 26.2 ms prepared-range latency is therefore not to be halved mechanically.
+| Prepared range | 48 kHz | 44.1 kHz |
+|---|---:|---:|
+| Live Vocal, 105 Hz | 923 samples / 19.23 ms | 848 samples / 19.23 ms |
+| Extended, 45 Hz | 2142 samples / 44.63 ms | 1968 samples / 44.63 ms |
 
-### Engineering decision
+The current 1.5-period causal grain plus the final confirmation-window age means 10–15 ms is not supported by this scheduler at the full prepared F0 range. Approximately 19.2 ms is the new source-derived Live Vocal candidate. Reaching 12–15 ms would require changing grain support/acquisition architecture and re-proving OLA coverage; it must not be attempted by reducing the host delay alone.
 
-The next implementation must choose and test an actual low-latency architecture trade-off rather than falsify PDC. Candidate work is to decouple source-grain duration from the maximum synthesis hop and prove a positive OLA-weight lower bound under the full ratio slew, or explicitly constrain the correction envelope with product approval. Neither is applied in this checkpoint. The current 26.2 ms Live Vocal / approximately 61 ms Extended source settings remain unchanged. No runtime behaviour, compilation, CTest, host PDC, or DAW acceptance is claimed by this analysis.
+### Validation status
+
+These are source-level changes and a mathematical deadline bound. Compilation, CTest, measured wet group delay, host PDC, and DAW playback remain NOT VERIFIED. The next required verification is the existing empirical wet-group-delay and continuous-OLA test suite at 44.1/48 kHz, followed by a targeted boundary test at the prepared minimum F0 with maximum downward correction. Do not describe the new latency as runtime-verified until those tests execute.
