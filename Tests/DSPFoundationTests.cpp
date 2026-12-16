@@ -800,6 +800,9 @@ void testSpotEmpiricalWetGroupDelay()
                       << ", accepted=" << telemetry.acceptedGrains
                       << ", epochDetections=" << telemetry.epochDetections
                       << ", epochMisses=" << telemetry.epochMisses
+                      << ", localPeriodicityRejects=" << telemetry.localPeriodicityRejects
+                      << ", firstLocalPeriodicityReject=" << telemetry.firstLocalPeriodicityRejectSample
+                      << ", lastLocalPeriodicityReject=" << telemetry.lastLocalPeriodicityRejectSample
                       << ", invalidIntervals=" << telemetry.invalidEpochIntervals
                       << ", intervalOutOfRange=" << telemetry.invalidEpochIntervalsOutOfRange
                       << ", intervalLockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
