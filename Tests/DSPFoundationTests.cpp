@@ -156,10 +156,16 @@ struct SpotProEngineTestAccess
         return static_cast<int>(e.validateGrain(sourceStart, sourceEnd, outputStart, outputEnd));
     }
     static int schedule(Engine& e, double sourceMark, float period,
-                        double synthesisCentre, float requestedSynthesisPeriod) noexcept
+                        double synthesisCentre,
+                        float requestedSynthesisPeriod = 0.0f) noexcept
     {
+        // Older focused tests exercise source-period scheduling only. Preserve
+        // that meaning when they omit the newer explicit synthesis-hop input.
+        const float hop = std::isfinite(requestedSynthesisPeriod)
+            && requestedSynthesisPeriod > 0.0f
+                ? requestedSynthesisPeriod : period;
         return static_cast<int>(e.scheduleGrain(
-            sourceMark, period, synthesisCentre, requestedSynthesisPeriod));
+            sourceMark, period, synthesisCentre, hop));
     }
     static void forceMissedDeadline(Engine& e) noexcept
     {
