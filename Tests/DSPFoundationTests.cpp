@@ -1040,6 +1040,26 @@ void testSpotEmpiricalWetGroupDelay()
                       << telemetry.acceptedSourceToSynthesisOffsets[trace] << ']';
         std::cerr << '\\n';
 
+        // Exact first fallback samples distinguish an uncovered synthesis
+        // interval from a stale-generation slot or a slot with sub-threshold
+        // accumulated OLA weight. This trace is fixed-capacity and audio-safe.
+        if (telemetry.voicedDryFallbacks > 0)
+        {
+            for (std::size_t i = 0; i < telemetry.wetFallbackTraceCount; ++i)
+            {
+                const auto& trace = telemetry.wetFallbackTrace[i];
+                std::cerr << "SPOT WET FALLBACK SAMPLE " << sampleRate
+                          << " Hz / " << inputHz << " Hz: output="
+                          << trace.outputSample
+                          << ", delayedInput=" << trace.delayedInputSample
+                          << ", weight=" << trace.accumulatedWeight
+                          << ", slotGeneration=" << trace.slotGeneration
+                          << ", activeGeneration=" << trace.activeGeneration
+                          << ", lastAcceptedOutput=["
+                          << trace.lastAcceptedOutputStart << ','
+                          << trace.lastAcceptedOutputEnd << ")\\n";
+            }
+        }
         // No unavailable OLA frames are permitted after the first wet grain.
         // This counter deliberately excludes the expected pre-lock dry period.
         CHECK(telemetry.voicedDryFallbacks == 0);
