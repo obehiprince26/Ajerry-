@@ -265,7 +265,11 @@ public:
         amountSmoother_.setCurrentAndTargetValue(0.0f);
         activeSmoother_.reset(sampleRate_, 0.010);
         activeSmoother_.setCurrentAndTargetValue(1.0f);
-        voicedSmoother_.reset(sampleRate_, 0.005);
+        // Studio processing may crossfade between phase-shifted wet PSOLA audio
+// and the latency-matched dry signal. A 5 ms gate release can expose that
+// phase difference as a transient at an unvoiced boundary. Use a 20 ms
+// linear transition in both directions so the handoff remains click-resistant.
+        voicedSmoother_.reset(sampleRate_, 0.020);
         voicedSmoother_.setCurrentAndTargetValue(0.0f);
         wetAvailabilitySmoother_.reset(sampleRate_, 0.005);
         wetAvailabilitySmoother_.setCurrentAndTargetValue(0.0f);
