@@ -1618,7 +1618,29 @@ private:
             return;
         }
         if (completingReacquisition)
+        {
+            // The waveform tracker has now confirmed six consecutive source
+            // intervals. Use that measured period to seed the Studio synthesis
+            // clock instead of carrying the reset-time 220 Hz period through a
+            // long 5%-per-10-ms slew. That startup slew made early accepted
+            // grains hop at the wrong cadence even after waveform lock, which
+            // shifted the measured wet envelope and reduced modulation
+            // correlation. Preserve the already-computed pitch-correction
+            // ratio while replacing only its source-period reference.
+            const float lockedSourcePeriod = epochPeriodPredictor_.value(
+                static_cast<float>(boundedAcquisitionPeriod));
+            if (std::isfinite(lockedSourcePeriod) && lockedSourcePeriod > 0.0f
+                && std::isfinite(sourcePeriod_) && sourcePeriod_ > 0.0f
+                && std::isfinite(synthesisPeriod) && synthesisPeriod > 0.0f)
+            {
+                const float synthesisRatio = synthesisPeriod / sourcePeriod_;
+                sourcePeriod_ = std::clamp(lockedSourcePeriod,
+                    static_cast<float>(minimumPeriod),
+                    static_cast<float>(maximumPeriod));
+                synthesisPeriod = sourcePeriod_ * synthesisRatio;
+            }
             nextSynthesisSourceTime_ = latestSourceMark_;
+        }
 
         scheduleAvailableGrains(period, synthesisPeriod);
 
