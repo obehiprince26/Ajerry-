@@ -1161,7 +1161,7 @@ private:
     // epoch can be one interpolation tap short; waiting for the next waveform
     // detection would make it a full period late despite the tap becoming
     // resident on the following sample.
-    void scheduleAvailableGrains(float /*period*/, float synthesisPeriod) noexcept
+    bool scheduleAvailableGrains(float /*period*/, float synthesisPeriod) noexcept
     {
         const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
@@ -1217,7 +1217,7 @@ private:
             {
                 const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
                 if (candidateHalf <= 0)
-                    return;
+                    return false;
 
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
@@ -1287,7 +1287,7 @@ private:
                 latestSourceMark_ = 0.0;
                 epochPeriodPredictor_.reset();
                 reacquisitionObservations_ = 0;
-                return;
+                return true;
             }
 
             // Keep output timing on the corrected synthesis clock, but
@@ -1308,7 +1308,7 @@ private:
             // whose source is older than the latency-matched dry path.
             const int halfLength = computePreparedGrainHalfLength(grainPeriod);
             if (halfLength <= 0)
-                return;
+                return false;
             const double maximumSourceMarkAge =
                 static_cast<double>(latencySamples_)
                 - 2.0 * static_cast<double>(halfLength);
@@ -1361,8 +1361,8 @@ private:
             ++scheduled;
         }
 
+        return false;
     }
-
     void updatePitchMarksAndSchedule(float /*mono*/, float period,
                                       float synthesisPeriod,
                                       float acquisitionPeriod) noexcept
@@ -1380,8 +1380,9 @@ private:
             minimumPeriod, maximumPeriod);
         // Retry a retained epoch before waiting for another waveform detection.
         if (haveSourceMark_ && reacquisitionObservations_ >= 6
-            && epochPeriodPredictor_.hasPrediction(6))
-            scheduleAvailableGrains(period, synthesisPeriod);
+            && epochPeriodPredictor_.hasPrediction(6)
+            && scheduleAvailableGrains(period, synthesisPeriod))
+            return;
         const bool coldAcquisition = !haveAnalysisMark_ || !haveSourceMark_;
         const bool waveformPeriodLocked = haveSourceMark_
             && reacquisitionObservations_ >= 6

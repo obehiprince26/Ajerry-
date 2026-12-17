@@ -170,8 +170,8 @@ struct SpotProEngineTestAccess
     static void forceMissedDeadline(Engine& e) noexcept
     {
         e.invalidatePendingOla();
-        e.sampleClock_ = 1025;
-        e.outputClock_ = 1025;
+        e.sampleClock_ = 4000;
+        e.outputClock_ = 4000;
         e.activeChannels_ = 1;
         for (auto& channel : e.inputRing_)
             std::fill(channel.begin(), channel.end(), 0.0f);
@@ -185,6 +185,13 @@ struct SpotProEngineTestAccess
         e.latestSourceMark_ = 900.0;
         e.nextSynthesisSourceTime_ = -2000.0;
         e.reacquisitionObservations_ = 6;
+        // Match the production precondition: six stable waveform intervals
+        // have already locked the epoch predictor. The latest observed mark
+        // is deliberately older than the fixed-latency source-age budget,
+        // so even re-anchoring to it cannot rescue the missed output window.
+        e.epochPeriodPredictor_.reset();
+        for (int i = 0; i < 6; ++i)
+            e.epochPeriodPredictor_.observe(200.0f);
         e.updatePitchMarksAndSchedule(0.0f, 200.0f, 200.0f, 200.0f);
     }
     static double pendingSynthesisEpoch(const Engine& e) noexcept
