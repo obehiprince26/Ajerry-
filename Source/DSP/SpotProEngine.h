@@ -665,10 +665,25 @@ private:
     static int computeGrainHalfLength(float period, int inputRingSize,
                                        float supportFraction = 0.75f) noexcept
     {
-        const float safeFraction = std::isfinite(supportFraction)
-            ? std::clamp(supportFraction, 0.5f, 0.75f) : 0.75f;
-        return std::clamp(static_cast<int>(std::ceil(period * safeFraction)), 8,
-                          static_cast<int>(inputRingSize / 3));
+        // Accept only the two support modes used by the prepared engine.
+        // Invalid values must not be silently clamped into a valid mode.
+        if (!std::isfinite(period) || period <= 0.0f
+            || inputRingSize < 24
+            || !std::isfinite(supportFraction)
+            || (supportFraction != 0.515f && supportFraction != 0.75f))
+            return 0;
+
+        const double requested = std::ceil(
+            static_cast<double>(period) * static_cast<double>(supportFraction));
+        const int maximumHalfLength = inputRingSize / 3;
+
+        // Check the conversion and clamp bounds before converting to int.
+        if (!std::isfinite(requested)
+            || requested > static_cast<double>(std::numeric_limits<int>::max())
+            || maximumHalfLength < 8)
+            return 0;
+
+        return std::clamp(static_cast<int>(requested), 8, maximumHalfLength);
     }
 
     int computePreparedGrainHalfLength(float period) const noexcept
@@ -1012,6 +1027,8 @@ private:
         double mappedSourceMark = synthesisTime - 2.0 * lockedPeriod;
 
         const int halfLength = computePreparedGrainHalfLength(period);
+        if (halfLength <= 0)
+            return std::numeric_limits<double>::quiet_NaN();
         const double span = 2.0 * static_cast<double>(halfLength);
         const double sourceStart = mappedSourceMark - span;
 
@@ -1163,6 +1180,8 @@ private:
             while (skipped < 4)
             {
                 const int candidateHalf = computePreparedGrainHalfLength(grainPeriod);
+                if (candidateHalf <= 0)
+                    return;
 
                 const auto candidateCentre = static_cast<std::int64_t>(std::llround(
                     nextSynthesisSourceTime_ + static_cast<double>(latencySamples_)
@@ -1244,6 +1263,8 @@ private:
             // discards stale synthesis time rather than emitting wet audio
             // whose source is older than the latency-matched dry path.
             const int halfLength = computePreparedGrainHalfLength(grainPeriod);
+            if (halfLength <= 0)
+                return;
             const double maximumSourceMarkAge =
                 static_cast<double>(latencySamples_)
                 - 2.0 * static_cast<double>(halfLength);
@@ -1739,6 +1760,9 @@ private:
         }
 
         const int halfLength = computePreparedGrainHalfLength(period);
+        if (halfLength <= 0)
+            return GrainDecision::OutOfRange;
+
         // Grain support is selected by the prepared range. Live Vocal uses
         // H=ceil(0.515P), leaving a 0.03P overlap at the maximum one-period
         // synthesis hop; Extended retains H=ceil(0.75P). Both remain causal.
