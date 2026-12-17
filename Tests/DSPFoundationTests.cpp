@@ -1534,6 +1534,33 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                             100.0f, 100.0f, 9, 0, false);
     }
 
+    if (telemetry.voicedDryFallbacks != 0)
+    {
+        std::cerr << "SPOT WET CONTINUITY FAILURE: sampleRate=" << sampleRate
+                  << " inputHz=" << inputHz
+                  << " minimumHz=" << preparedMinimumFrequencyHz
+                  << " epochDetections=" << telemetry.epochDetections
+                  << " epochMisses=" << telemetry.epochMisses
+                  << " epochNotReady=" << telemetry.epochNotReady
+                  << " acceptedGrains=" << telemetry.acceptedGrains
+                  << " wetOutputSamples=" << telemetry.wetOutputSamples
+                  << " voicedDryFallbacks=" << telemetry.voicedDryFallbacks
+                  << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                  << " rejectedTooLate=" << telemetry.rejectedTooLate
+                  << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
+                  << " maxRequiredLatency=" << telemetry.maximumRequiredLatencySamples
+                  << " firstAcceptedSample=" << telemetry.firstAcceptedSample
+                  << " firstWetOutputSample=" << telemetry.firstWetOutputSample
+                  << " lastEpochDetectionSample=" << telemetry.lastEpochDetectionSample
+                  << " lastDetectedEpochSample=" << telemetry.lastDetectedEpochSample
+                  << " lastDeadlineSkipSampleClock=" << telemetry.lastDeadlineSkipSampleClock
+                  << " lastDeadlineSkipOutputClock=" << telemetry.lastDeadlineSkipOutputClock
+                  << " lastDeadlineSkipSourceCursor=" << telemetry.lastDeadlineSkipSourceCursor
+                  << " lastDeadlineSkipLatestSourceMark=" << telemetry.lastDeadlineSkipLatestSourceMark
+                  << " lastDeadlineSkipHalfLength=" << telemetry.lastDeadlineSkipHalfLength
+                  << '\\n';
+    }
+
     CHECK(telemetry.epochDetections > 0);
     CHECK(telemetry.acceptedGrains > 0);
     CHECK(telemetry.wetOutputSamples > 0);
