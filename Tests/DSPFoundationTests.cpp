@@ -1201,8 +1201,10 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
     Engine::TestTelemetry telemetry;
     Access::attachTelemetry(engine, &telemetry);
     juce::AudioBuffer<float> block(1, blockSize);
+    std::vector<float> dryReference(static_cast<std::size_t>(totalSamples), 0.0f);
     double phase = 0.0;
     float previousSample = 0.0f;
+    float previousDelayedDry = 0.0f;
     std::uint32_t rng = 0x1234567u;
     bool warmupCleared = false;
     bool voicedSegmentChecked = false;
@@ -1252,6 +1254,12 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
         if (count < blockSize)
             block.clear(0, count, blockSize - count);
 
+        // Retain the undelayed input reference so this test distinguishes a
+        // discontinuity already present in the synthetic source transition
+        // from an additional discontinuity introduced by SPOT's wet/dry handoff.
+        for (int i = 0; i < count; ++i)
+            dryReference[static_cast<std::size_t>(offset + i)] = block.getSample(0, i);
+
         engine.processBlock(block, isUnvoicedSegment ? 0.0f : currentHz,
                             isUnvoicedSegment ? 0.15f : 0.98f,
                             !isUnvoicedSegment, 100.0f, 100.0f, 0, 0, false);
@@ -1260,20 +1268,29 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
         {
             const float current = block.getSample(0, i);
             CHECK(std::isfinite(current));
+            const auto delayedIndex = static_cast<std::int64_t>(offset + i)
+                - static_cast<std::int64_t>(engine.getLatencySamples());
+            const float delayedDry = delayedIndex >= 0
+                ? dryReference[static_cast<std::size_t>(delayedIndex)] : 0.0f;
             if (offset + i > warmupSamples)
             {
-                const float discontinuity = std::abs(current - previousSample);
-                if (discontinuity >= 0.25f)
-                    std::cerr << "SPOT TRANSITION DISCONTINUITY: sampleRate=" << sampleRate
+                // The source deliberately changes from a voiced sine to
+                // unvoiced noise. Judge only the extra step introduced by
+                // processing, not the discontinuity already present in input.
+                const float outputStep = current - previousSample;
+                const float dryStep = delayedDry - previousDelayedDry;
+                const float addedDiscontinuity = std::abs(outputStep - dryStep);
+                if (addedDiscontinuity >= 0.25f)
+                    std::cerr << "SPOT ADDED TRANSITION DISCONTINUITY: sampleRate=" << sampleRate
                               << " sample=" << (offset + i)
                               << " unvoiced=" << isUnvoicedSegment
-                              << " currentHz=" << currentHz
-                              << " current=" << current
-                              << " previous=" << previousSample
-                              << " delta=" << discontinuity << '\\n';
-                CHECK(discontinuity < 0.25f);
+                              << " outputStep=" << outputStep
+                              << " dryStep=" << dryStep
+                              << " added=" << addedDiscontinuity << '\\n';
+                CHECK(addedDiscontinuity < 0.25f);
             }
             previousSample = current;
+            previousDelayedDry = delayedDry;
         }
     }
 
