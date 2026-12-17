@@ -1593,6 +1593,22 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                       << " lastAcceptedOutputEnd=" << trace.lastAcceptedOutputEnd
                       << '\n';
         }
+        if (telemetry.wetFallbackTraceCount > 0)
+        {
+            const auto firstFallback = telemetry.wetFallbackTrace[0].outputSample;
+            std::cerr << "SPOT ACCEPTED WINDOWS NEAR FIRST FALLBACK";
+            for (std::size_t grain = 0;
+                 grain < telemetry.acceptedOutputTraceCount; ++grain)
+            {
+                const auto outputStart = telemetry.acceptedOutputStarts[grain];
+                const auto outputEnd = telemetry.acceptedOutputEnds[grain];
+                if (outputStart <= firstFallback + 1200
+                    && outputEnd >= firstFallback - 1200)
+                    std::cerr << " [" << grain << ":" << outputStart
+                              << "," << outputEnd << "]";
+            }
+            std::cerr << '\n';
+        }
     }
 
     CHECK(telemetry.epochDetections > 0);
