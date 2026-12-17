@@ -171,7 +171,11 @@ struct SpotProEngineTestAccess
     {
         e.invalidatePendingOla();
         e.sampleClock_ = 4000;
-        e.outputClock_ = 4000;
+        // Put the synthetic output cursor beyond every candidate OLA window.
+        // The production cursor normally trails sampleClock_ by the fixed
+        // latency; this test seam deliberately forces an already-expired
+        // output deadline so the scheduler's cold-reacquisition path is hit.
+        e.outputClock_ = e.sampleClock_ + e.latencySamples_ + 1;
         e.activeChannels_ = 1;
         for (auto& channel : e.inputRing_)
             std::fill(channel.begin(), channel.end(), 0.0f);
