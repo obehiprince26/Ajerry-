@@ -1716,12 +1716,9 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
 
 void testSpotTelemetrySteadyStateVoicedTone()
 {
-    // Extended low-F0 failure case and Live Vocal preparation are each
-    // measured at both supported host sample rates.
+    // Studio Extended-range wet continuity is measured at both supported rates.
     runSpotTelemetrySteadyStateVoicedTone(44100.0, 46.2493f, 45.0);
     runSpotTelemetrySteadyStateVoicedTone(48000.0, 46.2493f, 45.0);
-    runSpotTelemetrySteadyStateVoicedTone(44100.0, 105.0f, 105.0);
-    runSpotTelemetrySteadyStateVoicedTone(48000.0, 105.0f, 105.0);
 }
 
 void testSpotCatchUpSelectsSourceMarkAfterSkipping()
@@ -4598,47 +4595,22 @@ void testSpotPredictorRejectsInconsistentLeapCandidates()
     CHECK(std::abs(predictor.value(0.0f) - 150.0f) < 0.01f);
 }
 
-void testSpotRangeParameterMetadata()
-{
-    CHECK(AjerryParameters::getSpotMinFrequencyHz(AjerryParameters::SpotRangeMode::LiveVocal) == 105.0);
-    CHECK(AjerryParameters::getSpotMinFrequencyHz(AjerryParameters::SpotRangeMode::Extended) == 45.0);
-    CHECK(AjerryParameters::getSpotRangeChoices().size() == 2);
-}
-
-void testSpotEnginePreparedRangeControlsLatencyEnvelope()
+void testSpotEnginePreparedStudioLatencyEnvelope()
 {
     ajerry::dsp::SpotProEngine engine;
-
-    // Live Vocal prepares for 105 Hz and reports the matching fixed latency.
-    engine.prepare(rate48, 128, 105.0);
-    const double livePeriod = rate48 / 105.0;
-    const int liveLatency = static_cast<int>(std::ceil(1.53 * livePeriod + 8.0));
-    CHECK(engine.getLatencySamples() == liveLatency);
-    CHECK(engine.getLatencySamples() < static_cast<int>(rate48 * 0.030));
-    CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
-
-    ajerry::dsp::SpotProEngine engine441;
-    engine441.prepare(rate441, 128, 105.0);
-    const double livePeriod441 = rate441 / 105.0;
-    CHECK(engine441.getLatencySamples()
-          == static_cast<int>(std::ceil(1.53 * livePeriod441 + 8.0)));
-
-    // Runtime automation may narrow the range, but cannot widen below the
-    // prepared PDC envelope. Extended mode takes effect after re-prepare.
-    engine.setMinimumFrequencyHz(200.0);
-    CHECK(std::abs(engine.getMinimumFrequencyHz() - 200.0f) < 0.001f);
-    engine.setMinimumFrequencyHz(45.0);
-    CHECK(std::abs(engine.getMinimumFrequencyHz() - 105.0f) < 0.001f);
-    CHECK(engine.getLatencySamples() == liveLatency);
-
     engine.prepare(rate48, 128, 45.0);
-    const double extendedPeriod = rate48 / 45.0;
-    const int extendedLatency = static_cast<int>(std::ceil(2.5 * extendedPeriod + 8.0));
-    CHECK(engine.getLatencySamples() == extendedLatency);
-    CHECK(engine.getLatencySamples() > liveLatency);
+    const double studioPeriod48 = rate48 / 45.0;
+    const int studioLatency48 = static_cast<int>(std::ceil(2.5 * studioPeriod48 + 8.0));
+    CHECK(engine.getLatencySamples() == studioLatency48);
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
 
-    // Out-of-range and non-finite settings cannot widen the prepared envelope.
+    ajerry::dsp::SpotProEngine engine441;
+    engine441.prepare(rate441, 128, 45.0);
+    const double studioPeriod441 = rate441 / 45.0;
+    CHECK(engine441.getLatencySamples()
+          == static_cast<int>(std::ceil(2.5 * studioPeriod441 + 8.0)));
+
+    // Runtime requests cannot widen the prepared studio envelope below 45 Hz.
     engine.setMinimumFrequencyHz(10.0);
     CHECK(std::abs(engine.getMinimumFrequencyHz() - 45.0f) < 0.001f);
     engine.setMinimumFrequencyHz(std::numeric_limits<double>::quiet_NaN());
@@ -5170,8 +5142,7 @@ int main()
     testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch();
     testSpotGrainSchedulingAcrossInputRingWrap();
     testSpotScheduleGrainDecisionPropagation();
-    testSpotRangeParameterMetadata();
-    testSpotEnginePreparedRangeControlsLatencyEnvelope();
+    testSpotEnginePreparedStudioLatencyEnvelope();
     testSpotEightPeriodPredictor();
     testSpotPredictorRejectsInconsistentLeapCandidates();
     testSpotPredictiveOutlierRejection();
@@ -5203,10 +5174,6 @@ int main()
     testSpotSchedulingEventMeasurements<rate48>();
     testSpotEmpiricalWetGroupDelay<rate441>();
     testSpotEmpiricalWetGroupDelay<rate48>();
-    // Measure the actual Live Vocal (105 Hz prepared range) group delay,
-    // independently of the Extended/45 Hz configuration above.
-    testSpotEmpiricalWetGroupDelay<rate441, 105.0>();
-    testSpotEmpiricalWetGroupDelay<rate48, 105.0>();
     testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>();
     testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>();
     testSpotPsolaPitchConvergesToCMajorTargets();
