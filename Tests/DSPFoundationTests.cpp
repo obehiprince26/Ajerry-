@@ -30,6 +30,16 @@ struct SpotProEngineTestAccess
 {
     using Engine = SpotProEngine;
 
+    static int grainHalfLength(float period, int ringSize,
+                               float fraction) noexcept
+    {
+        return Engine::computeGrainHalfLength(period, ringSize, fraction);
+    }
+    static int preparedGrainHalfLength(const Engine& e, float period) noexcept
+    {
+        return e.computePreparedGrainHalfLength(period);
+    }
+
     static void attachTelemetry(Engine& e, Engine::TestTelemetry* telemetry) noexcept
     {
         e.setTestTelemetry(telemetry);
@@ -4998,6 +5008,35 @@ void testSpotLiveVocalMinimumF0LatencyBound()
     Access::attachTelemetry(engine, nullptr);
 }
 
+void testSpotGrainSupportFractionValidation()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+
+    CHECK(Access::grainHalfLength(420.0f, 4096, 0.515f) == 217);
+    CHECK(Access::grainHalfLength(953.4f, 4096, 0.75f) == 716);
+
+    CHECK(Access::grainHalfLength(420.0f, 4096, 0.0f) == 0);
+    CHECK(Access::grainHalfLength(420.0f, 4096, 0.5f) == 0);
+    CHECK(Access::grainHalfLength(420.0f, 4096, 0.6f) == 0);
+    CHECK(Access::grainHalfLength(
+        420.0f, 4096, std::numeric_limits<float>::quiet_NaN()) == 0);
+
+    CHECK(Access::grainHalfLength(0.0f, 4096, 0.515f) == 0);
+    CHECK(Access::grainHalfLength(-420.0f, 4096, 0.515f) == 0);
+    CHECK(Access::grainHalfLength(
+        std::numeric_limits<float>::infinity(), 4096, 0.515f) == 0);
+    CHECK(Access::grainHalfLength(420.0f, 23, 0.515f) == 0);
+
+    Engine live;
+    live.prepare(44100.0, 128, 105.0);
+    CHECK(Access::preparedGrainHalfLength(live, 420.0f) == 217);
+
+    Engine extended;
+    extended.prepare(44100.0, 128, 45.0);
+    CHECK(Access::preparedGrainHalfLength(extended, 953.4f) == 716);
+}
+
 int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
@@ -5029,6 +5068,7 @@ int main()
     testRejectsWrongWindowSize();
     testSpotScaleQuantization();
     testSpotGrainValidator();
+    testSpotGrainSupportFractionValidation();
     testSpotFractionalTapBoundaries();
     testSpotPoisonedLookaheadIsNeverRead();
     testSpotPredictiveMappingPhaseAndReadiness();
