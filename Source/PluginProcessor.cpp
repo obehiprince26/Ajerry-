@@ -23,8 +23,6 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
     spotKeyParameter = parameters.getRawParameterValue(AjerryParameters::spotKey);
     spotScaleParameter = parameters.getRawParameterValue(AjerryParameters::spotScale);
     spotBypassParameter = parameters.getRawParameterValue(AjerryParameters::spotBypass);
-    spotRangeParam_ = parameters.getRawParameterValue(AjerryParameters::spotRange);
-    jassert(spotRangeParam_ != nullptr);
     eqHighPassParameter = parameters.getRawParameterValue(AjerryParameters::eqHighPass);
     eqLowPassParameter = parameters.getRawParameterValue(AjerryParameters::eqLowPass);
     gateThresholdParameter = parameters.getRawParameterValue(AjerryParameters::gateThreshold);
@@ -77,17 +75,11 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     eqListenWorker.setSampleRate(activeSampleRate);
     eqListenWorker.resetSession();
     eqListenWorker.start();
-    const int initialSpotRange = spotRangeParam_ != nullptr
-        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
-    const auto initialSpotMode = initialSpotRange == 1
-        ? AjerryParameters::SpotRangeMode::Extended
-        : AjerryParameters::SpotRangeMode::LiveVocal;
-    // Prepare SPOT for the selected range so the host receives a truthful,
-    // range-specific latency. Switching to a wider (lower-F0) range while
-    // running is deferred until the next prepare/restart; the audio thread
-    // must never widen the accepted range underneath the current PDC value.
-    spotProEngine.prepare(activeSampleRate, samplesPerBlock,
-        AjerryParameters::getSpotMinFrequencyHz(initialSpotMode));
+    // AJERRY is a studio-first vocal processor: prepare SPOT for the full
+    // 45 Hz Extended range on every session. Its fixed latency is reported
+    // once here so the DAW can compensate the complete studio processing path.
+    spotProEngine.prepare(activeSampleRate, samplesPerBlock, 45.0);
+
     setLatencySamples(spotProEngine.getLatencySamples());
     const int delayCapacity = juce::jmax(2, static_cast<int>(std::ceil(activeSampleRate)) + samplesPerBlock + 1);
     delayBuffer.setSize(2, delayCapacity, false, true, true);
@@ -898,13 +890,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ajerry::dsp::MpmPitchTracker::windowSize + ajerry::dsp::MpmAnalysisWorker::hopSize;
     const bool pitchResultFresh = ajerry::dsp::isPitchFrameFresh(
         mpmAudioSamplePosition, pitchSamplePosition, maximumPitchAgeSamples);
-    const int spotRangeChoice = spotRangeParam_ != nullptr
-        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
-    const auto spotRangeMode = spotRangeChoice == 1
-        ? AjerryParameters::SpotRangeMode::Extended
-        : AjerryParameters::SpotRangeMode::LiveVocal;
-    const float spotMinimumHz = static_cast<float>(
-        AjerryParameters::getSpotMinFrequencyHz(spotRangeMode));
+    constexpr float spotMinimumHz = 45.0f;
     const bool spotPitchValid = pitchGenerationCurrent && workerHasPitch && pitchResultFresh
         && spotClarity >= ajerry::dsp::SpotProEngine::minimumClarity
         && std::isfinite(spotHz) && spotHz >= spotMinimumHz;
@@ -920,15 +906,6 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         ? static_cast<int>(spotScaleParameter->load(std::memory_order_relaxed)) : 0;
     const bool spotBypassed = spotBypassParameter != nullptr
         && spotBypassParameter->load(std::memory_order_relaxed) > 0.5f;
-    // Apply range automation on the audio thread. The engine accepts changes
-    // within the prepared latency envelope; widening to a lower F0 is deferred
-    // until the host prepares the processor again.
-    const int currentSpotRange = spotRangeParam_ != nullptr
-        ? static_cast<int>(std::lround(spotRangeParam_->load(std::memory_order_relaxed))) : 0;
-    const auto currentSpotMode = currentSpotRange == 1
-        ? AjerryParameters::SpotRangeMode::Extended
-        : AjerryParameters::SpotRangeMode::LiveVocal;
-    spotProEngine.setMinimumFrequencyHz(AjerryParameters::getSpotMinFrequencyHz(currentSpotMode));
     spotProEngine.processBlock(buffer, spotHz, spotClarity, spotPitchValid,
                                spotAmount, spotSpeed, spotKey, spotScale, spotBypassed,
                                mpmStereoPolarity);
