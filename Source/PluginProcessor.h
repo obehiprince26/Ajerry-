@@ -173,8 +173,6 @@ private:
     bool eqCaptureInProgress = false;
     bool eqCaptureSubmitted = false;
     ajerry::dsp::SpotProEngine spotProEngine;
-    const std::atomic<float>* spotRangeParam_ = nullptr;
-    int lastSpotRangeChoice_ = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AJERRYAudioProcessor)
 };
