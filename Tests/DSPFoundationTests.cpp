@@ -381,7 +381,7 @@ void testSpotProductionSchedulerRetriesTransientNotReady()
           != wetAvailable.end());
 }
 
-void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
+void testSpotProductionNotReadyRetriesReanchorToLatestEpoch()
 {
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
@@ -391,20 +391,19 @@ void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
 
     Engine engine;
     engine.prepare(sampleRate, 1);
+    Engine::TestTelemetry telemetry;
+    engine.setTestTelemetry(&telemetry);
 
-    // Keep the production scheduler in NotReady long enough for its original
-    // synthesis epoch to pass the output deadline. Unlike direct decision
-    // helper tests, this drives processBlock() and the real epoch search.
-    // Keep the original epoch pending beyond the full 45 Hz output-delay budget.
-    // 256 retries only span 5.3 ms at 48 kHz and can be consumed before the
-    // first output deadline; this fixture needs a bounded > latency-sized wait.
-    Access::injectNotReadyRetries(engine, 8192);
+    // Exercise the real processBlock() scheduler while repeated NotReady
+    // decisions retain the pending epoch. As fresh, confirmed waveform marks
+    // arrive, the scheduler may safely re-anchor to the newest observed mark;
+    // that prevents an avoidable deadline miss without predicting an unseen
+    // cycle or changing the fixed host latency.
+    constexpr int injectedRetries = 8192;
+    Access::injectNotReadyRetries(engine, injectedRetries);
 
     juce::AudioBuffer<float> sample(1, 1);
     double phase = 0.0;
-    bool observedSourceAnchor = false;
-    bool observedDeadlineRecovery = false;
-
     for (int i = 0; i < static_cast<int>(sampleRate * 0.25); ++i)
     {
         sample.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
@@ -414,22 +413,17 @@ void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
 
         engine.processBlock(sample, inputHz, 0.99f, true,
                             100.0f, 100.0f, 0, 0, false);
-
-        observedSourceAnchor = observedSourceAnchor || Access::hasSourceMark(engine);
-        if (observedSourceAnchor && !Access::hasSourceMark(engine))
-        {
-            observedDeadlineRecovery = true;
-            break;
-        }
     }
 
-    // NotReady must retain the epoch until its output deadline is no longer
-    // satisfiable; the production scheduler then drops phase continuity and
-    // enters fresh-anchor reacquisition without publishing stale OLA data.
-    CHECK(observedDeadlineRecovery);
-    CHECK(Access::remainingInjectedNotReadyRetries(engine) > 0);
-    CHECK(Access::reacquisitionCount(engine) == 0);
-    CHECK(!Access::hasPendingCurrentOla(engine));
+    // The retry budget must be consumed by real production attempts, after
+    // which accepted grains reach the wet output without losing the anchor.
+    CHECK(Access::remainingInjectedNotReadyRetries(engine) == 0);
+    CHECK(telemetry.retriedNotReady >= static_cast<std::uint64_t>(injectedRetries));
+    CHECK(telemetry.acceptedGrains > 0);
+    CHECK(telemetry.wetOutputSamples > 0);
+    CHECK(telemetry.voicedDryFallbacks == 0);
+    CHECK(Access::hasSourceMark(engine));
+    CHECK(!telemetry.captureOverflow);
 }
 
 void testSpotProductionRetriesThenDeadlineReanchors()
@@ -5232,7 +5226,7 @@ int main()
     testSpotRepeatedMissedDeadlinesStayInReacquisition();
     testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
     testSpotProductionSchedulerRetriesTransientNotReady();
-    testSpotProductionNotReadyRetriesReachDeadlineRecovery();
+    testSpotProductionNotReadyRetriesReanchorToLatestEpoch();
     testSpotProductionRetriesThenDeadlineReanchors();
     testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
     testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
