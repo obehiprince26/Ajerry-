@@ -628,17 +628,17 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
                 phase -= 2.0 * 3.14159265358979323846;
 
             block.setSample(0, 0, input);
-            // Measure the engine's fixed transport delay at unity pitch ratio.
-        // The previous fixed C-major target intentionally pitch-shifted several
-        // carriers in this sweep, so their amplitude-modulation envelope was not
-        // a valid constant-delay reference for the host PDC assertion.
-        const int nearestMidi = static_cast<int>(std::lround(
-            69.0 + 12.0 * std::log2(static_cast<double>(inputHz) / 440.0)));
-        const int matchingRoot = (nearestMidi % 12 + 12) % 12;
-        CHECK(std::abs(Engine::computeTargetCents(
-            inputHz, matchingRoot, 0)) < 0.01f);
+            // C major is the production target for this pitch-convergence test.
+        // These carriers are intentionally sharp of A2/A3; verify the expected
+        // correction rather than choosing A as the scale root (which would
+        // incorrectly make the test demand zero correction).
+        const float expectedCents = static_cast<float>(
+            1200.0 * std::log2(static_cast<double>(expectedHz)
+                               / static_cast<double>(inputHz)));
+        CHECK(std::abs(Engine::computeTargetCents(inputHz, 0, 0)
+                       - expectedCents) < 0.2f);
         engine.processBlock(block, inputHz, 0.99f, true,
-                            100.0f, 100.0f, matchingRoot, 0, false);
+                            100.0f, 100.0f, 0, 0, false);
 
             const float output = block.getSample(0, 0);
             CHECK(std::isfinite(output));
