@@ -1276,10 +1276,18 @@ private:
             // six-interval reacquisition before scheduling again.
             if (skipped > 0)
             {
+                // A deadline miss invalidates both the synthesis/source phase
+                // relationship and the analysis search window that led to it.
+                // Return now: do not let this same sample re-detect an epoch
+                // inside the stale window and immediately recreate the anchor.
+                // The next audio sample starts a genuinely cold, causal search.
+                haveAnalysisMark_ = false;
                 haveSourceMark_ = false;
+                previousSourceMark_ = 0.0;
+                latestSourceMark_ = 0.0;
                 epochPeriodPredictor_.reset();
                 reacquisitionObservations_ = 0;
-                break;
+                return;
             }
 
             // Keep output timing on the corrected synthesis clock, but
