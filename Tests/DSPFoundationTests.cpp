@@ -395,7 +395,10 @@ void testSpotProductionNotReadyRetriesReachDeadlineRecovery()
     // Keep the production scheduler in NotReady long enough for its original
     // synthesis epoch to pass the output deadline. Unlike direct decision
     // helper tests, this drives processBlock() and the real epoch search.
-    Access::injectNotReadyRetries(engine, 256);
+    // Keep the original epoch pending beyond the full 45 Hz output-delay budget.
+    // 256 retries only span 5.3 ms at 48 kHz and can be consumed before the
+    // first output deadline; this fixture needs a bounded > latency-sized wait.
+    Access::injectNotReadyRetries(engine, 8192);
 
     juce::AudioBuffer<float> sample(1, 1);
     double phase = 0.0;
