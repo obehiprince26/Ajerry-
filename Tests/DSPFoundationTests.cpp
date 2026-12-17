@@ -175,6 +175,11 @@ struct SpotProEngineTestAccess
         // The production cursor normally trails sampleClock_ by the fixed
         // latency; this test seam deliberately forces an already-expired
         // output deadline so the scheduler's cold-reacquisition path is hit.
+        // Place the newest confirmed mark beyond the declared source-age
+        // budget. With sampleClock_ left at zero, the mark is in the future
+        // relative to the stream and the production scheduler correctly
+        // re-anchors to it instead of exercising deadline recovery.
+        e.sampleClock_ = 5000;
         e.outputClock_ = e.sampleClock_ + e.latencySamples_ + 1;
         e.activeChannels_ = 1;
         for (auto& channel : e.inputRing_)
