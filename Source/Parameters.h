@@ -15,20 +15,6 @@ namespace AjerryParameters
     inline constexpr auto spotScale = "spot.scale";
     inline constexpr auto spotLock = "spot.lock";
     inline constexpr auto spotBypass = "spot.bypass";
-    inline constexpr auto spotRange = "spot.range";
-
-    enum class SpotRangeMode { LiveVocal, Extended };
-
-    inline constexpr double getSpotMinFrequencyHz(SpotRangeMode mode) noexcept
-    {
-        return mode == SpotRangeMode::Extended ? 45.0 : 105.0;
-    }
-
-    inline juce::StringArray getSpotRangeChoices()
-    {
-        return { "Live Vocal (105 Hz)", "Extended (45 Hz)" };
-    }
-
     inline constexpr auto eqHighPass = "eq.hp";
     inline constexpr auto eqLowPass = "eq.lp";
     inline constexpr auto eqBypass = "eq.bypass";
@@ -81,8 +67,6 @@ namespace AjerryParameters
                                                            StringArray{"Major", "Minor", "Chromatic"}, 0));
         addBool(spotLock, "SPOT Lock Key");
         addBool(spotBypass, "SPOT Bypass");
-        layout.add(std::make_unique<AudioParameterChoice>(ParameterID{spotRange, 1}, "SPOT Range",
-                                                           getSpotRangeChoices(), 0));
 
         addFloat(eqHighPass, "EQ High Pass", {20.0f, 20000.0f, 1.0f, 0.35f}, 80.0f);
         addFloat(eqLowPass, "EQ Low Pass", {20.0f, 20000.0f, 1.0f, 0.35f}, 16000.0f);
