@@ -1579,6 +1579,18 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                   << " lastDeadlineSkipLatestSourceMark=" << telemetry.lastDeadlineSkipLatestSourceMark
                   << " lastDeadlineSkipHalfLength=" << telemetry.lastDeadlineSkipHalfLength
                   << '\\n';
+        const auto acceptedTraceCount = static_cast<std::size_t>(
+            std::min<std::uint64_t>(telemetry.acceptedGrains, 1024));
+        const auto firstAcceptedToPrint = acceptedTraceCount > 24
+            ? acceptedTraceCount - 24 : 0;
+        for (std::size_t grainIndex = firstAcceptedToPrint;
+             grainIndex < acceptedTraceCount; ++grainIndex)
+        {
+            std::cerr << "SPOT ACCEPTED OUTPUT[" << grainIndex << "]"
+                      << " start=" << telemetry.acceptedOutputStarts[grainIndex]
+                      << " end=" << telemetry.acceptedOutputEnds[grainIndex]
+                      << '\n';
+        }
         for (std::size_t traceIndex = 0;
              traceIndex < telemetry.wetFallbackTraceCount; ++traceIndex)
         {
