@@ -5016,9 +5016,49 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
             ++mixedWetFrames;
     }
     if (telemetry.wetOutputSamples != captured || mixedWetFrames != captured)
+    {
+        std::size_t availableWetFrames = 0;
+        std::size_t firstMissingWet = captured;
+        for (std::size_t i = 0; i < captured; ++i)
+        {
+            if (wetAvailable[i] == 1u)
+                ++availableWetFrames;
+            else if (firstMissingWet == captured)
+                firstMissingWet = i;
+        }
         std::cerr << "SPOT LIVE DOWNWARD WET MIX: telemetry=" << telemetry.wetOutputSamples
                   << " captured=" << captured << " mixed=" << mixedWetFrames
-                  << " minimumMix=" << minimumWetMix << "\\n";
+                  << " available=" << availableWetFrames
+                  << " firstMissing=" << firstMissingWet
+                  << " minimumMix=" << minimumWetMix
+                  << " accepted=" << telemetry.acceptedGrains
+                  << " detections=" << telemetry.epochDetections
+                  << " misses=" << telemetry.epochMisses
+                  << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                  << " localRejects=" << telemetry.localPeriodicityRejects
+                  << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                  << " tooLate=" << telemetry.rejectedTooLate
+                  << " outOfRange=" << telemetry.rejectedOutOfRange
+                  << " requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                  << " declaredLatency=" << engine.getLatencySamples()
+                  << " firstWet=" << telemetry.firstWetOutputSample << "\\n";
+        const auto traceCount = std::min<std::size_t>(
+            static_cast<std::size_t>(telemetry.acceptedGrains),
+            telemetry.acceptedSynthesisTimes.size());
+        for (std::size_t k = 0; k < std::min<std::size_t>(traceCount, 16); ++k)
+        {
+            std::cerr << "  grain[" << k << "] source=" << telemetry.acceptedSourceMarks[k]
+                      << " previous=" << telemetry.acceptedPreviousEpochs[k]
+                      << " latest=" << telemetry.acceptedLatestEpochs[k]
+                      << " synthesis=" << telemetry.acceptedSynthesisTimes[k]
+                      << " requestedHop=" << telemetry.acceptedRequestedSynthesisPeriods[k]
+                      << " outputStart=" << telemetry.acceptedOutputStarts[k]
+                      << " outputEnd=" << telemetry.acceptedOutputEnds[k]
+                      << " half=" << telemetry.acceptedHalfLengths[k]
+                      << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
+                      << "\\n";
+        }
+    }
     CHECK(telemetry.wetOutputSamples == mixedWetFrames);
     CHECK(mixedWetFrames == captured);
     CHECK(telemetry.voicedDryFallbacks == 0);
