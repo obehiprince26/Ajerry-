@@ -1233,23 +1233,47 @@ void testSpotContinuityAcrossGlideVibratoAndTransitions()
             2.0 * 3.14159265358979323846 * 5.5 * static_cast<double>(offset) / sampleRate);
         const float currentHz = static_cast<float>(baseHz * std::pow(2.0, vibratoCents / 1200.0));
 
+        // Make the test signal itself continuous at voiced/unvoiced
+        // boundaries. A hard switch from a 0.45-amplitude sine to low-level
+        // noise creates an input step that no latency-aligned wet/dry handoff
+        // can remove without also smoothing the source audio. Crossfade the
+        // fixture over 10 ms, while keeping pitchValid/clarity transitions
+        // block-driven as in the real analysis handoff.
+        const int transitionFadeSamples = std::max(
+            1, static_cast<int>(std::lround(sampleRate * 0.010)));
+        const double fadeInStart = static_cast<double>(unvoicedStart)
+            - 0.5 * static_cast<double>(transitionFadeSamples);
+        const double fadeInEnd = fadeInStart + transitionFadeSamples;
+        const double fadeOutStart = static_cast<double>(unvoicedEnd)
+            - 0.5 * static_cast<double>(transitionFadeSamples);
+        const double fadeOutEnd = fadeOutStart + transitionFadeSamples;
+
         for (int i = 0; i < count; ++i)
         {
-            if (isUnvoicedSegment)
-            {
-                rng ^= rng << 13;
-                rng ^= rng >> 17;
-                rng ^= rng << 5;
-                const float breath = (static_cast<float>(rng & 0xFFFFu) / 32768.0f - 1.0f) * 0.05f;
-                block.setSample(0, i, breath);
-            }
-            else
-            {
-                block.setSample(0, i, 0.45f * std::sin(static_cast<float>(phase)));
-                phase += 2.0 * 3.14159265358979323846 * currentHz / sampleRate;
-                if (phase >= 2.0 * 3.14159265358979323846)
-                    phase -= 2.0 * 3.14159265358979323846;
-            }
+            const auto absoluteSample = offset + i;
+            const float tone = 0.45f * std::sin(static_cast<float>(phase));
+            phase += 2.0 * 3.14159265358979323846 * currentHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            const float breath = (static_cast<float>(rng & 0xFFFFu) / 32768.0f - 1.0f) * 0.05f;
+
+            const double samplePosition = static_cast<double>(absoluteSample);
+            float voicedGain = 1.0f;
+            if (samplePosition >= fadeInStart && samplePosition < fadeInEnd)
+                voicedGain = static_cast<float>(
+                    (fadeInEnd - samplePosition) / transitionFadeSamples);
+            else if (samplePosition >= fadeInEnd && samplePosition < fadeOutStart)
+                voicedGain = 0.0f;
+            else if (samplePosition >= fadeOutStart && samplePosition < fadeOutEnd)
+                voicedGain = static_cast<float>(
+                    (samplePosition - fadeOutStart) / transitionFadeSamples);
+
+            voicedGain = std::clamp(voicedGain, 0.0f, 1.0f);
+            block.setSample(0, i, voicedGain * tone + (1.0f - voicedGain) * breath);
         }
         if (count < blockSize)
             block.clear(0, count, blockSize - count);
