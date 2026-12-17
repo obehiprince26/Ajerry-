@@ -1579,6 +1579,20 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
                   << " lastDeadlineSkipLatestSourceMark=" << telemetry.lastDeadlineSkipLatestSourceMark
                   << " lastDeadlineSkipHalfLength=" << telemetry.lastDeadlineSkipHalfLength
                   << '\\n';
+        for (std::size_t traceIndex = 0;
+             traceIndex < telemetry.wetFallbackTraceCount; ++traceIndex)
+        {
+            const auto& trace = telemetry.wetFallbackTrace[traceIndex];
+            std::cerr << "SPOT FALLBACK TRACE[" << traceIndex << "]"
+                      << " outputSample=" << trace.outputSample
+                      << " delayedInputSample=" << trace.delayedInputSample
+                      << " weight=" << trace.accumulatedWeight
+                      << " slotGeneration=" << trace.slotGeneration
+                      << " activeGeneration=" << trace.activeGeneration
+                      << " lastAcceptedOutputStart=" << trace.lastAcceptedOutputStart
+                      << " lastAcceptedOutputEnd=" << trace.lastAcceptedOutputEnd
+                      << '\n';
+        }
     }
 
     CHECK(telemetry.epochDetections > 0);
