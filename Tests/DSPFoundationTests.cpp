@@ -146,9 +146,10 @@ struct SpotProEngineTestAccess
         return static_cast<int>(e.validateGrain(sourceStart, sourceEnd, outputStart, outputEnd));
     }
     static int schedule(Engine& e, double sourceMark, float period,
-                        double synthesisCentre) noexcept
+                        double synthesisCentre, float requestedSynthesisPeriod) noexcept
     {
-        return static_cast<int>(e.scheduleGrain(sourceMark, period, synthesisCentre));
+        return static_cast<int>(e.scheduleGrain(
+            sourceMark, period, synthesisCentre, requestedSynthesisPeriod));
     }
     static void forceMissedDeadline(Engine& e) noexcept
     {
@@ -709,6 +710,15 @@ void testSpotSchedulingEventMeasurements()
             CHECK(std::isfinite(telemetry.acceptedSourceToSynthesisOffsets[k]));
             CHECK(std::isfinite(telemetry.acceptedSourceCycleErrors[k]));
             CHECK(telemetry.acceptedSourceCycleErrors[k] <= 0.5);
+            CHECK(std::isfinite(telemetry.acceptedPreviousEpochs[k]));
+            CHECK(std::isfinite(telemetry.acceptedLatestEpochs[k]));
+            CHECK(std::isfinite(telemetry.acceptedRequestedSynthesisPeriods[k]));
+            CHECK(telemetry.acceptedRequestedSynthesisPeriods[k] > 0.0);
+            CHECK(std::min(
+                std::abs(telemetry.acceptedSourceMarks[k]
+                         - telemetry.acceptedPreviousEpochs[k]),
+                std::abs(telemetry.acceptedSourceMarks[k]
+                         - telemetry.acceptedLatestEpochs[k])) <= 0.5);
             const auto centre = static_cast<std::int64_t>(std::llround(
                 telemetry.acceptedSynthesisTimes[k]
                 + static_cast<double>(engine.getLatencySamples())
@@ -723,6 +733,12 @@ void testSpotSchedulingEventMeasurements()
                 CHECK(telemetry.acceptedOutputEnds[k - 1]
                       >= telemetry.acceptedOutputStarts[k]);
                 CHECK(telemetry.acceptedOverlapMinimumWeights[k] >= 0.005);
+                const double actualSynthesisHop =
+                    telemetry.acceptedSynthesisTimes[k]
+                    - telemetry.acceptedSynthesisTimes[k - 1];
+                const double requestedHop =
+                    telemetry.acceptedRequestedSynthesisPeriods[k - 1];
+                CHECK(std::abs(actualSynthesisHop - requestedHop) <= 0.5);
             }
         }
 
@@ -740,7 +756,10 @@ void testSpotSchedulingEventMeasurements()
         for (std::size_t k = 0; k < std::min<std::size_t>(20, expectedTraceCount); ++k)
         {
             std::cout << "  grain[" << k << "] D=" << telemetry.acceptedSourceMarks[k]
-                      << " S=" << telemetry.acceptedSynthesisTimes[k]
+                      << " epochs=[" << telemetry.acceptedPreviousEpochs[k] << ','
+                      << telemetry.acceptedLatestEpochs[k] << "] S="
+                      << telemetry.acceptedSynthesisTimes[k]
+                      << " requestedHop=" << telemetry.acceptedRequestedSynthesisPeriods[k]
                       << " offset=" << telemetry.acceptedSourceToSynthesisOffsets[k]
                       << " cycleError=" << telemetry.acceptedSourceCycleErrors[k]
                       << " output=[" << telemetry.acceptedOutputStarts[k] << ','
@@ -1807,7 +1826,7 @@ void testSpotPoisonedLookaheadIsNeverRead()
     const double sourceMark = static_cast<double>(clock - 2);
     const double synthesisCentre = static_cast<double>(Access::outputClock(engine)
                                                         + 2 * half + 64);
-    CHECK(Access::schedule(engine, sourceMark, period, synthesisCentre) == Access::accepted);
+    CHECK(Access::schedule(engine, sourceMark, period, synthesisCentre, period) == Access::accepted);
     CHECK(Access::maximumCurrentOlaMagnitude(engine) == 0.0f);
 }
 
