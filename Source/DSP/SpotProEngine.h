@@ -673,12 +673,14 @@ private:
             || (supportFraction != 0.515f && supportFraction != 0.75f))
             return 0;
 
-        const double requested = std::ceil(
-            static_cast<double>(period) * static_cast<double>(supportFraction));
+        // Preserve the original valid-input float multiplication/ceil result.
+        // Promote only after multiplication so boundary rounding is unchanged.
+        const float requestedProduct = period * supportFraction;
+        const double requested = std::ceil(static_cast<double>(requestedProduct));
         const int maximumHalfLength = inputRingSize / 3;
 
-        // Check the conversion and clamp bounds before converting to int.
-        if (!std::isfinite(requested)
+        // Check the product, conversion range, and clamp bounds before casting.
+        if (!std::isfinite(requestedProduct) || !std::isfinite(requested)
             || requested > static_cast<double>(std::numeric_limits<int>::max())
             || maximumHalfLength < 8)
             return 0;
