@@ -41,6 +41,19 @@ public:
 
     struct TestTelemetry
     {
+        struct WetFallbackTrace
+        {
+            std::int64_t outputSample = -1;
+            std::int64_t delayedInputSample = -1;
+            std::int64_t lastAcceptedOutputStart = -1;
+            std::int64_t lastAcceptedOutputEnd = -1;
+            float accumulatedWeight = 0.0f;
+            std::uint32_t slotGeneration = 0;
+            std::uint32_t activeGeneration = 0;
+        };
+        // First 64 post-acquisition dry fallbacks, captured without allocation.
+        std::array<WetFallbackTrace, 64> wetFallbackTrace {};
+        std::size_t wetFallbackTraceCount = 0;
         std::uint64_t epochNotReady = 0;
         std::uint64_t epochDetections = 0;
         std::uint64_t epochMisses = 0;
@@ -598,7 +611,24 @@ public:
                         if (delayedInputTime >= 0
                             && amount * active * voicedMix > 0.001f && !hasWet
                             && telemetry_->firstWetOutputSample >= 0)
+                        {
                             ++telemetry_->voicedDryFallbacks;
+                            if (telemetry_->wetFallbackTraceCount
+                                < telemetry_->wetFallbackTrace.size())
+                            {
+                                auto& trace = telemetry_->wetFallbackTrace[
+                                    telemetry_->wetFallbackTraceCount++];
+                                trace.outputSample = outputClock_;
+                                trace.delayedInputSample = delayedInputTime;
+                                trace.accumulatedWeight = weight;
+                                trace.slotGeneration = outputGeneration_[outputIndex];
+                                trace.activeGeneration = olaGeneration_;
+                                trace.lastAcceptedOutputStart =
+                                    telemetry_->previousAcceptedOutputStart;
+                                trace.lastAcceptedOutputEnd =
+                                    telemetry_->previousAcceptedOutputEnd;
+                            }
+                        }
                     }
                     buffer.setSample(ch, i, dry + mix * (wet[ch] - dry));
 
