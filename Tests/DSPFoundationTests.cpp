@@ -4973,7 +4973,9 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
 
     Engine::TestTelemetry telemetry;
     std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+    std::vector<float> dryLeakageWeight(static_cast<std::size_t>(totalSamples), 1.0f);
     telemetry.capturedWetAvailable = &wetAvailable;
+    telemetry.capturedDryLeakageWeight = &dryLeakageWeight;
     Access::attachTelemetry(engine, &telemetry);
 
     juce::AudioBuffer<float> block(1, blockSize);
@@ -5004,7 +5006,21 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
     const std::size_t captured = telemetry.capturedFrameCount;
     CHECK(!telemetry.captureOverflow);
     CHECK(captured >= static_cast<std::size_t>(sampleRate * 0.6));
-    CHECK(telemetry.wetOutputSamples == captured);
+    std::size_t mixedWetFrames = 0;
+    float minimumWetMix = 1.0f;
+    for (std::size_t i = 0; i < captured; ++i)
+    {
+        const float wetMix = 1.0f - dryLeakageWeight[i];
+        minimumWetMix = std::min(minimumWetMix, wetMix);
+        if (wetMix > 0.001f)
+            ++mixedWetFrames;
+    }
+    if (telemetry.wetOutputSamples != captured || mixedWetFrames != captured)
+        std::cerr << "SPOT LIVE DOWNWARD WET MIX: telemetry=" << telemetry.wetOutputSamples
+                  << " captured=" << captured << " mixed=" << mixedWetFrames
+                  << " minimumMix=" << minimumWetMix << "\\n";
+    CHECK(telemetry.wetOutputSamples == mixedWetFrames);
+    CHECK(mixedWetFrames == captured);
     CHECK(telemetry.voicedDryFallbacks == 0);
     CHECK(telemetry.rejectedTooLate == 0);
     CHECK(telemetry.maximumRequiredLatencySamples > 0);
