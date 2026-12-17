@@ -235,19 +235,16 @@ public:
         inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
-        // Live Vocal (105 Hz) uses a shorter, still-overlapped Hann support:
-        // H = ceil(0.515P). The edge-tapered plateau window makes the
-        // minimum one-period overlap complementary. The fixed latency
-        // budget remains a candidate bound and must be checked against
-        // measured cold-acquisition and scheduling requirements.
-        // Live Vocal uses compact H=ceil(0.515P) grains and a 1.53P
-        // fixed-latency candidate. Extended uses H=ceil(0.75P); its measured
-        // cold-acquisition source-mark age plus the 2H source lookback requires
-        // a 2.5P budget to keep every accepted grain ahead of the output cursor.
+        // Live Vocal's compact support uses H=ceil(0.515P); the full
+        // Extended support uses H=ceil(0.75P). Both prepared ranges reserve
+        // 2.5P of fixed host latency. The shorter 1.53P candidate failed under
+        // downward correction: the nearest confirmed source cycle can be
+        // almost one period old, in addition to the complete 2H source
+        // lookback. The larger budget prevents repeated stale-source re-anchors
+        // and keeps accepted OLA windows ahead of the output cursor.
         const bool liveVocalPrepared = preparedMinimumFrequencyHz_ >= 104.99f;
         const double grainSupportFraction = liveVocalPrepared ? 0.515 : 0.75;
-        const double latencyPeriods = liveVocalPrepared
-            ? 0.5 + 2.0 * grainSupportFraction : 2.5;
+        const double latencyPeriods = 2.5;
         latencySamples_ = static_cast<int>(std::ceil(latencyPeriods * minimumPeriod + 8.0));
 
         for (int ch = 0; ch < kMaxChannels; ++ch)

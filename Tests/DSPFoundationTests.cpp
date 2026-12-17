@@ -5086,9 +5086,14 @@ void testSpotLiveVocalMinimumF0LatencyBound()
     Engine engine;
     engine.prepare(sampleRate, blockSize, 105.0);
     CHECK(engine.getMinimumFrequencyHz() == 105.0f);
-    // Live Vocal must meet the agreed 15 ms ceiling at both supported rates.
+    // The 105 Hz prepared validation path retains enough fixed delay for
+    // downward correction to use a confirmed source cycle plus its full causal
+    // grain lookback. The plugin itself prepares the unified 45 Hz Studio range.
+    const double minimumPeriod = sampleRate / 105.0;
+    const int expectedLatency = static_cast<int>(std::ceil(2.5 * minimumPeriod + 8.0));
+    CHECK(engine.getLatencySamples() == expectedLatency);
     CHECK(engine.getLatencySamples()
-          <= static_cast<int>(std::floor(sampleRate * 0.015)));
+          <= static_cast<int>(std::floor(sampleRate * 0.025)));
 
     Engine::TestTelemetry telemetry;
     std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
