@@ -2702,6 +2702,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
     float minimumPositiveWeight = std::numeric_limits<float>::max();
     int positiveWeightSamples = 0;
     int uncoveredVoicedSamples = 0;
+    std::int64_t firstUncoveredOutputSample = -1;
     bool hasEnteredUnvoicedOutput = false;
     bool hasReacquiredWetOutput = false;
     double reacquiredWetOutputSeconds = -1.0;
@@ -2788,6 +2789,9 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                     else
                     {
                         ++uncoveredVoicedSamples;
+                        if (firstUncoveredOutputSample < 0)
+                            firstUncoveredOutputSample = static_cast<std::int64_t>(sample)
+                                - static_cast<std::int64_t>(latencySamples);
                     }
                 }
             }
@@ -2796,9 +2800,6 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
 
     if (uncoveredVoicedSamples > 0)
     {
-        const auto firstGapOutputSample = static_cast<std::int64_t>(
-            std::llround(reacquiredWetOutputSeconds >= 0.0
-                ? 1.70 * sampleRate : 0.0));
         std::cerr << "SPOT OLA TRANSITION DIAGNOSTIC " << sampleRate
                   << " Hz: uncovered=" << uncoveredVoicedSamples
                   << ", firstWetReacquireSeconds=" << reacquiredWetOutputSeconds
@@ -2809,7 +2810,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                   << ", localPeriodicityRejects=" << telemetry.localPeriodicityRejects
                   << ", voicedDryFallbacks=" << telemetry.voicedDryFallbacks
                   << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
-                  << ", firstMeasuredOutputSample=" << firstGapOutputSample << "\\n";
+                  << ", firstUncoveredOutputSample=" << firstUncoveredOutputSample << "\\n";
         for (std::size_t i = telemetry.acceptedOutputTraceCount > 12
                 ? telemetry.acceptedOutputTraceCount - 12 : 0;
              i < telemetry.acceptedOutputTraceCount; ++i)
