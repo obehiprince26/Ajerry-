@@ -526,10 +526,14 @@ public:
             const bool shouldSchedule = locallyVoiced && !bypass && amountTarget > 0.0001f;
             if (!shouldSchedule)
             {
-                // Complete the last latency-aligned voiced interval once, at
-                // the actual input-side voicing boundary. Do this before clearing
-                // the observed source marks; never do it for bypass or zero amount.
-                if (wasScheduling_ && !bypass && amountTarget > 0.0001f
+                // Complete the last latency-aligned voiced interval only when
+                // the pitch tracker itself reports an unvoiced boundary. A local
+                // waveform-periodicity rejection can occur transiently on a still-
+                // voiced, amplitude-modulated note; treating every such rejection
+                // as a real boundary schedules an extra source cycle and adds one
+                // full period to measured wet group delay. Do not tail-schedule
+                // those reacquisition events. Never do this for bypass or zero amount.
+                if (wasScheduling_ && !voiced && !bypass && amountTarget > 0.0001f
                     && !belowMinimumAnalysisOnly && haveSourceMark_)
                 {
                     const float boundaryPeriod = getSelectedPeriod();
