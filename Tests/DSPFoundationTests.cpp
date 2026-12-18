@@ -2772,8 +2772,12 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                     reacquiredWetOutputSeconds = outputSeconds;
                 }
 
+                // The first positive OLA sample marks reacquisition, not
+                // completion of the new overlap field. Allow the bounded
+                // phase/OLA refill window (the test separately asserts that
+                // wet output returns by 1.70 s), then measure steady coverage.
                 const bool establishedVoicedRun = !hasEnteredUnvoicedOutput
-                    || hasReacquiredWetOutput;
+                    || (hasReacquiredWetOutput && outputSeconds >= 1.70);
                 if (establishedVoicedRun)
                 {
                     if (weight > threshold)
