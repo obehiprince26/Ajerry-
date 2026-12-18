@@ -235,15 +235,13 @@ public:
         inputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         outputRingSize_ = std::max(4096, static_cast<int>(std::ceil(sampleRate_ * 0.25)));
         const double minimumPeriod = sampleRate_ / static_cast<double>(preparedMinimumFrequencyHz_);
-        // Live Vocal's compact support uses H=ceil(0.515P); the full
-        // Extended support uses H=ceil(0.75P). Both prepared ranges reserve
-        // 2.5P of fixed host latency. The shorter 1.53P candidate failed under
-        // downward correction: the nearest confirmed source cycle can be
-        // almost one period old, in addition to the complete 2H source
-        // lookback. The larger budget prevents repeated stale-source re-anchors
-        // and keeps accepted OLA windows ahead of the output cursor.
-        const bool liveVocalPrepared = preparedMinimumFrequencyHz_ >= 104.99f;
-        const double grainSupportFraction = liveVocalPrepared ? 0.515 : 0.75;
+        // Both prepared ranges use H=ceil(0.75P). The full support keeps
+        // adjacent PSOLA grains overlapped across acquisition and correction;
+        // the 2.5P host delay already budgets up to one source period of mark
+        // age plus the complete 1.5P source lookback. Do not shorten support
+        // for the 105 Hz prepared range: its prior compact window produced
+        // uncovered OLA intervals despite accepted grains and zero deadline
+        // skips.
         const double latencyPeriods = 2.5;
         latencySamples_ = static_cast<int>(std::ceil(latencyPeriods * minimumPeriod + 8.0));
 
@@ -721,11 +719,10 @@ private:
 
     int computePreparedGrainHalfLength(float period) const noexcept
     {
-        // Keep Extended's 45 Hz support unchanged. Only prepared Live Vocal
-        // uses compact grains to meet the shorter fixed-latency budget.
-        const float supportFraction = preparedMinimumFrequencyHz_ >= 104.99f
-            ? 0.515f : 0.75f;
-        return computeGrainHalfLength(period, inputRingSize_, supportFraction);
+        // Use the same full support at every prepared minimum frequency.
+        // The fixed 2.5-period latency covers source-mark age plus 2H lookback;
+        // reducing H for the 105 Hz range caused measurable OLA coverage holes.
+        return computeGrainHalfLength(period, inputRingSize_, 0.75f);
     }
 
     static size_t ringIndex(std::int64_t absoluteSample, int size) noexcept
@@ -1827,9 +1824,9 @@ private:
         if (halfLength <= 0)
             return GrainDecision::OutOfRange;
 
-        // Grain support is selected by the prepared range. Live Vocal uses
-        // H=ceil(0.515P), leaving a 0.03P overlap at the maximum one-period
-        // synthesis hop; Extended retains H=ceil(0.75P). Both remain causal.
+        // Every prepared range uses H=ceil(0.75P), preserving overlap under
+        // the full synthesis-hop envelope while remaining inside the fixed
+        // 2.5-period source-lookback/PDC budget.
         const double sourceCentre = sourceMark - static_cast<double>(halfLength);
         const auto outputCentre = static_cast<std::int64_t>(std::llround(
             synthesisCentre - static_cast<double>(halfLength)));
