@@ -526,6 +526,21 @@ public:
             const bool shouldSchedule = locallyVoiced && !bypass && amountTarget > 0.0001f;
             if (!shouldSchedule)
             {
+                // Complete the last latency-aligned voiced interval once, at
+                // the actual input-side voicing boundary. Do this before clearing
+                // the observed source marks; never do it for bypass or zero amount.
+                if (wasScheduling_ && !bypass && amountTarget > 0.0001f
+                    && !belowMinimumAnalysisOnly && haveSourceMark_)
+                {
+                    const float boundaryPeriod = getSelectedPeriod();
+                    const float boundaryRatio = std::pow(2.0f,
+                        std::clamp(centsSmoothed_ * amount, -1200.0f, 1200.0f) / 1200.0f);
+                    const float boundarySynthesisPeriod = boundaryPeriod
+                        / std::max(0.5f, boundaryRatio);
+                    scheduleAvailableGrains(boundaryPeriod,
+                                            boundarySynthesisPeriod, true);
+                }
+
                 // Explicit bypass/zero-amount transitions invalidate queued
                 // wet grains. A voicing dropout instead drains them on the
                 // latency-aligned output timeline (see the transition below).
@@ -1167,7 +1182,8 @@ private:
     // epoch can be one interpolation tap short; waiting for the next waveform
     // detection would make it a full period late despite the tap becoming
     // resident on the following sample.
-    bool scheduleAvailableGrains(float /*period*/, float synthesisPeriod) noexcept
+    bool scheduleAvailableGrains(float /*period*/, float synthesisPeriod,
+                                  bool allowFinalBoundaryLookahead = false) noexcept
     {
         const double minimumPeriod = sampleRate_ / static_cast<double>(maximumFrequencyHz);
         const double maximumPeriod = sampleRate_ / static_cast<double>(minimumFrequencyHz_);
@@ -1209,17 +1225,17 @@ private:
         // updatePitchMarksAndSchedule() runs once per input sample. Bound
         // startup-only deferrals independently from accepted-grain scheduling.
         int startupDeferrals = 0;
-        // Schedule through one corrected synthesis hop beyond the newest
-        // confirmed source mark. For that final hop, selectSourceMarkForSynthesisEpoch()
-        // reuses the latest *observed* source cycle; it does not predict a new
-        // waveform epoch or increase source lookback. This bounded OLA look-ahead
-        // is needed because the latency-matched output timeline can still be
-        // voiced for up to one hop after the input-side voicing detector stops.
-        // The same validateGrain()/checkInputTapBounds() contract proves that the
-        // reused source span is resident and remains inside the declared PDC budget.
+        // During continuous voicing, schedule only confirmed waveform epochs.
+        // A single extra hop is permitted only on the input-side voiced->unvoiced
+        // transition, to cover the already latency-delayed voiced tail. Scheduling
+        // that reused epoch continuously would add one full pitch period to the
+        // measured wet group delay. The boundary-only grain still passes the
+        // ordinary source-tap and output-deadline validators.
+        const double permittedLookahead = allowFinalBoundaryLookahead
+            ? static_cast<double>(boundedSynthesisPeriod) : 0.0;
         while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
                && nextSynthesisSourceTime_
-                    <= latestSourceMark_ + static_cast<double>(boundedSynthesisPeriod))
+                    <= latestSourceMark_ + permittedLookahead)
         {
             // If a correction jump makes a synthesis epoch too old to emit, skip
             // that epoch rather than writing into already-consumed OLA memory.
