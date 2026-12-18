@@ -1201,8 +1201,9 @@ private:
                 ? epochPeriodPredictor_.value(sourcePeriod_) : sourcePeriod_;
         const double boundedPeriod = std::clamp(
             static_cast<double>(confirmedSourcePeriod), minimumPeriod, maximumPeriod);
-        // Predictive scheduling may extend only two locked waveform periods
-        // beyond the newest confirmed source mark.
+        // Normal scheduling remains on confirmed waveform epochs. The only
+        // permitted lookahead is the single, explicit voiced-boundary tail call
+        // below; its horizon is capped to one corrected synthesis period.
         // The output hop grows during downward correction. Size the Hann
         // support from the larger of the source and synthesis periods so
         // adjacent synthesis grains retain overlap. Cap it at the engine's
