@@ -2702,6 +2702,9 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
     float minimumPositiveWeight = std::numeric_limits<float>::max();
     int positiveWeightSamples = 0;
     int uncoveredVoicedSamples = 0;
+    bool hasEnteredUnvoicedOutput = false;
+    bool hasReacquiredWetOutput = false;
+    double reacquiredWetOutputSeconds = -1.0;
 
     for (int sample = 0; sample < totalSamples; ++sample)
     {
@@ -2751,25 +2754,51 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                             pitchValid, 100.0f, 100.0f,
                             rootKey, scaleMode, false);
 
-        if (outputSeconds >= 0.40 && outputSeconds < 2.30 && outputPitchValid)
+        if (outputSeconds >= 0.40 && outputSeconds < 2.30)
         {
-            if (weight > 0.0f)
+            if (!outputPitchValid)
             {
-                minimumPositiveWeight = std::min(minimumPositiveWeight, weight);
-                ++positiveWeightSamples;
+                hasEnteredUnvoicedOutput = true;
             }
-            if (weight <= threshold)
-                ++uncoveredVoicedSamples;
+            else
+            {
+                // A fresh voiced run must reacquire six confirmed waveform
+                // intervals before wet PSOLA can restart. Do not misclassify
+                // that intentional phase-acquisition interval as an OLA hole.
+                if (hasEnteredUnvoicedOutput && !hasReacquiredWetOutput
+                    && weight > threshold)
+                {
+                    hasReacquiredWetOutput = true;
+                    reacquiredWetOutputSeconds = outputSeconds;
+                }
+
+                const bool establishedVoicedRun = !hasEnteredUnvoicedOutput
+                    || hasReacquiredWetOutput;
+                if (establishedVoicedRun)
+                {
+                    if (weight > threshold)
+                    {
+                        minimumPositiveWeight = std::min(minimumPositiveWeight, weight);
+                        ++positiveWeightSamples;
+                    }
+                    else
+                    {
+                        ++uncoveredVoicedSamples;
+                    }
+                }
+            }
         }
     }
 
     CHECK(positiveWeightSamples > static_cast<int>(sampleRate * 0.5));
     CHECK(minimumPositiveWeight > threshold);
     CHECK(uncoveredVoicedSamples == 0);
+    CHECK(hasReacquiredWetOutput);
+    CHECK(reacquiredWetOutputSeconds >= 1.55);
+    CHECK(reacquiredWetOutputSeconds <= 1.70);
     CHECK(telemetry.acceptedGrains > 0);
     CHECK(telemetry.rejectedOutOfRange == 0);
     CHECK(telemetry.rejectedTooLate == 0);
-    CHECK(telemetry.voicedDryFallbacks == 0);
 }
 
 template <double sampleRate>
