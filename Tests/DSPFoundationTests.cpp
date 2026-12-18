@@ -2794,6 +2794,32 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
         }
     }
 
+    if (uncoveredVoicedSamples > 0)
+    {
+        const auto firstGapOutputSample = static_cast<std::int64_t>(
+            std::llround(reacquiredWetOutputSeconds >= 0.0
+                ? 1.70 * sampleRate : 0.0));
+        std::cerr << "SPOT OLA TRANSITION DIAGNOSTIC " << sampleRate
+                  << " Hz: uncovered=" << uncoveredVoicedSamples
+                  << ", firstWetReacquireSeconds=" << reacquiredWetOutputSeconds
+                  << ", acceptedGrains=" << telemetry.acceptedGrains
+                  << ", acceptedTrace=" << telemetry.acceptedOutputTraceCount
+                  << ", deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                  << ", epochMisses=" << telemetry.epochMisses
+                  << ", localPeriodicityRejects=" << telemetry.localPeriodicityRejects
+                  << ", voicedDryFallbacks=" << telemetry.voicedDryFallbacks
+                  << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                  << ", firstMeasuredOutputSample=" << firstGapOutputSample << "\\n";
+        for (std::size_t i = telemetry.acceptedOutputTraceCount > 12
+                ? telemetry.acceptedOutputTraceCount - 12 : 0;
+             i < telemetry.acceptedOutputTraceCount; ++i)
+            std::cerr << "SPOT OLA ACCEPTED " << i
+                      << ": start=" << telemetry.acceptedOutputStarts[i]
+                      << ", end=" << telemetry.acceptedOutputEnds[i]
+                      << ", centre=" << telemetry.acceptedOutputCentres[i]
+                      << ", half=" << telemetry.acceptedHalfLengths[i] << "\\n";
+    }
+
     CHECK(positiveWeightSamples > static_cast<int>(sampleRate * 0.5));
     CHECK(minimumPositiveWeight > threshold);
     CHECK(uncoveredVoicedSamples == 0);
