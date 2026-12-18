@@ -2908,7 +2908,11 @@ void testSpotWetAndDryShareReportedLatency()
     using Access = ajerry::dsp::SpotProEngineTestAccess;
     constexpr int blockSize = 128;
     constexpr float inputHz = 220.0f;
-    constexpr int totalSamples = static_cast<int>(sampleRate * 2.5);
+    // processBlock() consumes the complete AudioBuffer. Keep the test duration
+    // rounded up to a whole host block so the final partial iteration does not
+    // accidentally process an extra block and overrun the sample-accurate capture.
+    constexpr int totalSamples =
+        ((static_cast<int>(sampleRate * 2.5) + blockSize - 1) / blockSize) * blockSize;
 
     Engine engine;
     engine.prepare(sampleRate, blockSize);
