@@ -470,7 +470,19 @@ public:
             // allowing it to steer either the pitch correction or PSOLA clock.
             // A half-period octave error on a sine wave has negative correlation
             // at the proposed lag and is rejected instead of poisoning sourcePeriod_.
-            const bool locallyVoiced = voiced && hasLocalPeriodicityAtPeriod(targetSourcePeriod);
+            // A pitch tracker can report the new F0 before the previous-period
+            // waveform history has fully left the local periodicity window. Test
+            // the detected period first, then a bounded midpoint between the
+            // detected and slew-limited periods. This treats a continuous voiced
+            // pitch transition as voiced instead of repeatedly clearing both
+            // predictors and starving the OLA scheduler. The normal detected-period
+            // check remains authoritative whenever it already matches the waveform.
+            const float transitionPeriod = 0.5f * (targetSourcePeriod + sourcePeriod_);
+            const float periodDifference = std::abs(targetSourcePeriod - sourcePeriod_);
+            const bool locallyVoiced = voiced
+                && (hasLocalPeriodicityAtPeriod(targetSourcePeriod)
+                    || (periodDifference > 0.02f * std::max(targetSourcePeriod, sourcePeriod_)
+                        && hasLocalPeriodicityAtPeriod(transitionPeriod)));
             voicedDelay_[static_cast<size_t>(inputWritePosition_)] = locallyVoiced ? 1.0f : 0.0f;
 
             if (locallyVoiced)
