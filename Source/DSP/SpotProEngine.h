@@ -1180,8 +1180,9 @@ private:
         // slew-limited pitch-tracker period can lag during F0 acquisition or
         // octave correction; using it alone can make early grains too short
         // for the observed source cycle and leave uncovered OLA intervals.
-        const float confirmedSourcePeriod = epochPeriodPredictor_.hasPrediction(6)
-            ? epochPeriodPredictor_.value(sourcePeriod_) : sourcePeriod_;
+        const float confirmedSourcePeriod =
+            (reacquisitionObservations_ >= 6 && epochPeriodPredictor_.hasPrediction(1))
+                ? epochPeriodPredictor_.value(sourcePeriod_) : sourcePeriod_;
         const double boundedPeriod = std::clamp(
             static_cast<double>(confirmedSourcePeriod), minimumPeriod, maximumPeriod);
         // Predictive scheduling may extend only two locked waveform periods
@@ -1386,13 +1387,13 @@ private:
             minimumPeriod, maximumPeriod);
         // Retry a retained epoch before waiting for another waveform detection.
         if (haveSourceMark_ && reacquisitionObservations_ >= 6
-            && epochPeriodPredictor_.hasPrediction(6)
+            && epochPeriodPredictor_.hasPrediction(1)
             && scheduleAvailableGrains(period, synthesisPeriod))
             return;
         const bool coldAcquisition = !haveAnalysisMark_ || !haveSourceMark_;
         const bool waveformPeriodLocked = haveSourceMark_
             && reacquisitionObservations_ >= 6
-            && epochPeriodPredictor_.hasPrediction(6);
+            && epochPeriodPredictor_.hasPrediction(1);
         const bool confirmationPhase = haveSourceMark_ && !waveformPeriodLocked;
         const double measuredSearchPeriod = epochPeriodPredictor_.value(
             static_cast<float>(boundedAcquisitionPeriod));
@@ -1405,8 +1406,22 @@ private:
             std::ceil(0.25 * activeSearchPeriod)));
         const int trackingRadius = std::clamp(
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
+        // A real, locally periodic F0 transition can move the next waveform
+        // epoch outside the steady-state +/-12% tracking window. Expand only
+        // around the tracker-reported new period, with a hard 35% cap so an
+        // octave/subharmonic candidate cannot pull the phase search a full cycle.
+        const double acquisitionPeriodDelta =
+            std::abs(boundedAcquisitionPeriod - activeSearchPeriod);
+        const bool detectedPitchTransition = waveformPeriodLocked
+            && acquisitionPeriodDelta > 0.12 * activeSearchPeriod;
+        const int maximumTransitionRadius = std::max(
+            trackingRadius, static_cast<int>(std::ceil(0.35 * activeSearchPeriod)));
+        const int transitionRadius = std::clamp(
+            static_cast<int>(std::ceil(acquisitionPeriodDelta + 2.0)),
+            trackingRadius, maximumTransitionRadius);
         const int radius = coldAcquisition ? acquisitionRadius
-            : (confirmationPhase ? confirmationRadius : trackingRadius);
+            : (confirmationPhase ? confirmationRadius
+                : (detectedPitchTransition ? transitionRadius : trackingRadius));
         // Keep the locked epoch search symmetric. The previous 1%-period
         // right-hand cap made the detector brittle when the vocal waveform's
         // positive peak shifted with its amplitude envelope; a missed or
@@ -1416,7 +1431,8 @@ private:
         // tracking radius without increasing host latency. Cold acquisition,
         // confirmation, and locked tracking all use their selected radius.
         const int searchRightRadius = radius;
-        const double timingSigmaFraction = waveformPeriodLocked ? 0.08 : 0.16;
+        const double timingSigmaFraction = detectedPitchTransition ? 0.20
+            : (waveformPeriodLocked ? 0.08 : 0.16);
         const bool useTimingWeight = !coldAcquisition;
 
         if (!haveAnalysisMark_)
@@ -1555,10 +1571,20 @@ private:
             && measuredInterval <= maximumPeriodSamples + kMaximumPeriodMeasurementToleranceSamples;
         const double activeEpochPeriod = epochPeriodPredictor_.value(
             static_cast<float>(measuredInterval));
+        const bool matchesEstablishedEpochPeriod =
+            std::isfinite(activeEpochPeriod) && activeEpochPeriod > 0.0
+            && std::abs(measuredInterval - activeEpochPeriod)
+                <= 0.15 * activeEpochPeriod;
+        // The MPM period is independently waveform-validated by the local
+        // periodicity gate before this function runs. During a genuine pitch
+        // transition, allow the observed epoch interval to enter the predictor's
+        // six-observation leap-confirmation path instead of resetting it.
+        const bool matchesDetectedPitchPeriod =
+            std::isfinite(boundedAcquisitionPeriod) && boundedAcquisitionPeriod > 0.0
+            && std::abs(measuredInterval - boundedAcquisitionPeriod)
+                <= 0.15 * boundedAcquisitionPeriod;
         const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
-            || (std::isfinite(activeEpochPeriod) && activeEpochPeriod > 0.0
-                && std::abs(measuredInterval - activeEpochPeriod)
-                    <= 0.15 * activeEpochPeriod);
+            || matchesEstablishedEpochPeriod || matchesDetectedPitchPeriod;
 
         if (!validInterval || !withinActiveEpochLock)
         {
@@ -1606,8 +1632,23 @@ private:
         {
             if (telemetry_ != nullptr)
                 ++telemetry_->rejectedEpochPeriodObservations;
-            // The robust predictor can reject a transient 12% outlier even
-            // inside the broader 15% epoch-lock tolerance.
+
+            // A six-observation leap candidate is deliberately rejected until
+            // it is confirmed. Preserve the old locked predictor and synthesis
+            // cursor during that bounded confirmation window; resetting here
+            // would erase candidateCount on every sample and make a genuine
+            // pitch transition impossible to confirm. The next expected epoch
+            // follows the independently validated MPM period while the old
+            // phase lock continues to cover the output timeline.
+            if (reacquisitionObservations_ >= 6
+                && epochPeriodPredictor_.hasPrediction(6))
+            {
+                previousSourceMark_ = latestSourceMark_;
+                latestSourceMark_ = detectedEpoch;
+                expectedAnalysisMark_ = detectedEpoch + boundedAcquisitionPeriod;
+                return;
+            }
+
             epochPeriodPredictor_.reset();
             reacquisitionObservations_ = 0;
             if (telemetry_ != nullptr)
