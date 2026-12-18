@@ -1806,6 +1806,8 @@ void testSpotOlaHoleCrossfade()
 
     Engine engine;
     engine.prepare(sampleRate, blockSize);
+    Engine::TestTelemetry telemetry;
+    Access::attachTelemetry(engine, &telemetry);
     juce::AudioBuffer<float> block(1, blockSize);
     double phase = 0.0;
     int processed = 0;
@@ -1834,11 +1836,16 @@ void testSpotOlaHoleCrossfade()
     Access::clearNextOutputSample(engine);
 
     // A deliberately missing OLA sample must transition to the latency-matched
-    // dry signal without a one-sample wet-to-dry discontinuity.
+    // dry signal without a one-sample wet-to-dry discontinuity. The first
+    // voiced-to-unvoiced transition also gets exactly the boundary-only final
+    // lookahead grain; continuous voiced processing must not add this grain.
+    const auto acceptedBeforeBoundary = telemetry.acceptedGrains;
     juce::AudioBuffer<float> oneSample(1, 1);
     oneSample.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
     engine.processBlock(oneSample, 0.0f, 0.0f, false,
                         100.0f, 100.0f, 0, 0, false);
+    CHECK(telemetry.acceptedGrains > acceptedBeforeBoundary);
+    CHECK(telemetry.schedulerDeadlineSkips == 0);
     const float firstHoleSample = oneSample.getSample(0, 0);
     CHECK(std::isfinite(firstHoleSample));
     CHECK(std::abs(firstHoleSample - previous) < 0.15f);
