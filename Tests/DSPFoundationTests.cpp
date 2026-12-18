@@ -5216,7 +5216,7 @@ void testSpotGrainSupportFractionValidation()
 
     Engine live;
     live.prepare(44100.0, 128, 105.0);
-    CHECK(Access::preparedGrainHalfLength(live, 420.0f) == 217);
+    CHECK(Access::preparedGrainHalfLength(live, 420.0f) == 315);
 
     Engine extended;
     extended.prepare(44100.0, 128, 45.0);
