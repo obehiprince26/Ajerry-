@@ -2810,15 +2810,23 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                   << ", localPeriodicityRejects=" << telemetry.localPeriodicityRejects
                   << ", voicedDryFallbacks=" << telemetry.voicedDryFallbacks
                   << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
-                  << ", firstUncoveredOutputSample=" << firstUncoveredOutputSample << "\\n";
-        for (std::size_t i = telemetry.acceptedOutputTraceCount > 12
-                ? telemetry.acceptedOutputTraceCount - 12 : 0;
-             i < telemetry.acceptedOutputTraceCount; ++i)
-            std::cerr << "SPOT OLA ACCEPTED " << i
-                      << ": start=" << telemetry.acceptedOutputStarts[i]
-                      << ", end=" << telemetry.acceptedOutputEnds[i]
-                      << ", centre=" << telemetry.acceptedOutputCentres[i]
-                      << ", half=" << telemetry.acceptedHalfLengths[i] << "\\n";
+                  << ", firstLocalReject=" << telemetry.firstLocalPeriodicityRejectSample
+                  << ", lastLocalReject=" << telemetry.lastLocalPeriodicityRejectSample
+                  << ", firstUncoveredOutputSample=" << firstUncoveredOutputSample
+                  << ", correspondingInputSample="
+                  << firstUncoveredOutputSample + latencySamples << "\\n";
+        const auto diagnosticCentre = firstUncoveredOutputSample + latencySamples;
+        for (std::size_t i = 0; i < telemetry.acceptedOutputTraceCount; ++i)
+        {
+            const auto start = telemetry.acceptedOutputStarts[i];
+            const auto end = telemetry.acceptedOutputEnds[i];
+            if (end >= diagnosticCentre - 2000 && start <= diagnosticCentre + 2000)
+                std::cerr << "SPOT OLA NEAR HOLE " << i
+                          << ": start=" << start
+                          << ", end=" << end
+                          << ", centre=" << telemetry.acceptedOutputCentres[i]
+                          << ", half=" << telemetry.acceptedHalfLengths[i] << "\\n";
+        }
     }
 
     CHECK(positiveWeightSamples > static_cast<int>(sampleRate * 0.5));
