@@ -1209,12 +1209,17 @@ private:
         // updatePitchMarksAndSchedule() runs once per input sample. Bound
         // startup-only deferrals independently from accepted-grain scheduling.
         int startupDeferrals = 0;
-        // Schedule only synthesis epochs whose source-time coordinate is
-        // already resident. Predicting up to two periods ahead maps those
-        // future epochs onto older source cycles and adds that lookback to the
-        // wet path on top of the declared PDC delay.
+        // Schedule through one corrected synthesis hop beyond the newest
+        // confirmed source mark. For that final hop, selectSourceMarkForSynthesisEpoch()
+        // reuses the latest *observed* source cycle; it does not predict a new
+        // waveform epoch or increase source lookback. This bounded OLA look-ahead
+        // is needed because the latency-matched output timeline can still be
+        // voiced for up to one hop after the input-side voicing detector stops.
+        // The same validateGrain()/checkInputTapBounds() contract proves that the
+        // reused source span is resident and remains inside the declared PDC budget.
         while (scheduled < 4 && startupDeferrals < 4 && haveSourceMark_
-               && nextSynthesisSourceTime_ <= latestSourceMark_)
+               && nextSynthesisSourceTime_
+                    <= latestSourceMark_ + static_cast<double>(boundedSynthesisPeriod))
         {
             // If a correction jump makes a synthesis epoch too old to emit, skip
             // that epoch rather than writing into already-consumed OLA memory.
