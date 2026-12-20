@@ -3213,6 +3213,16 @@ void testSpotPsolaFormantEnvelope()
         CHECK(warmupCleared);
         CHECK(warmupStart >= latencySamples);
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
+        std::cerr << "FORMANT CASE " << sampleRate << " Hz / " << testCase.inputHz
+                  << " Hz: wet=" << telemetry.wetOutputSamples
+                  << "/" << measuredFrames
+                  << " fallbacks=" << telemetry.voicedDryFallbacks
+                  << " periodicityRejects=" << telemetry.localPeriodicityRejects
+                  << " firstReject=" << telemetry.firstLocalPeriodicityRejectSample
+                  << " lastReject=" << telemetry.lastLocalPeriodicityRejectSample
+                  << " acceptedGrains=" << telemetry.acceptedGrains
+                  << " tooLate=" << telemetry.rejectedTooLate
+                  << " outOfRange=" << telemetry.rejectedOutOfRange << "\\n";
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
