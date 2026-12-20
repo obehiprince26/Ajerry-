@@ -855,41 +855,15 @@ private:
         if (periodicity < 0.55 || rms < 1.0e-4)
             return false;
 
-        // Reject octave-down subharmonic locks when the optional half-lag window
-        // is resident: if correlation at lag / 2 matches the full lag, candidatePeriod
-        // is 2x the true fundamental period.
-        const int halfLag = lag / 2;
-        const auto oldestResident = std::max<std::int64_t>(
-            0, (sampleClock_ + 1) - static_cast<std::int64_t>(inputRingSize_));
-        const auto earliestHalfLagTap = sampleClock_
-            - static_cast<std::int64_t>(lag) - static_cast<std::int64_t>(halfLag);
-        if (halfLag >= 8 && earliestHalfLagTap >= oldestResident)
-        {
-            // Use the same period-spaced tap positions as the full-period
-            // correlation. A contiguous half-lag window would reintroduce the
-            // short-window energy failure this check is intended to avoid.
-            double meanH = 0.0;
-            for (int i = 0; i < windowSize; ++i)
-                meanH += readMonoAt(sampleClock_ - periodOffset(i) - halfLag);
-            meanH /= static_cast<double>(windowSize);
-
-            double covH = 0.0;
-            double energyH = 0.0;
-            for (int i = 0; i < windowSize; ++i)
-            {
-                const double a = readMonoAt(sampleClock_ - periodOffset(i)) - meanA;
-                const double h = readMonoAt(sampleClock_ - periodOffset(i) - halfLag) - meanH;
-                covH += a * h;
-                energyH += h * h;
-            }
-            const double normH = std::sqrt(energyA * energyH);
-            if (normH >= 1.0e-12)
-            {
-                const double halfPeriodicity = covH / normH;
-                if (halfPeriodicity > 0.85 * periodicity && halfPeriodicity >= 0.55)
-                    return false;
-            }
-        }
+        // Do not infer an octave error from half-period autocorrelation alone.
+        // A real formant-rich voice can have stronger even harmonics than its
+        // fundamental; in that case the half-lag correlation is also high even
+        // though the supplied MPM pitch is correct. Treating that as an octave
+        // error rejects every sample of a valid voiced frame and starves the
+        // PSOLA scheduler before it can create any OLA grains. The pitch tracker
+        // already supplies the candidate F0; epoch interval validation and the
+        // bounded period predictor remain responsible for rejecting inconsistent
+        // subharmonic locks without confusing harmonic balance with voicing.
 
         return true;
     }
