@@ -3213,6 +3213,32 @@ void testSpotPsolaFormantEnvelope()
         CHECK(warmupCleared);
         CHECK(warmupStart >= latencySamples);
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
+        std::cerr << "FORMANT CASE " << sampleRate << " Hz / " << testCase.inputHz
+                  << " Hz: wet=" << telemetry.wetOutputSamples
+                  << "/" << measuredFrames
+                  << " fallbacks=" << telemetry.voicedDryFallbacks
+                  << " periodicityRejects=" << telemetry.localPeriodicityRejects
+                  << " firstReject=" << telemetry.firstLocalPeriodicityRejectSample
+                  << " lastReject=" << telemetry.lastLocalPeriodicityRejectSample
+                  << " epochs=" << telemetry.epochDetections
+                  << " misses=" << telemetry.epochMisses
+                  << " notReady=" << telemetry.epochNotReady
+                  << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                  << " reacq=" << telemetry.currentReacquisitionObservations
+                  << " maxReacq=" << telemetry.maximumReacquisitionObservations
+                  << " firstEpoch=" << telemetry.firstEpochSample
+                  << " firstDetectClock=" << telemetry.firstEpochDetectionSample
+                  << " lastDetectClock=" << telemetry.lastEpochDetectionSample
+                  << " lastEpoch=" << telemetry.lastDetectedEpochSample
+                  << " invalidRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                  << " invalidLock=" << telemetry.invalidEpochIntervalsLockMismatch
+                  << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                  << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                  << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                  << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                  << " acceptedGrains=" << telemetry.acceptedGrains
+                  << " tooLate=" << telemetry.rejectedTooLate
+                  << " outOfRange=" << telemetry.rejectedOutOfRange << "\\n";
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
