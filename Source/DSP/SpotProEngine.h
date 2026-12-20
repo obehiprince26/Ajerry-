@@ -1459,7 +1459,11 @@ private:
         const int searchRightRadius = radius;
         const double timingSigmaFraction = detectedPitchTransition ? 0.20
             : (waveformPeriodLocked ? 0.08 : 0.16);
-        const bool useTimingWeight = !coldAcquisition;
+        // Cold acquisition can contain several positive-going crossings inside its broad window.
+        // Prefer the crossing nearest the predicted phase instead of whichever harmonic lobe
+        // happens to have the largest amplitude; otherwise the first anchor can be displaced
+        // by a fraction of the fundamental period and every later interval fails period lock.
+        const bool useTimingWeight = true;
 
         if (!haveAnalysisMark_)
         {
