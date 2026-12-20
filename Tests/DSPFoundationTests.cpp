@@ -3227,6 +3227,15 @@ void testSpotPsolaFormantEnvelope()
                   << " reacq=" << telemetry.currentReacquisitionObservations
                   << " maxReacq=" << telemetry.maximumReacquisitionObservations
                   << " firstEpoch=" << telemetry.firstEpochSample
+                  << " firstDetectClock=" << telemetry.firstEpochDetectionSample
+                  << " lastDetectClock=" << telemetry.lastEpochDetectionSample
+                  << " lastEpoch=" << telemetry.lastDetectedEpochSample
+                  << " invalidRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                  << " invalidLock=" << telemetry.invalidEpochIntervalsLockMismatch
+                  << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                  << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                  << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                  << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
                   << " acceptedGrains=" << telemetry.acceptedGrains
                   << " tooLate=" << telemetry.rejectedTooLate
                   << " outOfRange=" << telemetry.rejectedOutOfRange << "\\n";
