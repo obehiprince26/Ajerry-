@@ -972,12 +972,22 @@ private:
             if (!(lobePeak > 1.0e-5))
                 continue;
 
-            double score = lobePeak * lobePeak;
+            // Once a phase prediction exists, proximity to the predicted
+            // fundamental-cycle epoch must dominate lobe amplitude. In a
+            // formant-rich vocal, a stronger positive crossing from an upper
+            // harmonic can otherwise win the product score even though it is
+            // substantially early; the period validator then rejects that
+            // crossing on every confirmation attempt and wet scheduling never
+            // starts. Keep lobe energy as a bounded tie-breaker, while cold
+            // acquisition (which has no phase prediction) still selects the
+            // strongest usable positive lobe.
+            double score = 1.0;
             if (useTimingWeight)
             {
                 const double delta = candidate - expected;
-                score *= std::exp(-delta * delta * invTwoSigmaSq);
+                score = std::exp(-delta * delta * invTwoSigmaSq);
             }
+            score *= 1.0 + 0.1 * std::min(lobePeak, 1.0);
             if (score > bestZeroCrossScore)
             {
                 bestZeroCrossScore = score;

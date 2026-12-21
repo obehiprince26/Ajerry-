@@ -3215,6 +3215,46 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t firstMissing = measuredFrames;
+            std::size_t missingCount = 0;
+            for (std::size_t i = 0; i < measuredFrames; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    if (firstMissing == measuredFrames)
+                        firstMissing = i;
+                    ++missingCount;
+                }
+            }
+            std::cerr << "SPOT FORMANT COVERAGE FAILURE sampleRate=" << sampleRate
+                      << " inputHz=" << testCase.inputHz
+                      << " wet=" << telemetry.wetOutputSamples
+                      << " measured=" << measuredFrames
+                      << " captured=" << telemetry.capturedFrameCount
+                      << " missing=" << missingCount
+                      << " firstMissing=" << firstMissing
+                      << " firstWet=" << telemetry.firstWetOutputSample
+                      << " firstAccepted=" << telemetry.firstAcceptedSample
+                      << " accepted=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " localRejects=" << telemetry.localPeriodicityRejects
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " lastExpectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
+                      << " rejectedAtReacquire=" << telemetry.lastRejectedReacquisitionCount
+                      << " reacquireMax=" << telemetry.maximumReacquisitionObservations
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange << std::endl;
+        }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
