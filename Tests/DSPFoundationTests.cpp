@@ -3238,6 +3238,13 @@ void testSpotPsolaFormantEnvelope()
                       << " firstWet=" << telemetry.firstWetOutputSample
                       << " firstAccepted=" << telemetry.firstAcceptedSample
                       << " accepted=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " localRejects=" << telemetry.localPeriodicityRejects
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " reacquireMax=" << telemetry.maximumReacquisitionObservations
                       << " fallbacks=" << telemetry.voicedDryFallbacks
                       << " tooLate=" << telemetry.rejectedTooLate
                       << " outOfRange=" << telemetry.rejectedOutOfRange << std::endl;
