@@ -3215,6 +3215,19 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::cerr << "SPOT FORMANT FAILURE " << sampleRate << " Hz / "
+                      << testCase.inputHz << " Hz: wet=" << telemetry.wetOutputSamples
+                      << " measured=" << measuredFrames
+                      << " accepted=" << telemetry.acceptedGrains
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << " firstWet=" << telemetry.firstWetOutputSample
+                      << " firstAccepted=" << telemetry.firstAcceptedSourceMark
+                      << '\\n';
+        }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
