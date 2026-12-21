@@ -3224,8 +3224,13 @@ void testSpotPsolaFormantEnvelope()
                       << " fallbacks=" << telemetry.voicedDryFallbacks
                       << " tooLate=" << telemetry.rejectedTooLate
                       << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
                       << " firstWet=" << telemetry.firstWetOutputSample
-                      << " firstAccepted=" << telemetry.firstAcceptedSourceMark
+                      << " firstAccepted=" << telemetry.firstAcceptedSample
                       << '\\n';
         }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
