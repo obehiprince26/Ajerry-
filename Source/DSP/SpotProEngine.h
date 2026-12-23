@@ -1477,7 +1477,14 @@ private:
         const int searchRightRadius = radius;
         const double timingSigmaFraction = detectedPitchTransition ? 0.20
             : (waveformPeriodLocked ? 0.08 : 0.16);
-        const bool useTimingWeight = !coldAcquisition;
+        // Even the first phase anchor has an independent F0 timing estimate:
+        // expectedAnalysisMark_ is placed half a detected period behind the
+        // current write cursor. Choosing the strongest lobe across a full-cycle
+        // window can lock to a formant/harmonic crossing (the 93 Hz fixture
+        // repeatedly anchored at ~415 samples instead of its 474-sample F0).
+        // Apply the same bounded timing preference during cold acquisition;
+        // lobe amplitude remains only a small tie-breaker in findWaveformEpoch.
+        const bool useTimingWeight = true;
 
         if (!haveAnalysisMark_)
         {
