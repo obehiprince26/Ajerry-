@@ -1506,8 +1506,16 @@ private:
         // expectedAnalysisMark_ is maintained in positive-going
         // zero-crossing coordinates. Keep the search window in that same
         // coordinate system for cold acquisition and locked tracking.
+        // If the independent pitch tracker reports a sustained F0 change,
+        // centre this search on the newly reported source period rather than
+        // continuing to favour the stale epoch-period prediction. The wider,
+        // bounded transition radius exists specifically to admit this new
+        // cycle; keeping the old timing centre lets a harmonic-related crossing
+        // win repeatedly and prevents the six-observation period handover.
+        const double searchExpectedMark = detectedPitchTransition && haveSourceMark_
+            ? latestSourceMark_ + boundedAcquisitionPeriod : expectedAnalysisMark_;
         const auto expectedCentre = static_cast<std::int64_t>(
-            std::llround(expectedAnalysisMark_));
+            std::llround(searchExpectedMark));
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
@@ -1532,7 +1540,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
+        if (!findWaveformEpoch(searchExpectedMark, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch, 1.05,
                                searchRightRadius))
