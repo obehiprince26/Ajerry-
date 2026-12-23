@@ -3246,6 +3246,7 @@ void testSpotPsolaFormantEnvelope()
                       << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
                       << " lastInterval=" << telemetry.lastRejectedEpochInterval
                       << " lastExpectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " acquisitionPeriod=" << telemetry.lastRejectedAcquisitionPeriod
                       << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
                       << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
                       << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
@@ -3254,6 +3255,11 @@ void testSpotPsolaFormantEnvelope()
                       << " fallbacks=" << telemetry.voicedDryFallbacks
                       << " tooLate=" << telemetry.rejectedTooLate
                       << " outOfRange=" << telemetry.rejectedOutOfRange << std::endl;
+            std::cerr << "SPOT FORMANT EPOCHS";
+            for (std::size_t k = 0; k < std::min<std::size_t>(telemetry.detectedEpochTraceCount, 24); ++k)
+                std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k]
+                          << (k > 0 ? ",d=" + std::to_string(telemetry.detectedEpochSamples[k] - telemetry.detectedEpochSamples[k - 1]) : std::string {}) << "]";
+            std::cerr << std::endl;
         }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
