@@ -1633,17 +1633,23 @@ private:
         const bool matchesEstablishedEpochPeriod =
             std::isfinite(activeEpochPeriod) && activeEpochPeriod > 0.0
             && std::abs(measuredInterval - activeEpochPeriod)
-                <= 0.15 * activeEpochPeriod;
-        // The MPM period is independently waveform-validated by the local
-        // periodicity gate before this function runs. During a genuine pitch
-        // transition, allow the observed epoch interval to enter the predictor's
-        // six-observation leap-confirmation path instead of resetting it.
+                <= 0.10 * activeEpochPeriod;
+        // The independent MPM period has already passed the waveform-level
+        // periodicity gate. Require every newly detected epoch interval to agree
+        // either with that validated F0 or with the established waveform lock.
+        // Previously the first interval bypassed both comparisons because the
+        // epoch predictor had no history yet. In the 93 Hz formant fixture this
+        // admitted a 415-sample upper-harmonic crossing (about 106 Hz) as the
+        // initial period, after which the predictor reinforced the wrong cycle.
+        // A 10% agreement bound rejects that false first lock while retaining
+        // the existing six-observation transition path when either clock agrees.
         const bool matchesDetectedPitchPeriod =
             std::isfinite(boundedAcquisitionPeriod) && boundedAcquisitionPeriod > 0.0
             && std::abs(measuredInterval - boundedAcquisitionPeriod)
-                <= 0.15 * boundedAcquisitionPeriod;
-        const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
-            || matchesEstablishedEpochPeriod || matchesDetectedPitchPeriod;
+                <= 0.10 * boundedAcquisitionPeriod;
+        const bool withinActiveEpochLock = matchesDetectedPitchPeriod
+            || (epochPeriodPredictor_.hasPrediction(1)
+                && matchesEstablishedEpochPeriod);
 
         if (!validInterval || !withinActiveEpochLock)
         {
