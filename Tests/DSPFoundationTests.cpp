@@ -3252,6 +3252,16 @@ void testSpotPsolaFormantEnvelope()
                       << " voicedDryFallbacks=" << telemetry.voicedDryFallbacks
                       << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
                       << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedEpochPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minimumEpochPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maximumEpochPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " reacquireAtReject=" << telemetry.lastRejectedReacquisitionCount
                       << " unavailable=" << unavailable
                       << " firstUnavailable=" << firstUnavailable
                       << " lastUnavailable=" << lastUnavailable
