@@ -3215,6 +3215,61 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t unavailable = 0;
+            std::size_t lowMix = 0;
+            std::size_t nonFinite = 0;
+            std::size_t firstUnavailable = measuredFrames;
+            std::size_t firstLowMix = measuredFrames;
+            std::size_t lastUnavailable = 0;
+            std::size_t lastLowMix = 0;
+            for (std::size_t i = 0; i < measuredFrames; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    ++unavailable;
+                    firstUnavailable = std::min(firstUnavailable, i);
+                    lastUnavailable = i;
+                }
+                if (dryLeakage[i] > 0.999f)
+                {
+                    ++lowMix;
+                    firstLowMix = std::min(firstLowMix, i);
+                    lastLowMix = i;
+                }
+                if (!std::isfinite(pureWet[i]))
+                    ++nonFinite;
+            }
+            std::cout << "SPOT FORMANT FAILURE"
+                      << " sampleRate=" << sampleRate
+                      << " preparedMinHz=" << preparedMinimumFrequencyHz
+                      << " inputHz=" << testCase.inputHz
+                      << " shiftCents=" << shiftCents
+                      << " warmupStart=" << warmupStart
+                      << " measuredFrames=" << measuredFrames
+                      << " wetOutputSamples=" << telemetry.wetOutputSamples
+                      << " voicedDryFallbacks=" << telemetry.voicedDryFallbacks
+                      << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedEpochPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minimumEpochPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maximumEpochPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " reacquireAtReject=" << telemetry.lastRejectedReacquisitionCount
+                      << " unavailable=" << unavailable
+                      << " firstUnavailable=" << firstUnavailable
+                      << " lastUnavailable=" << lastUnavailable
+                      << " lowMix=" << lowMix
+                      << " firstLowMix=" << firstLowMix
+                      << " lastLowMix=" << lastLowMix
+                      << " nonFinite=" << nonFinite << "\\n";
+        }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
