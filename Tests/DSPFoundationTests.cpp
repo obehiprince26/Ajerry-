@@ -3305,6 +3305,13 @@ void testSpotPsolaFormantEnvelope()
                           << " oldHz=" << testCase.inputHz * h
                           << " oldAmp=" << oldAmp
                           << " ratio=" << (oldAmp > 1.0e-18 ? targetAmp / oldAmp : 0.0)
+                          << " acceptedGrains=" << telemetry.acceptedGrains
+                          << " meanSourceHop=" << telemetry.meanSourceMarkHop
+                          << " meanSynthesisHop=" << telemetry.meanSynthesisHop
+                          << " lastSourceHop=" << telemetry.lastSourceMarkHop
+                          << " lastSynthesisHop=" << telemetry.lastSynthesisHop
+                          << " meanSourceToSynthesisOffset=" << telemetry.meanSourceToSynthesisOffset
+                          << " sourceToSynthesisOffsetStdDev=" << telemetry.sourceToSynthesisOffsetStdDev()
                           << std::endl;
             CHECK(targetAmp > oldAmp * 2.0);
         }
