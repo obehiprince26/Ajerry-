@@ -1438,8 +1438,16 @@ private:
                 ? boundedAcquisitionPeriod : measuredSearchPeriod;
         const int acquisitionRadius = std::max(1, static_cast<int>(
             std::ceil(0.525 * boundedAcquisitionPeriod)));
-        const int confirmationRadius = std::max(1, static_cast<int>(
-            std::ceil(0.25 * activeSearchPeriod)));
+        // Reacquisition already has a phase anchor. A quarter-period
+        // search admits neighbouring positive-going harmonic crossings
+        // (the 93 Hz formant fixture produced 289-sample intervals against
+        // a 365-sample locked period). Keep confirmation within the same
+        // bounded phase neighbourhood as steady tracking; if the expected
+        // crossing is absent, the normal miss path discards the stale anchor
+        // and performs a fresh cold acquisition instead of accepting a
+        // different harmonic as a source epoch.
+        const int confirmationRadius = std::clamp(
+            static_cast<int>(std::ceil(0.12 * activeSearchPeriod)), 2, 256);
         const int trackingRadius = std::clamp(
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         // A real, locally periodic F0 transition can move the next waveform
