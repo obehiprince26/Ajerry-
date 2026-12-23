@@ -3215,6 +3215,46 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t firstMissing = measuredFrames;
+            std::size_t missingCount = 0;
+            for (std::size_t i = 0; i < measuredFrames; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    if (firstMissing == measuredFrames)
+                        firstMissing = i;
+                    ++missingCount;
+                }
+            }
+            std::cerr << "SPOT FORMANT COVERAGE FAILURE sampleRate=" << sampleRate
+                      << " inputHz=" << testCase.inputHz
+                      << " wet=" << telemetry.wetOutputSamples
+                      << " measured=" << measuredFrames
+                      << " captured=" << telemetry.capturedFrameCount
+                      << " missing=" << missingCount
+                      << " firstMissing=" << firstMissing
+                      << " firstWet=" << telemetry.firstWetOutputSample
+                      << " firstAccepted=" << telemetry.firstAcceptedSample
+                      << " accepted=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " localRejects=" << telemetry.localPeriodicityRejects
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " lastExpectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
+                      << " rejectedAtReacquire=" << telemetry.lastRejectedReacquisitionCount
+                      << " reacquireMax=" << telemetry.maximumReacquisitionObservations
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange << std::endl;
+        }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
@@ -3255,6 +3295,39 @@ void testSpotPsolaFormantEnvelope()
         {
             const double targetAmp = measureHannDftAmp(alignedWet, targetHz * h);
             const double oldAmp = measureHannDftAmp(alignedWet, testCase.inputHz * h);
+            if (!(targetAmp > oldAmp * 2.0))
+            {
+                std::cerr << "SPOT FORMANT SPECTRAL FAILURE sampleRate=" << sampleRate
+                          << " inputHz=" << testCase.inputHz
+                          << " shiftCents=" << shiftCents
+                          << " harmonic=" << h
+                          << " targetHz=" << targetHz * h
+                          << " targetAmp=" << targetAmp
+                          << " oldHz=" << testCase.inputHz * h
+                          << " oldAmp=" << oldAmp
+                          << " ratio=" << (oldAmp > 1.0e-18 ? targetAmp / oldAmp : 0.0)
+                          << " acceptedGrains=" << telemetry.acceptedGrains
+                          << " meanSourceHop=" << telemetry.meanSourceMarkHop
+                          << " meanSynthesisHop=" << telemetry.meanSynthesisHop
+                          << " lastSourceHop=" << telemetry.lastSourceMarkHop
+                          << " lastSynthesisHop=" << telemetry.lastSynthesisHop
+                          << " meanSourceToSynthesisOffset=" << telemetry.meanSourceToSynthesisOffset
+                          << " sourceToSynthesisOffsetStdDev=" << telemetry.sourceToSynthesisOffsetStdDev()
+                          << std::endl;
+                std::cerr << "SPOT DETECTED EPOCH TRACE";
+                for (std::size_t i = 0; i < std::min<std::size_t>(telemetry.detectedEpochTraceCount, 18); ++i)
+                    std::cerr << " [" << i << ":" << telemetry.detectedEpochSamples[i]
+                              << (i > 0 ? ",d=" + std::to_string(telemetry.detectedEpochSamples[i] - telemetry.detectedEpochSamples[i - 1]) : std::string {})
+                              << "]";
+                std::cerr << std::endl << "SPOT ACCEPTED SOURCE TRACE";
+                for (std::size_t i = 0; i < std::min<std::size_t>(telemetry.acceptedOutputTraceCount, 18); ++i)
+                    std::cerr << " [" << i << ":src=" << telemetry.acceptedSourceMarks[i]
+                              << ",prev=" << telemetry.acceptedPreviousEpochs[i]
+                              << ",latest=" << telemetry.acceptedLatestEpochs[i]
+                              << ",synth=" << telemetry.acceptedSynthesisTimes[i]
+                              << ",hop=" << telemetry.acceptedRequestedSynthesisPeriods[i] << "]";
+                std::cerr << std::endl;
+            }
             CHECK(targetAmp > oldAmp * 2.0);
         }
 

@@ -972,12 +972,22 @@ private:
             if (!(lobePeak > 1.0e-5))
                 continue;
 
-            double score = lobePeak * lobePeak;
+            // Once a phase prediction exists, proximity to the predicted
+            // fundamental-cycle epoch must dominate lobe amplitude. In a
+            // formant-rich vocal, a stronger positive crossing from an upper
+            // harmonic can otherwise win the product score even though it is
+            // substantially early; the period validator then rejects that
+            // crossing on every confirmation attempt and wet scheduling never
+            // starts. Keep lobe energy as a bounded tie-breaker, while cold
+            // acquisition (which has no phase prediction) still selects the
+            // strongest usable positive lobe.
+            double score = 1.0;
             if (useTimingWeight)
             {
                 const double delta = candidate - expected;
-                score *= std::exp(-delta * delta * invTwoSigmaSq);
+                score = std::exp(-delta * delta * invTwoSigmaSq);
             }
+            score *= 1.0 + 0.1 * std::min(lobePeak, 1.0);
             if (score > bestZeroCrossScore)
             {
                 bestZeroCrossScore = score;
@@ -1428,8 +1438,16 @@ private:
                 ? boundedAcquisitionPeriod : measuredSearchPeriod;
         const int acquisitionRadius = std::max(1, static_cast<int>(
             std::ceil(0.525 * boundedAcquisitionPeriod)));
-        const int confirmationRadius = std::max(1, static_cast<int>(
-            std::ceil(0.25 * activeSearchPeriod)));
+        // Reacquisition already has a phase anchor. A quarter-period
+        // search admits neighbouring positive-going harmonic crossings
+        // (the 93 Hz formant fixture produced 289-sample intervals against
+        // a 365-sample locked period). Keep confirmation within the same
+        // bounded phase neighbourhood as steady tracking; if the expected
+        // crossing is absent, the normal miss path discards the stale anchor
+        // and performs a fresh cold acquisition instead of accepting a
+        // different harmonic as a source epoch.
+        const int confirmationRadius = std::clamp(
+            static_cast<int>(std::ceil(0.12 * activeSearchPeriod)), 2, 256);
         const int trackingRadius = std::clamp(
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         // A real, locally periodic F0 transition can move the next waveform
@@ -1488,8 +1506,16 @@ private:
         // expectedAnalysisMark_ is maintained in positive-going
         // zero-crossing coordinates. Keep the search window in that same
         // coordinate system for cold acquisition and locked tracking.
+        // If the independent pitch tracker reports a sustained F0 change,
+        // centre this search on the newly reported source period rather than
+        // continuing to favour the stale epoch-period prediction. The wider,
+        // bounded transition radius exists specifically to admit this new
+        // cycle; keeping the old timing centre lets a harmonic-related crossing
+        // win repeatedly and prevents the six-observation period handover.
+        const double searchExpectedMark = detectedPitchTransition && haveSourceMark_
+            ? latestSourceMark_ + boundedAcquisitionPeriod : expectedAnalysisMark_;
         const auto expectedCentre = static_cast<std::int64_t>(
-            std::llround(expectedAnalysisMark_));
+            std::llround(searchExpectedMark));
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
@@ -1514,7 +1540,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
+        if (!findWaveformEpoch(searchExpectedMark, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch, 1.05,
                                searchRightRadius))
