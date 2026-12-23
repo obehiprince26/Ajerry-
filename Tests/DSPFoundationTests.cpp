@@ -3296,6 +3296,7 @@ void testSpotPsolaFormantEnvelope()
             const double targetAmp = measureHannDftAmp(alignedWet, targetHz * h);
             const double oldAmp = measureHannDftAmp(alignedWet, testCase.inputHz * h);
             if (!(targetAmp > oldAmp * 2.0))
+            {
                 std::cerr << "SPOT FORMANT SPECTRAL FAILURE sampleRate=" << sampleRate
                           << " inputHz=" << testCase.inputHz
                           << " shiftCents=" << shiftCents
@@ -3326,6 +3327,7 @@ void testSpotPsolaFormantEnvelope()
                               << ",synth=" << telemetry.acceptedSynthesisTimes[i]
                               << ",hop=" << telemetry.acceptedRequestedSynthesisPeriods[i] << "]";
                 std::cerr << std::endl;
+            }
             CHECK(targetAmp > oldAmp * 2.0);
         }
 
