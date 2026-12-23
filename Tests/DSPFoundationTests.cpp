@@ -3313,6 +3313,19 @@ void testSpotPsolaFormantEnvelope()
                           << " meanSourceToSynthesisOffset=" << telemetry.meanSourceToSynthesisOffset
                           << " sourceToSynthesisOffsetStdDev=" << telemetry.sourceToSynthesisOffsetStdDev()
                           << std::endl;
+                std::cerr << "SPOT DETECTED EPOCH TRACE";
+                for (std::size_t i = 0; i < std::min<std::size_t>(telemetry.detectedEpochTraceCount, 18); ++i)
+                    std::cerr << " [" << i << ":" << telemetry.detectedEpochSamples[i]
+                              << (i > 0 ? ",d=" + std::to_string(telemetry.detectedEpochSamples[i] - telemetry.detectedEpochSamples[i - 1]) : std::string {})
+                              << "]";
+                std::cerr << std::endl << "SPOT ACCEPTED SOURCE TRACE";
+                for (std::size_t i = 0; i < std::min<std::size_t>(telemetry.acceptedOutputTraceCount, 18); ++i)
+                    std::cerr << " [" << i << ":src=" << telemetry.acceptedSourceMarks[i]
+                              << ",prev=" << telemetry.acceptedPreviousEpochs[i]
+                              << ",latest=" << telemetry.acceptedLatestEpochs[i]
+                              << ",synth=" << telemetry.acceptedSynthesisTimes[i]
+                              << ",hop=" << telemetry.acceptedRequestedSynthesisPeriods[i] << "]";
+                std::cerr << std::endl;
             CHECK(targetAmp > oldAmp * 2.0);
         }
 
