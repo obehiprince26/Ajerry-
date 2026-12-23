@@ -179,6 +179,7 @@ public:
         std::uint64_t rejectedEpochPeriodObservations = 0;
         double lastRejectedEpochInterval = -1.0;
         double lastRejectedExpectedPeriod = -1.0;
+        double lastRejectedAcquisitionPeriod = -1.0;
         double lastRejectedMinimumPeriod = -1.0;
         double lastRejectedMaximumPeriod = -1.0;
         double lastRejectedPeriodBoundaryResidual = 0.0;
@@ -972,12 +973,22 @@ private:
             if (!(lobePeak > 1.0e-5))
                 continue;
 
-            double score = lobePeak * lobePeak;
+            // Once a phase prediction exists, proximity to the predicted
+            // fundamental-cycle epoch must dominate lobe amplitude. In a
+            // formant-rich vocal, a stronger positive crossing from an upper
+            // harmonic can otherwise win the product score even though it is
+            // substantially early; the period validator then rejects that
+            // crossing on every confirmation attempt and wet scheduling never
+            // starts. Keep lobe energy as a bounded tie-breaker, while cold
+            // acquisition (which has no phase prediction) still selects the
+            // strongest usable positive lobe.
+            double score = 1.0;
             if (useTimingWeight)
             {
                 const double delta = candidate - expected;
-                score *= std::exp(-delta * delta * invTwoSigmaSq);
+                score = std::exp(-delta * delta * invTwoSigmaSq);
             }
+            score *= 1.0 + 0.1 * std::min(lobePeak, 1.0);
             if (score > bestZeroCrossScore)
             {
                 bestZeroCrossScore = score;
@@ -1428,8 +1439,16 @@ private:
                 ? boundedAcquisitionPeriod : measuredSearchPeriod;
         const int acquisitionRadius = std::max(1, static_cast<int>(
             std::ceil(0.525 * boundedAcquisitionPeriod)));
-        const int confirmationRadius = std::max(1, static_cast<int>(
-            std::ceil(0.25 * activeSearchPeriod)));
+        // Reacquisition already has a phase anchor. A quarter-period
+        // search admits neighbouring positive-going harmonic crossings
+        // (the 93 Hz formant fixture produced 289-sample intervals against
+        // a 365-sample locked period). Keep confirmation within the same
+        // bounded phase neighbourhood as steady tracking; if the expected
+        // crossing is absent, the normal miss path discards the stale anchor
+        // and performs a fresh cold acquisition instead of accepting a
+        // different harmonic as a source epoch.
+        const int confirmationRadius = std::clamp(
+            static_cast<int>(std::ceil(0.12 * activeSearchPeriod)), 2, 256);
         const int trackingRadius = std::clamp(
             static_cast<int>(std::lround(0.12 * activeSearchPeriod)), 2, 256);
         // A real, locally periodic F0 transition can move the next waveform
@@ -1459,7 +1478,14 @@ private:
         const int searchRightRadius = radius;
         const double timingSigmaFraction = detectedPitchTransition ? 0.20
             : (waveformPeriodLocked ? 0.08 : 0.16);
-        const bool useTimingWeight = !coldAcquisition;
+        // Even the first phase anchor has an independent F0 timing estimate:
+        // expectedAnalysisMark_ is placed half a detected period behind the
+        // current write cursor. Choosing the strongest lobe across a full-cycle
+        // window can lock to a formant/harmonic crossing (the 93 Hz fixture
+        // repeatedly anchored at ~415 samples instead of its 474-sample F0).
+        // Apply the same bounded timing preference during cold acquisition;
+        // lobe amplitude remains only a small tie-breaker in findWaveformEpoch.
+        const bool useTimingWeight = true;
 
         if (!haveAnalysisMark_)
         {
@@ -1488,8 +1514,16 @@ private:
         // expectedAnalysisMark_ is maintained in positive-going
         // zero-crossing coordinates. Keep the search window in that same
         // coordinate system for cold acquisition and locked tracking.
+        // If the independent pitch tracker reports a sustained F0 change,
+        // centre this search on the newly reported source period rather than
+        // continuing to favour the stale epoch-period prediction. The wider,
+        // bounded transition radius exists specifically to admit this new
+        // cycle; keeping the old timing centre lets a harmonic-related crossing
+        // win repeatedly and prevents the six-observation period handover.
+        const double searchExpectedMark = detectedPitchTransition && haveSourceMark_
+            ? latestSourceMark_ + boundedAcquisitionPeriod : expectedAnalysisMark_;
         const auto expectedCentre = static_cast<std::int64_t>(
-            std::llround(expectedAnalysisMark_));
+            std::llround(searchExpectedMark));
         const auto completeWindowLeftLimit =
             expectedCentre - static_cast<std::int64_t>(radius);
         const auto completeWindowRightLimit =
@@ -1514,7 +1548,7 @@ private:
         }
 
         double detectedEpoch = 0.0;
-        if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
+        if (!findWaveformEpoch(searchExpectedMark, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch, 1.05,
                                searchRightRadius))
@@ -1600,17 +1634,23 @@ private:
         const bool matchesEstablishedEpochPeriod =
             std::isfinite(activeEpochPeriod) && activeEpochPeriod > 0.0
             && std::abs(measuredInterval - activeEpochPeriod)
-                <= 0.15 * activeEpochPeriod;
-        // The MPM period is independently waveform-validated by the local
-        // periodicity gate before this function runs. During a genuine pitch
-        // transition, allow the observed epoch interval to enter the predictor's
-        // six-observation leap-confirmation path instead of resetting it.
+                <= 0.10 * activeEpochPeriod;
+        // The independent MPM period has already passed the waveform-level
+        // periodicity gate. Require every newly detected epoch interval to agree
+        // either with that validated F0 or with the established waveform lock.
+        // Previously the first interval bypassed both comparisons because the
+        // epoch predictor had no history yet. In the 93 Hz formant fixture this
+        // admitted a 415-sample upper-harmonic crossing (about 106 Hz) as the
+        // initial period, after which the predictor reinforced the wrong cycle.
+        // A 10% agreement bound rejects that false first lock while retaining
+        // the existing six-observation transition path when either clock agrees.
         const bool matchesDetectedPitchPeriod =
             std::isfinite(boundedAcquisitionPeriod) && boundedAcquisitionPeriod > 0.0
             && std::abs(measuredInterval - boundedAcquisitionPeriod)
-                <= 0.15 * boundedAcquisitionPeriod;
-        const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
-            || matchesEstablishedEpochPeriod || matchesDetectedPitchPeriod;
+                <= 0.10 * boundedAcquisitionPeriod;
+        const bool withinActiveEpochLock = matchesDetectedPitchPeriod
+            || (epochPeriodPredictor_.hasPrediction(1)
+                && matchesEstablishedEpochPeriod);
 
         if (!validInterval || !withinActiveEpochLock)
         {
@@ -1619,6 +1659,7 @@ private:
                 ++telemetry_->invalidEpochIntervals;
                 telemetry_->lastRejectedEpochInterval = measuredInterval;
                 telemetry_->lastRejectedExpectedPeriod = activeEpochPeriod;
+                telemetry_->lastRejectedAcquisitionPeriod = boundedAcquisitionPeriod;
                 telemetry_->lastRejectedMinimumPeriod = minimumPeriodSamples;
                 telemetry_->lastRejectedMaximumPeriod = maximumPeriodSamples;
                 telemetry_->lastRejectedPeriodBoundaryResidual =
