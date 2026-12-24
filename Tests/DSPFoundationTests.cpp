@@ -3215,6 +3215,43 @@ void testSpotPsolaFormantEnvelope()
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t unavailableFrames = 0;
+            std::size_t firstUnavailable = measuredFrames;
+            std::size_t leakageFrames = 0;
+            std::size_t firstLeakage = measuredFrames;
+            for (std::size_t i = 0; i < measuredFrames; ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    ++unavailableFrames;
+                    if (firstUnavailable == measuredFrames)
+                        firstUnavailable = i;
+                }
+                if (dryLeakage[i] > 0.01f)
+                {
+                    ++leakageFrames;
+                    if (firstLeakage == measuredFrames)
+                        firstLeakage = i;
+                }
+            }
+            std::cerr << "SPOT FORMANT WET-COUNT DIAGNOSTIC: sampleRate="
+                      << sampleRate << " inputHz=" << testCase.inputHz
+                      << " preparedMinimumHz=" << preparedMinimumFrequencyHz
+                      << " measuredFrames=" << measuredFrames
+                      << " wetOutputSamples=" << telemetry.wetOutputSamples
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " voicedDryFallbacks=" << telemetry.voicedDryFallbacks
+                      << " rejectedTooLate=" << telemetry.rejectedTooLate
+                      << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
+                      << " unavailableFrames=" << unavailableFrames
+                      << " firstUnavailable=" << firstUnavailable
+                      << " leakageFrames=" << leakageFrames
+                      << " firstLeakage=" << firstLeakage
+                      << " firstAccepted=" << telemetry.firstAcceptedSample
+                      << " firstWet=" << telemetry.firstWetOutputSample << "\\n";
+        }
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
         CHECK(telemetry.rejectedTooLate == 0);
