@@ -938,56 +938,86 @@ private:
 
         const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
 
-        // Epochs are positive-going zero crossings, not waveform crests.
-        // Search directly in the predicted epoch window so asymmetric glottal
-        // pulses do not depend on a guessed crest phase. Rank crossings by the
-        // energy of their following positive lobe, with timing preference when
-        // tracking has an established phase anchor.
-        const auto maxLobeLookahead = static_cast<std::int64_t>(
-            std::ceil(0.85 * boundedPeriod));
-        const double invTwoSigmaSq = 0.5 / (trackingSigma * trackingSigma);
-        double bestZeroCrossScore = -1.0;
-        double bestZeroCrossEpoch = 0.0;
-        for (auto index = first + 1; index <= last; ++index)
+        // Estimate the phase of the fundamental component directly instead of
+        // choosing among every positive-going crossing in the composite waveform.
+        // A harmonic-rich voice can cross zero several times per F0 cycle; ranking
+        // those crossings by lobe height or proximity can lock to a formant
+        // harmonic and then fail the independent period validator. A one-cycle
+        // Fourier projection rejects integer harmonics and returns the phase of
+        // the F0 component itself. The fixed tap count bounds audio-thread work;
+        // fractional reads keep the estimate stable when the period is non-integer.
+        constexpr int kFundamentalPhaseTapCount = 128;
+        const double latestSample = static_cast<double>(causalRightLimit);
+        const double phaseWindowStart = latestSample - boundedPeriod;
+        if (phaseWindowStart >= static_cast<double>(oldestInputSample)
+            && latestSample <= static_cast<double>(newestWrittenSample))
         {
-            const double previous = static_cast<double>(readMonoAt(index - 1));
-            const double current = static_cast<double>(readMonoAt(index));
-            if (!(std::isfinite(previous) && std::isfinite(current)
-                  && previous <= 0.0 && current > 0.0))
-                continue;
+            std::array<double, kFundamentalPhaseTapCount> phaseSamples {};
+            double mean = 0.0;
+            for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
+            {
+                const double position = phaseWindowStart
+                    + boundedPeriod * static_cast<double>(tap)
+                        / static_cast<double>(kFundamentalPhaseTapCount);
+                const auto base = static_cast<std::int64_t>(std::floor(position));
+                const double fraction = position - static_cast<double>(base);
+                const double left = static_cast<double>(readMonoAt(base));
+                const double right = static_cast<double>(readMonoAt(base + 1));
+                const double value = left + fraction * (right - left);
+                phaseSamples[static_cast<std::size_t>(tap)] = value;
+                mean += value;
+            }
+            mean /= static_cast<double>(kFundamentalPhaseTapCount);
 
-            const double denominator = current - previous;
-            if (denominator <= 1.0e-12)
-                continue;
-            const double candidate = static_cast<double>(index - 1)
-                + std::clamp(-previous / denominator, 0.0, 1.0);
-            const auto lobeEnd = std::min(causalRightLimit, index + maxLobeLookahead);
-            double lobePeak = current;
-            for (auto scan = index + 1; scan <= lobeEnd; ++scan)
+            double cosineProjection = 0.0;
+            double sineProjection = 0.0;
+            double energy = 0.0;
+            constexpr double twoPi = 6.283185307179586476925286766559;
+            for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
             {
-                const double value = static_cast<double>(readMonoAt(scan));
-                if (std::isfinite(value))
-                    lobePeak = std::max(lobePeak, value);
+                const double position = phaseWindowStart
+                    + boundedPeriod * static_cast<double>(tap)
+                        / static_cast<double>(kFundamentalPhaseTapCount);
+                const double relativePhase = twoPi * (position - latestSample)
+                                           / boundedPeriod;
+                const double value = phaseSamples[static_cast<std::size_t>(tap)] - mean;
+                cosineProjection += value * std::cos(relativePhase);
+                sineProjection += value * std::sin(relativePhase);
+                energy += value * value;
             }
-            if (!(lobePeak > 1.0e-5))
-                continue;
 
-            double score = lobePeak * lobePeak;
-            if (useTimingWeight)
+            const double rms = std::sqrt(
+                energy / static_cast<double>(kFundamentalPhaseTapCount));
+            const double fundamentalMagnitude = std::hypot(
+                cosineProjection, sineProjection);
+            const double minimumFundamentalMagnitude = std::max(
+                1.0e-8, rms * static_cast<double>(kFundamentalPhaseTapCount) * 1.0e-5);
+            if (std::isfinite(fundamentalMagnitude)
+                && fundamentalMagnitude > minimumFundamentalMagnitude)
             {
-                const double delta = candidate - expected;
-                score *= std::exp(-delta * delta * invTwoSigmaSq);
+                double fundamentalPhase = std::atan2(
+                    cosineProjection, sineProjection);
+                if (fundamentalPhase < 0.0)
+                    fundamentalPhase += twoPi;
+
+                // The phase projection gives the most recent positive-going
+                // zero crossing of the fundamental. Move by whole F0 periods
+                // to the crossing nearest the expected source epoch, then
+                // enforce the same complete-window and ring-residency bounds
+                // as the legacy waveform detector.
+                double candidate = latestSample
+                    - fundamentalPhase * boundedPeriod / twoPi;
+                candidate += std::round((expected - candidate) / boundedPeriod)
+                           * boundedPeriod;
+                if (std::isfinite(candidate) && candidate >= static_cast<double>(first)
+                    && candidate <= static_cast<double>(last)
+                    && candidate >= static_cast<double>(minAllowedMark)
+                    && candidate <= static_cast<double>(causalRightLimit))
+                {
+                    epoch = candidate;
+                    return true;
+                }
             }
-            if (score > bestZeroCrossScore)
-            {
-                bestZeroCrossScore = score;
-                bestZeroCrossEpoch = candidate;
-            }
-        }
-        if (bestZeroCrossScore > 0.0)
-        {
-            epoch = bestZeroCrossEpoch;
-            return true;
         }
 
         // Signals without a positive-going crossing (for example deliberately
