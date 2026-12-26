@@ -947,7 +947,10 @@ private:
         // the F0 component itself. The fixed tap count bounds audio-thread work;
         // fractional reads keep the estimate stable when the period is non-integer.
         constexpr int kFundamentalPhaseTapCount = 128;
-        const double latestSample = static_cast<double>(causalRightLimit);
+        // causalRightLimit is exclusive: the newest readable sample is one before it.
+        // Fractional interpolation reads floor(position) + 1, so ending the
+        // projection at the exclusive limit would read one sample too far.
+        const double latestSample = static_cast<double>(causalRightLimit - 1);
         const double phaseWindowStart = latestSample - boundedPeriod;
         if (phaseWindowStart >= static_cast<double>(oldestInputSample)
             && latestSample <= static_cast<double>(newestWrittenSample))
