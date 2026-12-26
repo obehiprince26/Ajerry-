@@ -1020,6 +1020,39 @@ private:
             }
         }
 
+        // If the fundamental projection is not usable inside this bounded
+        // tracking window, preserve a real composite-waveform crossing only when
+        // the window contains exactly one. This covers asymmetric single-lobe
+        // waveforms without reintroducing harmonic-crossing ambiguity: multiple
+        // crossings are rejected rather than guessed from lobe height.
+        double solePositiveCrossing = 0.0;
+        int positiveCrossingCount = 0;
+        for (auto index = first; index <= last; ++index)
+        {
+            const double previous = static_cast<double>(readMonoAt(index - 1));
+            const double current = static_cast<double>(readMonoAt(index));
+            if (std::isfinite(previous) && std::isfinite(current)
+                && previous <= 0.0 && current > 0.0)
+            {
+                const double denominator = current - previous;
+                if (denominator > 0.0)
+                {
+                    solePositiveCrossing = static_cast<double>(index - 1)
+                        + (-previous / denominator);
+                    ++positiveCrossingCount;
+                    if (positiveCrossingCount > 1)
+                        break;
+                }
+            }
+        }
+        if (positiveCrossingCount == 1
+            && solePositiveCrossing >= static_cast<double>(minAllowedMark)
+            && solePositiveCrossing <= static_cast<double>(causalRightLimit))
+        {
+            epoch = solePositiveCrossing;
+            return true;
+        }
+
         // Signals without a positive-going crossing (for example deliberately
         // unipolar test fixtures) retain the established parabolic-peak fallback.
         double bestScore = -1.0;
