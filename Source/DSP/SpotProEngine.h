@@ -1099,7 +1099,15 @@ private:
 
         // Preserve the original peak estimate for signals without a
         // usable positive-going crossing in the predicted epoch window.
-        epoch = static_cast<double>(bestIndex) + fractional;
+        const double peakEpoch = static_cast<double>(bestIndex) + fractional;
+        if (!std::isfinite(peakEpoch)
+            || peakEpoch < static_cast<double>(first)
+            || peakEpoch > static_cast<double>(last)
+            || peakEpoch < static_cast<double>(minAllowedMark)
+            || peakEpoch > static_cast<double>(causalRightLimit))
+            return false;
+
+        epoch = peakEpoch;
         return true;
     }
 
