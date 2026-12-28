@@ -3461,6 +3461,27 @@ void testSpotPsolaFormantEnvelope()
         const double f1Error = std::abs(wetF1 - srcF1);
         const double f2Error = std::abs(wetF2 - srcF2);
         const double f3Error = std::abs(wetF3 - srcF3);
+        std::cerr
+            << "PSOLA FORMANT PEAK DIAGNOSTIC "
+            << sampleRate << "Hz "
+            << "preparedMinimumHz=" << preparedMinimumFrequencyHz
+            << " inputF0=" << testCase.inputHz
+            << " targetF0=" << targetHz
+            << " toleranceHz=" << peakToleranceHz
+            << "\\n"
+            << "  source peaks: "
+            << "F1=" << srcF1 << " F2=" << srcF2 << " F3=" << srcF3
+            << "\\n"
+            << "  wet peaks: "
+            << "F1=" << wetF1 << " F2=" << wetF2 << " F3=" << wetF3
+            << "\\n"
+            << "  absolute errors: "
+            << "F1=" << f1Error << " F2=" << f2Error << " F3=" << f3Error
+            << "\\n"
+            << "  envelope: RMSE=" << envelopeRmseDb
+            << "dB correlation=" << envelopeCorrelation
+            << "\\n";
+
         CHECK(f1Error <= peakToleranceHz);
         CHECK(f2Error <= peakToleranceHz);
         CHECK(f3Error <= peakToleranceHz);
