@@ -3213,6 +3213,66 @@ void testSpotPsolaFormantEnvelope()
         CHECK(warmupCleared);
         CHECK(warmupStart >= latencySamples);
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t firstUnavailable = measuredFrames;
+            std::size_t unavailableCount = 0;
+            std::size_t firstLowMix = measuredFrames;
+            float maximumDryLeakage = 0.0f;
+            for (std::size_t frame = 0; frame < measuredFrames; ++frame)
+            {
+                if (wetAvailable[frame] == 0u)
+                {
+                    if (firstUnavailable == measuredFrames)
+                        firstUnavailable = frame;
+                    ++unavailableCount;
+                }
+                if (dryLeakage[frame] > 0.01f && firstLowMix == measuredFrames)
+                    firstLowMix = frame;
+                maximumDryLeakage = std::max(maximumDryLeakage, dryLeakage[frame]);
+            }
+            std::cerr << "SPOT FORMANT WET COVERAGE: rate=" << sampleRate
+                      << " inputHz=" << testCase.inputHz
+                      << " measured=" << measuredFrames
+                      << " wetCount=" << telemetry.wetOutputSamples
+                      << " unavailable=" << unavailableCount
+                      << " firstUnavailable=" << firstUnavailable
+                      << " firstLowMix=" << firstLowMix
+                      << " maxDryLeakage=" << maximumDryLeakage
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochs=" << telemetry.epochDetections
+                      << " misses=" << telemetry.epochMisses
+                      << " firstWetOutput=" << telemetry.firstWetOutputSample
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatches=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
+                      << " reacquireCount=" << telemetry.lastRejectedReacquisitionCount
+                      << " currentReacquire=" << telemetry.currentReacquisitionObservations
+                      << " maxReacquire=" << telemetry.maximumReacquisitionObservations
+                      << std::endl;
+            const auto detectedCount = std::min<std::size_t>(
+                telemetry.detectedEpochTraceCount, telemetry.detectedEpochSamples.size());
+            std::cerr << "  detectedEpochSamples(" << detectedCount << "):";
+            for (std::size_t k = 0; k < std::min<std::size_t>(detectedCount, 24); ++k)
+                std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
+            if (detectedCount > 24)
+                std::cerr << " ... [" << (detectedCount - 1) << ":"
+                          << telemetry.detectedEpochSamples[detectedCount - 1] << "]";
+            std::cerr << std::endl;
+            for (std::size_t frame = firstUnavailable;
+                 frame < std::min(measuredFrames, firstUnavailable + 16); ++frame)
+                std::cerr << "  unavailable[" << frame << "] dryLeakage="
+                          << dryLeakage[frame] << std::endl;
+        }
         CHECK(!telemetry.captureOverflow);
         if (telemetry.capturedFrameCount != measuredFrames
             || telemetry.wetOutputSamples != measuredFrames
