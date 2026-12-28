@@ -3213,6 +3213,46 @@ void testSpotPsolaFormantEnvelope()
         CHECK(warmupCleared);
         CHECK(warmupStart >= latencySamples);
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
+        if (telemetry.wetOutputSamples != measuredFrames)
+        {
+            std::size_t firstUnavailable = measuredFrames;
+            std::size_t unavailableCount = 0;
+            std::size_t firstLowMix = measuredFrames;
+            float maximumDryLeakage = 0.0f;
+            for (std::size_t frame = 0; frame < measuredFrames; ++frame)
+            {
+                if (wetAvailable[frame] == 0u)
+                {
+                    if (firstUnavailable == measuredFrames)
+                        firstUnavailable = frame;
+                    ++unavailableCount;
+                }
+                if (dryLeakage[frame] > 0.01f && firstLowMix == measuredFrames)
+                    firstLowMix = frame;
+                maximumDryLeakage = std::max(maximumDryLeakage, dryLeakage[frame]);
+            }
+            std::cerr << "SPOT FORMANT WET COVERAGE: rate=" << sampleRate
+                      << " inputHz=" << testCase.inputHz
+                      << " measured=" << measuredFrames
+                      << " wetCount=" << telemetry.wetOutputSamples
+                      << " unavailable=" << unavailableCount
+                      << " firstUnavailable=" << firstUnavailable
+                      << " firstLowMix=" << firstLowMix
+                      << " maxDryLeakage=" << maximumDryLeakage
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochs=" << telemetry.epochDetections
+                      << " misses=" << telemetry.epochMisses
+                      << " firstWetOutput=" << telemetry.firstWetOutputSample
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << std::endl;
+            for (std::size_t frame = firstUnavailable;
+                 frame < std::min(measuredFrames, firstUnavailable + 16); ++frame)
+                std::cerr << "  unavailable[" << frame << "] dryLeakage="
+                          << dryLeakage[frame] << std::endl;
+        }
         CHECK(!telemetry.captureOverflow);
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
