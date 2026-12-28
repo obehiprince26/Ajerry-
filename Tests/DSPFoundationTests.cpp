@@ -3255,7 +3255,23 @@ void testSpotPsolaFormantEnvelope()
                       << " outOfRange=" << telemetry.rejectedOutOfRange
                       << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
                       << " requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                      << " invalidOutOfRange=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " invalidLockMismatch=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " belowMin=" << telemetry.belowMinimumPeriodRejections
+                      << " aboveMax=" << telemetry.aboveMaximumPeriodRejections
+                      << " rejectedInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
+                      << " reacquisitionAtReject=" << telemetry.lastRejectedReacquisitionCount
                       << "\\n";
+            const auto epochTraceCount = std::min<std::size_t>(
+                telemetry.detectedEpochTraceCount, telemetry.detectedEpochSamples.size());
+            std::cerr << "  detectedEpochs[" << epochTraceCount << "]";
+            for (std::size_t k = 0; k < epochTraceCount; ++k)
+                std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
+            std::cerr << "\\n";
             const auto traceCount = std::min<std::size_t>(
                 static_cast<std::size_t>(telemetry.acceptedGrains),
                 telemetry.acceptedOutputTraceCount);
