@@ -952,8 +952,14 @@ private:
         // projection at the exclusive limit would read one sample too far.
         const double latestSample = static_cast<double>(causalRightLimit - 1);
         const double phaseWindowStart = latestSample - boundedPeriod;
-        if (phaseWindowStart >= static_cast<double>(oldestInputSample)
-            && latestSample <= static_cast<double>(newestWrittenSample))
+        // A phase estimate is valid only when a complete F0 cycle is resident.
+        // Do not fall through to a partial-window peak/crossing search: that can
+        // read a different harmonic lobe and fabricate an epoch from incomplete
+        // causal evidence. Production acquisition waits for a complete window.
+        if (phaseWindowStart < static_cast<double>(oldestInputSample)
+            || latestSample > static_cast<double>(newestWrittenSample))
+            return false;
+
         {
             std::array<double, kFundamentalPhaseTapCount> phaseSamples {};
             double mean = 0.0;
