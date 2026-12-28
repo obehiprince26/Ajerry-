@@ -900,7 +900,8 @@ private:
                            std::int64_t minAllowedMark,
                            double& epoch,
                            double maximumSearchPeriods = 1.05,
-                           int rightRadius = -1) const noexcept
+                           int rightRadius = -1,
+                           double fundamentalPeriod = -1.0) const noexcept
     {
         if (!std::isfinite(expected) || !std::isfinite(boundedPeriod)
             || boundedPeriod <= 0.0 || radius < 1 || rightRadius == 0
@@ -937,6 +938,90 @@ private:
             return false;
 
         const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
+
+        // When a complete, locally resident F0 cycle is available, estimate
+        // its phase from the fundamental component rather than selecting one
+        // of the composite waveform's harmonic zero crossings. A usable
+        // projection is authoritative: if its epoch is outside this narrow
+        // tracking window, report a miss and reacquire with the broad cold
+        // window. Falling through to a harmonic crossing here can repeatedly
+        // re-anchor the predictor to a formant lobe instead of the F0 cycle.
+        if (std::isfinite(fundamentalPeriod) && fundamentalPeriod > 0.0)
+        {
+            constexpr int kFundamentalPhaseTapCount = 128;
+            constexpr double twoPi = 6.283185307179586476925286766559;
+            const double latestSample = static_cast<double>(causalRightLimit - 1);
+            const double phaseWindowStart = latestSample - fundamentalPeriod;
+            if (phaseWindowStart >= static_cast<double>(oldestInputSample)
+                && latestSample <= static_cast<double>(newestWrittenSample))
+            {
+                std::array<double, kFundamentalPhaseTapCount> phaseSamples {};
+                double mean = 0.0;
+                for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
+                {
+                    const double position = phaseWindowStart
+                        + fundamentalPeriod * static_cast<double>(tap)
+                            / static_cast<double>(kFundamentalPhaseTapCount);
+                    const auto base = static_cast<std::int64_t>(std::floor(position));
+                    const double fraction = position - static_cast<double>(base);
+                    const double left = static_cast<double>(readMonoAt(base));
+                    const double right = static_cast<double>(readMonoAt(base + 1));
+                    const double value = left + fraction * (right - left);
+                    phaseSamples[static_cast<std::size_t>(tap)] = value;
+                    mean += value;
+                }
+                mean /= static_cast<double>(kFundamentalPhaseTapCount);
+
+                double cosineProjection = 0.0;
+                double sineProjection = 0.0;
+                double energy = 0.0;
+                for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
+                {
+                    const double position = phaseWindowStart
+                        + fundamentalPeriod * static_cast<double>(tap)
+                            / static_cast<double>(kFundamentalPhaseTapCount);
+                    const double relativePhase = twoPi * (position - latestSample)
+                                               / fundamentalPeriod;
+                    const double value = phaseSamples[static_cast<std::size_t>(tap)] - mean;
+                    cosineProjection += value * std::cos(relativePhase);
+                    sineProjection += value * std::sin(relativePhase);
+                    energy += value * value;
+                }
+
+                const double rms = std::sqrt(
+                    energy / static_cast<double>(kFundamentalPhaseTapCount));
+                const double fundamentalMagnitude = std::hypot(
+                    cosineProjection, sineProjection);
+                const double minimumFundamentalMagnitude = std::max(
+                    1.0e-8, rms * static_cast<double>(kFundamentalPhaseTapCount) * 1.0e-5);
+                if (std::isfinite(fundamentalMagnitude)
+                    && fundamentalMagnitude > minimumFundamentalMagnitude)
+                {
+                    double fundamentalPhase = std::atan2(
+                        cosineProjection, sineProjection);
+                    if (fundamentalPhase < 0.0)
+                        fundamentalPhase += twoPi;
+
+                    double candidate = latestSample
+                        - fundamentalPhase * fundamentalPeriod / twoPi;
+                    candidate += std::round((expected - candidate) / fundamentalPeriod)
+                               * fundamentalPeriod;
+                    if (std::isfinite(candidate)
+                        && candidate >= static_cast<double>(first)
+                        && candidate <= static_cast<double>(last)
+                        && candidate >= static_cast<double>(minAllowedMark)
+                        && candidate <= static_cast<double>(causalRightLimit))
+                    {
+                        epoch = candidate;
+                        return true;
+                    }
+
+                    // Do not let a strong F0 phase estimate outside the narrow
+                    // search window fall through to a secondary harmonic lobe.
+                    return false;
+                }
+            }
+        }
 
         // Epochs are positive-going zero crossings, not waveform crests.
         // Search directly in the predicted epoch window so asymmetric glottal
@@ -1517,7 +1602,7 @@ private:
         if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch, 1.05,
-                               searchRightRadius))
+                               searchRightRadius, boundedAcquisitionPeriod))
         {
             // A partial right-hand window is not a miss; retain its expected
             // phase until the interpolation guard becomes causally available.
