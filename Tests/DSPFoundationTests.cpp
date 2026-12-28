@@ -3247,7 +3247,27 @@ void testSpotPsolaFormantEnvelope()
                       << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
                       << " tooLate=" << telemetry.rejectedTooLate
                       << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " outOfRangeIntervals=" << telemetry.invalidEpochIntervalsOutOfRange
+                      << " lockMismatches=" << telemetry.invalidEpochIntervalsLockMismatch
+                      << " lastInterval=" << telemetry.lastRejectedEpochInterval
+                      << " expectedPeriod=" << telemetry.lastRejectedExpectedPeriod
+                      << " minPeriod=" << telemetry.lastRejectedMinimumPeriod
+                      << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
+                      << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
+                      << " reacquireCount=" << telemetry.lastRejectedReacquisitionCount
+                      << " currentReacquire=" << telemetry.currentReacquisitionObservations
+                      << " maxReacquire=" << telemetry.maximumReacquisitionObservations
                       << std::endl;
+            const auto detectedCount = std::min<std::size_t>(
+                telemetry.detectedEpochTraceCount, telemetry.detectedEpochSamples.size());
+            std::cerr << "  detectedEpochSamples(" << detectedCount << "):";
+            for (std::size_t k = 0; k < std::min<std::size_t>(detectedCount, 24); ++k)
+                std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
+            if (detectedCount > 24)
+                std::cerr << " ... [" << (detectedCount - 1) << ":"
+                          << telemetry.detectedEpochSamples[detectedCount - 1] << "]";
+            std::cerr << std::endl;
             for (std::size_t frame = firstUnavailable;
                  frame < std::min(measuredFrames, firstUnavailable + 16); ++frame)
                 std::cerr << "  unavailable[" << frame << "] dryLeakage="
