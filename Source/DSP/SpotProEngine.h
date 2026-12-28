@@ -86,6 +86,11 @@ public:
         std::array<double, 1024> acceptedRequestedSynthesisPeriods {};
         std::array<double, 1024> detectedEpochSamples {};
         std::size_t detectedEpochTraceCount = 0;
+        std::array<double, 64> epochSearchExpectedSamples {};
+        std::array<double, 64> epochSearchPeriods {};
+        std::array<double, 64> epochSearchSelectedSamples {};
+        std::array<int, 64> epochSearchPositiveCrossingCounts {};
+        std::size_t epochSearchTraceCount = 0;
         std::array<double, 1024> acceptedOverlapMinimumWeights {};
         double minimumSourceMarkHop = 0.0;
         double maximumSourceMarkHop = 0.0;
@@ -948,6 +953,7 @@ private:
         const double invTwoSigmaSq = 0.5 / (trackingSigma * trackingSigma);
         double bestZeroCrossScore = -1.0;
         double bestZeroCrossEpoch = 0.0;
+        int positiveCrossingCount = 0;
         for (auto index = first + 1; index <= last; ++index)
         {
             const double previous = static_cast<double>(readMonoAt(index - 1));
@@ -972,6 +978,7 @@ private:
             if (!(lobePeak > 1.0e-5))
                 continue;
 
+            ++positiveCrossingCount;
             double score = lobePeak * lobePeak;
             if (useTimingWeight)
             {
@@ -987,6 +994,15 @@ private:
         if (bestZeroCrossScore > 0.0)
         {
             epoch = bestZeroCrossEpoch;
+            if (telemetry_ != nullptr
+                && telemetry_->epochSearchTraceCount < telemetry_->epochSearchExpectedSamples.size())
+            {
+                const auto trace = telemetry_->epochSearchTraceCount++;
+                telemetry_->epochSearchExpectedSamples[trace] = expected;
+                telemetry_->epochSearchPeriods[trace] = boundedPeriod;
+                telemetry_->epochSearchSelectedSamples[trace] = bestZeroCrossEpoch;
+                telemetry_->epochSearchPositiveCrossingCounts[trace] = positiveCrossingCount;
+            }
             return true;
         }
 
@@ -1037,6 +1053,15 @@ private:
         // Preserve the original peak estimate for signals without a
         // usable positive-going crossing in the predicted epoch window.
         epoch = static_cast<double>(bestIndex) + fractional;
+        if (telemetry_ != nullptr
+            && telemetry_->epochSearchTraceCount < telemetry_->epochSearchExpectedSamples.size())
+        {
+            const auto trace = telemetry_->epochSearchTraceCount++;
+            telemetry_->epochSearchExpectedSamples[trace] = expected;
+            telemetry_->epochSearchPeriods[trace] = boundedPeriod;
+            telemetry_->epochSearchSelectedSamples[trace] = epoch;
+            telemetry_->epochSearchPositiveCrossingCounts[trace] = 0;
+        }
         return true;
     }
 

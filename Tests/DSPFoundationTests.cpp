@@ -3272,6 +3272,16 @@ void testSpotPsolaFormantEnvelope()
             for (std::size_t k = 0; k < epochTraceCount; ++k)
                 std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
             std::cerr << "\\n";
+            const auto searchTraceCount = std::min<std::size_t>(
+                telemetry.epochSearchTraceCount, telemetry.epochSearchExpectedSamples.size());
+            std::cerr << "  epochSearches[" << searchTraceCount << "]";
+            for (std::size_t k = 0; k < searchTraceCount; ++k)
+                std::cerr << " [" << k << ":expected=" << telemetry.epochSearchExpectedSamples[k]
+                          << ",period=" << telemetry.epochSearchPeriods[k]
+                          << ",selected=" << telemetry.epochSearchSelectedSamples[k]
+                          << ",positiveCrossings=" << telemetry.epochSearchPositiveCrossingCounts[k]
+                          << "]";
+            std::cerr << "\\n";
             const auto traceCount = std::min<std::size_t>(
                 static_cast<std::size_t>(telemetry.acceptedGrains),
                 telemetry.acceptedOutputTraceCount);
