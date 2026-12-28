@@ -974,7 +974,7 @@ void testSpotEmpiricalWetGroupDelay()
                   << ", outOfRange=" << telemetry.rejectedOutOfRange
                   << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
                   << ", firstAccepted=" << telemetry.firstAcceptedSample
-                  << ", firstWet=" << telemetry.firstWetOutputSample << "\\n";
+                  << ", firstWet=" << telemetry.firstWetOutputSample << "\n";
         // On a strict continuity failure, report contiguous missing-OLA
         // ranges from the captured availability stream. This is diagnostic
         // only: it does not alter the zero-fallback assertion or its threshold.
@@ -1070,7 +1070,7 @@ void testSpotEmpiricalWetGroupDelay()
                           << ", activeGeneration=" << trace.activeGeneration
                           << ", lastAcceptedOutput=["
                           << trace.lastAcceptedOutputStart << ','
-                          << trace.lastAcceptedOutputEnd << ")\\n";
+                          << trace.lastAcceptedOutputEnd << ")\n";
             }
         }
         // No unavailable OLA frames are permitted after the first wet grain.
@@ -1446,7 +1446,7 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
                       << " rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
                       << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
                       << " currentReacquisition=" << telemetry.currentReacquisitionObservations
-                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         }
         CHECK(telemetry.firstEpochDetectionSample + 1 >= minimumStartupClock);
         CHECK(telemetry.firstEpochSample >= 0.0);
@@ -1474,7 +1474,7 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
                       << " outputRingSize=" << telemetry.lastRejectedOutputRingSize
                       << " rejectedTooLate=" << telemetry.rejectedTooLate
                       << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
-                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         }
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
@@ -1526,7 +1526,7 @@ void testSpotColdAcquisitionRejectsBelowMinimum()
                   << " detections=" << telemetry.epochDetections
                   << " aboveMaximum=" << telemetry.aboveMaximumPeriodRejections
                   << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
-                  << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                  << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         CHECK(telemetry.epochDetections >= 4);
         CHECK(telemetry.aboveMaximumPeriodRejections > 0);
         CHECK(telemetry.maximumReacquisitionObservations == 0);
@@ -1752,7 +1752,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
               << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
               << ", max=" << telemetry.maximumSynthesisHop
               << ", mean=" << telemetry.meanSynthesisHop
-              << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
+              << ", sd=" << telemetry.synthesisHopStdDev() << "]\n";
     std::cout << "SPOT FIRST 20 SOURCE/SYNTHESIS/OFFSET/ERROR/OLA";
     for (std::size_t i = 0; i < std::min<std::size_t>(20, traceCount); ++i)
         std::cout << " [" << i
@@ -2821,7 +2821,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                   << ", lastLocalReject=" << telemetry.lastLocalPeriodicityRejectSample
                   << ", firstUncoveredOutputSample=" << firstUncoveredOutputSample
                   << ", correspondingInputSample="
-                  << firstUncoveredOutputSample + latencySamples << "\\n";
+                  << firstUncoveredOutputSample + latencySamples << "\n";
         const auto diagnosticCentre = firstUncoveredOutputSample + latencySamples;
         for (std::size_t i = 0; i < telemetry.acceptedOutputTraceCount; ++i)
         {
@@ -2832,7 +2832,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                           << ": start=" << start
                           << ", end=" << end
                           << ", centre=" << telemetry.acceptedOutputCentres[i]
-                          << ", half=" << telemetry.acceptedHalfLengths[i] << "\\n";
+                          << ", half=" << telemetry.acceptedHalfLengths[i] << "\n";
         }
     }
 
@@ -3265,13 +3265,13 @@ void testSpotPsolaFormantEnvelope()
                       << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
                       << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
                       << " reacquisitionAtReject=" << telemetry.lastRejectedReacquisitionCount
-                      << "\\n";
+                      << "\n";
             const auto epochTraceCount = std::min<std::size_t>(
                 telemetry.detectedEpochTraceCount, telemetry.detectedEpochSamples.size());
             std::cerr << "  detectedEpochs[" << epochTraceCount << "]";
             for (std::size_t k = 0; k < epochTraceCount; ++k)
                 std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
-            std::cerr << "\\n";
+            std::cerr << "\n";
             const auto traceCount = std::min<std::size_t>(
                 static_cast<std::size_t>(telemetry.acceptedGrains),
                 telemetry.acceptedOutputTraceCount);
@@ -3287,7 +3287,7 @@ void testSpotPsolaFormantEnvelope()
                           << " outputEnd=" << telemetry.acceptedOutputEnds[k]
                           << " half=" << telemetry.acceptedHalfLengths[k]
                           << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
-                          << "\\n";
+                          << "\n";
         }
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
@@ -3467,26 +3467,26 @@ void testSpotPsolaFormantEnvelope()
             << "inputF0=" << testCase.inputHz
             << " targetF0=" << targetHz
             << " toleranceHz=" << peakToleranceHz
-            << "\\n"
+            << "\n"
             << "  source peaks: "
             << "F1=" << srcF1
             << " F2=" << srcF2
             << " F3=" << srcF3
-            << "\\n"
+            << "\n"
             << "  wet peaks: "
             << "F1=" << wetF1
             << " F2=" << wetF2
             << " F3=" << wetF3
-            << "\\n"
+            << "\n"
             << "  absolute errors: "
             << "F1=" << f1Error
             << " F2=" << f2Error
             << " F3=" << f3Error
-            << "\\n"
+            << "\n"
             << "  envelope: "
             << "RMSE=" << envelopeRmseDb
             << "dB correlation=" << envelopeCorrelation
-            << "\\n";
+            << "\n";
         CHECK(f1Error <= peakToleranceHz);
         CHECK(f2Error <= peakToleranceHz);
         CHECK(f3Error <= peakToleranceHz);
@@ -5235,7 +5235,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
                   << " outOfRange=" << telemetry.rejectedOutOfRange
                   << " requiredLatency=" << telemetry.maximumRequiredLatencySamples
                   << " declaredLatency=" << engine.getLatencySamples()
-                  << " firstWet=" << telemetry.firstWetOutputSample << "\\n";
+                  << " firstWet=" << telemetry.firstWetOutputSample << "\n";
         const auto traceCount = std::min<std::size_t>(
             static_cast<std::size_t>(telemetry.acceptedGrains),
             telemetry.acceptedSynthesisTimes.size());
@@ -5250,7 +5250,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
                       << " outputEnd=" << telemetry.acceptedOutputEnds[k]
                       << " half=" << telemetry.acceptedHalfLengths[k]
                       << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
-                      << "\\n";
+                      << "\n";
         }
     }
     CHECK(telemetry.wetOutputSamples == mixedWetFrames);
