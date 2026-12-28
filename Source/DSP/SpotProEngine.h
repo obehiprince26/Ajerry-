@@ -900,7 +900,8 @@ private:
                            std::int64_t minAllowedMark,
                            double& epoch,
                            double maximumSearchPeriods = 1.05,
-                           int rightRadius = -1) const noexcept
+                           int rightRadius = -1,
+                           double fundamentalPeriod = -1.0) const noexcept
     {
         if (!std::isfinite(expected) || !std::isfinite(boundedPeriod)
             || boundedPeriod <= 0.0 || radius < 1 || rightRadius == 0
@@ -937,6 +938,104 @@ private:
             return false;
 
         const double trackingSigma = std::max(2.0, timingSigmaFraction * boundedPeriod);
+
+        // Estimate the phase of the fundamental component directly instead of
+        // choosing among every positive-going crossing in the composite waveform.
+        // A harmonic-rich voice can cross zero several times per F0 cycle; ranking
+        // those crossings by lobe height or proximity can lock to a formant
+        // harmonic and then fail the independent period validator. A one-cycle
+        // Fourier projection rejects integer harmonics and returns the phase of
+        // the F0 component itself. The fixed tap count bounds audio-thread work;
+        // fractional reads keep the estimate stable when the period is non-integer.
+        constexpr int kFundamentalPhaseTapCount = 128;
+        const double phaseProjectionPeriod = std::isfinite(fundamentalPeriod)
+            && fundamentalPeriod > 0.0 ? fundamentalPeriod : boundedPeriod;
+        // causalRightLimit is exclusive: the newest readable sample is one before it.
+        // Fractional interpolation reads floor(position) + 1, so ending the
+        // projection at the exclusive limit would read one sample too far.
+        const double latestSample = static_cast<double>(causalRightLimit - 1);
+        const double phaseWindowStart = latestSample - phaseProjectionPeriod;
+        // A phase estimate is valid only when a complete F0 cycle is resident.
+        // Do not fall through to a partial-window peak/crossing search: that can
+        // read a different harmonic lobe and fabricate an epoch from incomplete
+        // causal evidence. Production acquisition waits for a complete window.
+        // Use the projection only when the complete causal F0 cycle is resident.
+        // During a partial startup window, retain the established causal crossing
+        // search below; never inspect a future sample or reject a valid partial window.
+        if (phaseWindowStart >= static_cast<double>(oldestInputSample)
+            && latestSample <= static_cast<double>(newestWrittenSample))
+
+        {
+            std::array<double, kFundamentalPhaseTapCount> phaseSamples {};
+            double mean = 0.0;
+            for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
+            {
+                const double position = phaseWindowStart
+                    + phaseProjectionPeriod * static_cast<double>(tap)
+                        / static_cast<double>(kFundamentalPhaseTapCount);
+                const auto base = static_cast<std::int64_t>(std::floor(position));
+                const double fraction = position - static_cast<double>(base);
+                const double left = static_cast<double>(readMonoAt(base));
+                const double right = static_cast<double>(readMonoAt(base + 1));
+                const double value = left + fraction * (right - left);
+                phaseSamples[static_cast<std::size_t>(tap)] = value;
+                mean += value;
+            }
+            mean /= static_cast<double>(kFundamentalPhaseTapCount);
+
+            double cosineProjection = 0.0;
+            double sineProjection = 0.0;
+            double energy = 0.0;
+            constexpr double twoPi = 6.283185307179586476925286766559;
+            for (int tap = 0; tap < kFundamentalPhaseTapCount; ++tap)
+            {
+                const double position = phaseWindowStart
+                    + phaseProjectionPeriod * static_cast<double>(tap)
+                        / static_cast<double>(kFundamentalPhaseTapCount);
+                const double relativePhase = twoPi * (position - latestSample)
+                                           / phaseProjectionPeriod;
+                const double value = phaseSamples[static_cast<std::size_t>(tap)] - mean;
+                cosineProjection += value * std::cos(relativePhase);
+                sineProjection += value * std::sin(relativePhase);
+                energy += value * value;
+            }
+
+            const double rms = std::sqrt(
+                energy / static_cast<double>(kFundamentalPhaseTapCount));
+            const double fundamentalMagnitude = std::hypot(
+                cosineProjection, sineProjection);
+            const double minimumFundamentalMagnitude = std::max(
+                1.0e-8, rms * static_cast<double>(kFundamentalPhaseTapCount) * 1.0e-5);
+            if (std::isfinite(fundamentalMagnitude)
+                && fundamentalMagnitude > minimumFundamentalMagnitude)
+            {
+                double fundamentalPhase = std::atan2(
+                    cosineProjection, sineProjection);
+                if (fundamentalPhase < 0.0)
+                    fundamentalPhase += twoPi;
+
+                // The phase projection gives the most recent positive-going
+                // zero crossing of the fundamental. Move by whole F0 periods
+                // to the crossing nearest the expected source epoch, then
+                // enforce the same complete-window and ring-residency bounds
+                // as the legacy waveform detector.
+                double candidate = latestSample
+                    - fundamentalPhase * phaseProjectionPeriod / twoPi;
+                candidate += std::round((expected - candidate) / phaseProjectionPeriod)
+                           * phaseProjectionPeriod;
+                if (std::isfinite(candidate) && candidate >= static_cast<double>(first)
+                    && candidate <= static_cast<double>(last)
+                    && candidate >= static_cast<double>(minAllowedMark)
+                    && candidate <= static_cast<double>(causalRightLimit))
+                {
+                    epoch = candidate;
+                    return true;
+                }
+            }
+        }
+
+
+
 
         // Epochs are positive-going zero crossings, not waveform crests.
         // Search directly in the predicted epoch window so asymmetric glottal
@@ -1517,7 +1616,7 @@ private:
         if (!findWaveformEpoch(expectedAnalysisMark_, radius, activeSearchPeriod,
                                timingSigmaFraction, useTimingWeight, causalRightLimit,
                                oldestInputSample, detectedEpoch, 1.05,
-                               searchRightRadius))
+                               searchRightRadius, boundedAcquisitionPeriod))
         {
             // A partial right-hand window is not a miss; retain its expected
             // phase until the interpolation guard becomes causally available.
@@ -1609,8 +1708,14 @@ private:
             std::isfinite(boundedAcquisitionPeriod) && boundedAcquisitionPeriod > 0.0
             && std::abs(measuredInterval - boundedAcquisitionPeriod)
                 <= 0.15 * boundedAcquisitionPeriod;
-        const bool withinActiveEpochLock = !epochPeriodPredictor_.hasPrediction(1)
-            || matchesEstablishedEpochPeriod || matchesDetectedPitchPeriod;
+        // During acquisition/reacquisition there is no trusted waveform-period
+        // history yet. Never seed that history with an arbitrary harmonic crossing:
+        // the interval must agree with the independently validated MPM period.
+        // Once a waveform period exists, retain the established-period lock while
+        // still allowing a separately validated pitch transition to be confirmed.
+        const bool withinActiveEpochLock = epochPeriodPredictor_.hasPrediction(1)
+            ? (matchesEstablishedEpochPeriod || matchesDetectedPitchPeriod)
+            : matchesDetectedPitchPeriod;
 
         if (!validInterval || !withinActiveEpochLock)
         {
