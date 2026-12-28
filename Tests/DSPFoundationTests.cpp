@@ -3214,6 +3214,65 @@ void testSpotPsolaFormantEnvelope()
         CHECK(warmupStart >= latencySamples);
         const auto measuredFrames = static_cast<std::size_t>(totalSamples - warmupStart);
         CHECK(!telemetry.captureOverflow);
+        if (telemetry.capturedFrameCount != measuredFrames
+            || telemetry.wetOutputSamples != measuredFrames
+            || telemetry.voicedDryFallbacks != 0
+            || telemetry.rejectedTooLate != 0
+            || telemetry.rejectedOutOfRange != 0)
+        {
+            std::size_t firstMissing = measuredFrames;
+            std::size_t missingCount = 0;
+            for (std::size_t i = 0; i < std::min(measuredFrames, telemetry.capturedFrameCount); ++i)
+            {
+                if (wetAvailable[i] == 0u)
+                {
+                    if (firstMissing == measuredFrames)
+                        firstMissing = i;
+                    ++missingCount;
+                }
+            }
+            std::cerr << "SPOT FORMANT FRAME FAILURE: sampleRate=" << sampleRate
+                      << " preparedMinimumHz=" << preparedMinimumFrequencyHz
+                      << " inputHz=" << testCase.inputHz
+                      << " shiftCents=" << shiftCents
+                      << " warmupStart=" << warmupStart
+                      << " latency=" << latencySamples
+                      << " measuredFrames=" << measuredFrames
+                      << " capturedFrames=" << telemetry.capturedFrameCount
+                      << " wetOutputSamples=" << telemetry.wetOutputSamples
+                      << " firstMissingFrame=" << firstMissing
+                      << " missingFrames=" << missingCount
+                      << " firstWetOutputSample=" << telemetry.firstWetOutputSample
+                      << " firstAcceptedSample=" << telemetry.firstAcceptedSample
+                      << " firstAcceptedEpoch=" << telemetry.firstAcceptedEpochSample
+                      << " acceptedGrains=" << telemetry.acceptedGrains
+                      << " epochDetections=" << telemetry.epochDetections
+                      << " epochMisses=" << telemetry.epochMisses
+                      << " localRejects=" << telemetry.localPeriodicityRejects
+                      << " invalidIntervals=" << telemetry.invalidEpochIntervals
+                      << " fallbacks=" << telemetry.voicedDryFallbacks
+                      << " tooLate=" << telemetry.rejectedTooLate
+                      << " outOfRange=" << telemetry.rejectedOutOfRange
+                      << " deadlineSkips=" << telemetry.schedulerDeadlineSkips
+                      << " requiredLatency=" << telemetry.maximumRequiredLatencySamples
+                      << "\\n";
+            const auto traceCount = std::min<std::size_t>(
+                static_cast<std::size_t>(telemetry.acceptedGrains),
+                telemetry.acceptedOutputTraceCount);
+            const auto begin = traceCount > 12 ? traceCount - 12 : 0;
+            for (std::size_t k = begin; k < traceCount; ++k)
+                std::cerr << "  accepted[" << k << "] source="
+                          << telemetry.acceptedSourceMarks[k]
+                          << " previousEpoch=" << telemetry.acceptedPreviousEpochs[k]
+                          << " latestEpoch=" << telemetry.acceptedLatestEpochs[k]
+                          << " synthesis=" << telemetry.acceptedSynthesisTimes[k]
+                          << " outputStart=" << telemetry.acceptedOutputStarts[k]
+                          << " outputCentre=" << telemetry.acceptedOutputCentres[k]
+                          << " outputEnd=" << telemetry.acceptedOutputEnds[k]
+                          << " half=" << telemetry.acceptedHalfLengths[k]
+                          << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
+                          << "\\n";
+        }
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
         CHECK(telemetry.voicedDryFallbacks == 0);
