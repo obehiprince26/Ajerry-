@@ -2,6 +2,14 @@ name: AJERRY crash diagnostics
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/crash-diagnostics.yml"
+      - "CMakeLists.txt"
+      - "Tests/**"
+      - "Source/**"
 
 permissions:
   contents: read
