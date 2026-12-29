@@ -4710,6 +4710,7 @@ void testSpotListenReleaseCancelsCapture()
 
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
+    std::cerr << "[CI-TEST] BEGIN testProcessorParameterAutomationAndStateRoundTrip" << std::endl;
     AJERRYAudioProcessor source;
     const std::array<const char*, 8> bypassIds {
         AjerryParameters::gateBypass, AjerryParameters::spotBypass,
@@ -4769,12 +4770,37 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     }
 
     source.parameters.state.setProperty("presetName", "Vocal Clean v1", nullptr);
+
+    const auto sourceSnapshot = source.parameters.copyState();
+    const auto sourceSpotTree = sourceSnapshot.getChildWithProperty("id", AjerryParameters::spotAmount);
+    const auto* sourceSpotParameter = dynamic_cast<const juce::RangedAudioParameter*>(
+        source.parameters.getParameter(AjerryParameters::spotAmount));
+    CHECK(sourceSpotParameter != nullptr);
+    if (sourceSpotParameter != nullptr)
+        CHECK(std::abs(static_cast<float>(sourceSpotTree.getProperty("value"))
+                       - sourceSpotParameter->convertFrom0to1(0.73f)) < 0.01f);
+
+    const auto sourceReverbTree = sourceSnapshot.getChildWithProperty("id", AjerryParameters::reverbRoom);
+    const auto* sourceReverbParameter = dynamic_cast<const juce::RangedAudioParameter*>(
+        source.parameters.getParameter(AjerryParameters::reverbRoom));
+    CHECK(sourceReverbParameter != nullptr);
+    if (sourceReverbParameter != nullptr)
+        CHECK(std::abs(static_cast<float>(sourceReverbTree.getProperty("value"))
+                       - sourceReverbParameter->convertFrom0to1(1.0f / 3.0f)) < 0.01f);
+
+    std::cerr << "[CI-TEST] SOURCE BEFORE SERIALIZE preset="
+              << source.parameters.state.getProperty("presetName").toString() << std::endl;
     juce::MemoryBlock state;
     source.getStateInformation(state);
     CHECK(state.getSize() > 0);
 
     AJERRYAudioProcessor restored;
+    std::cerr << "[CI-TEST] BEFORE setStateInformation" << std::endl;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    std::cerr << "[CI-TEST] AFTER setStateInformation preset="
+              << restored.parameters.state.getProperty("presetName").toString() << std::endl;
+    std::cerr << "[CI-TEST] IMMEDIATELY BEFORE PRESET ASSERTION preset="
+              << restored.parameters.state.getProperty("presetName").toString() << std::endl;
     CHECK(restored.parameters.state.getProperty("presetName").toString() == "Vocal Clean v1");
 
     CHECK(std::abs(restored.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
@@ -4807,13 +4833,20 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     for (int i = partialTree.getNumChildren() - 1; i >= 0; --i)
         if (partialTree.getChild(i).getProperty("id").toString() != AjerryParameters::spotAmount)
             partialTree.removeChild(i, nullptr);
-    partialTree.getChildWithProperty("id", AjerryParameters::spotAmount)
-        .setProperty("value", 0.42, nullptr);
+    auto* partialSpotParameter = dynamic_cast<juce::RangedAudioParameter*>(
+        source.parameters.getParameter(AjerryParameters::spotAmount));
+    CHECK(partialSpotParameter != nullptr);
+    if (partialSpotParameter != nullptr)
+        partialTree.getChildWithProperty("id", AjerryParameters::spotAmount)
+            .setProperty("value", partialSpotParameter->convertFrom0to1(0.42f), nullptr);
     juce::ValueTree unknownParameter("PARAM");
     unknownParameter.setProperty("id", "unknown.parameter", nullptr);
     unknownParameter.setProperty("value", 0.91, nullptr);
     partialTree.addChild(unknownParameter, -1, nullptr);
 
+    const auto* compRatioRanged = dynamic_cast<const juce::RangedAudioParameter*>(
+        source.parameters.getParameter(AjerryParameters::compRatio));
+    CHECK(compRatioRanged != nullptr);
     const float defaultCompRatio = source.parameters.getParameter(
         AjerryParameters::compRatio)->getDefaultValue();
     const auto partialBinary = encodeTree(partialTree);
@@ -4825,6 +4858,11 @@ void testProcessorParameterAutomationAndStateRoundTrip()
                    - 0.42f) < 0.01f);
     CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::compRatio)->getValue()
                    - defaultCompRatio) < 0.001f);
+    const auto partialRestoredTree = partialRestore.parameters.copyState();
+    if (compRatioRanged != nullptr)
+        CHECK(std::abs(static_cast<float>(partialRestoredTree.getChildWithProperty(
+                           "id", AjerryParameters::compRatio).getProperty("value"))
+                       - compRatioRanged->convertFrom0to1(defaultCompRatio)) < 0.001f);
 
     // Unsupported future versions and malformed blobs are ignored safely.
     auto futureTree = source.parameters.copyState();
@@ -4837,11 +4875,71 @@ void testProcessorParameterAutomationAndStateRoundTrip()
                                        static_cast<int>(futureBinary.getSize()));
     CHECK(futureRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue() < 0.001f);
 
+    // A metadata-only supported state is valid and may restore its metadata,
+    // while a state with neither usable parameters nor metadata is ignored.
+    juce::ValueTree metadataOnly("AJERRY_PARAMETERS");
+    metadataOnly.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+    metadataOnly.setProperty("presetName", "Metadata Only", nullptr);
+    const auto metadataOnlyBinary = encodeTree(metadataOnly);
+    AJERRYAudioProcessor metadataOnlyRestore;
+    metadataOnlyRestore.setStateInformation(metadataOnlyBinary.getData(),
+                                            static_cast<int>(metadataOnlyBinary.getSize()));
+    CHECK(metadataOnlyRestore.parameters.state.getProperty("presetName").toString()
+          == "Metadata Only");
+
+    AJERRYAudioProcessor emptyStateRestore;
+    emptyStateRestore.parameters.getParameter(AjerryParameters::spotAmount)
+        ->setValueNotifyingHost(0.81f);
+    juce::ValueTree emptyState("AJERRY_PARAMETERS");
+    emptyState.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+    const auto emptyStateBinary = encodeTree(emptyState);
+    emptyStateRestore.setStateInformation(emptyStateBinary.getData(),
+                                          static_cast<int>(emptyStateBinary.getSize()));
+    CHECK(std::abs(emptyStateRestore.parameters.getParameter(AjerryParameters::spotAmount)
+                       ->getValue() - 0.81f) < 0.001f);
+
+    // Malformed and non-finite values must not poison one parameter or prevent
+    // valid sibling parameters and preset metadata from being restored.
+    const std::array<juce::var, 3> malformedValues {
+        juce::var("invalid"),
+        juce::var(std::numeric_limits<double>::quiet_NaN()),
+        juce::var(std::numeric_limits<double>::infinity())
+    };
+    for (const auto& malformedValue : malformedValues)
+    {
+        auto malformedValueTree = source.parameters.copyState();
+        malformedValueTree.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+        malformedValueTree.setProperty("presetName", "Malformed Value Test", nullptr);
+        malformedValueTree.getChildWithProperty("id", AjerryParameters::spotAmount)
+            .setProperty("value", malformedValue, nullptr);
+        auto* validCompParameter = dynamic_cast<juce::RangedAudioParameter*>(
+            source.parameters.getParameter(AjerryParameters::compRatio));
+        CHECK(validCompParameter != nullptr);
+        if (validCompParameter != nullptr)
+            malformedValueTree.getChildWithProperty("id", AjerryParameters::compRatio)
+                .setProperty("value", validCompParameter->convertFrom0to1(0.67f), nullptr);
+
+        const auto malformedValueBinary = encodeTree(malformedValueTree);
+        AJERRYAudioProcessor malformedValueRestore;
+        malformedValueRestore.setStateInformation(malformedValueBinary.getData(),
+                                                  static_cast<int>(malformedValueBinary.getSize()));
+        CHECK(std::abs(malformedValueRestore.parameters.getParameter(AjerryParameters::spotAmount)
+                           ->getValue()) < 0.001f);
+        CHECK(std::abs(malformedValueRestore.parameters.getParameter(AjerryParameters::compRatio)
+                           ->getValue() - 0.67f) < 0.01f);
+        CHECK(malformedValueRestore.parameters.state.getProperty("presetName").toString()
+              == "Malformed Value Test");
+        CHECK(std::isfinite(malformedValueRestore.parameters.getParameter(AjerryParameters::spotAmount)
+                                ->getValue()));
+    }
+
     const char malformedBytes[] = "not-an-ajerry-state";
     AJERRYAudioProcessor malformedRestore;
     malformedRestore.setStateInformation(malformedBytes, sizeof(malformedBytes));
     CHECK(malformedRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
           < 0.001f);
+
+    std::cerr << "[CI-TEST] END testProcessorParameterAutomationAndStateRoundTrip" << std::endl;
 }
 
 } // namespace

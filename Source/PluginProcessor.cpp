@@ -5,7 +5,28 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
+#include <limits>
 
+namespace
+{
+void logStateCheckpoint(const char* label, const juce::ValueTree& tree)
+{
+    const bool hasPreset = tree.hasProperty("presetName");
+    const auto preset = tree.getProperty("presetName");
+    const char* presetType = !hasPreset ? "missing"
+        : (preset.isString() ? "string" : "non-string");
+
+    std::cerr << "[STATE-DIAG] " << label
+              << " root=" << tree.getType().toString()
+              << " presetName.present=" << (hasPreset ? "true" : "false")
+              << " presetName.type=" << presetType
+              << " presetName.value=" << (hasPreset ? preset.toString() : "<missing>")
+              << " stateVersion=" << tree.getProperty("stateVersion", -1).toString()
+              << " children=" << tree.getNumChildren()
+              << std::endl;
+}
+}
 
 AJERRYAudioProcessor::AJERRYAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -1421,6 +1442,7 @@ void AJERRYAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDat
 {
     auto state = parameters.copyState();
     state.setProperty("stateVersion", currentStateVersion, nullptr);
+    logStateCheckpoint("SOURCE BEFORE SERIALIZE", state);
 
     if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destinationData);
@@ -1432,9 +1454,17 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
         return;
 
+    std::cerr << "[STATE-DIAG] DECODED XML root=" << xml->getTagName()
+              << " presetName.present=" << (xml->hasAttribute("presetName") ? "true" : "false")
+              << " presetName.value=" << xml->getStringAttribute("presetName", "<missing>")
+              << " stateVersion=" << xml->getIntAttribute("stateVersion", -1)
+              << " children=" << xml->getNumChildElements()
+              << std::endl;
+
     const auto sourceState = juce::ValueTree::fromXml(*xml);
     if (!sourceState.isValid())
         return;
+    logStateCheckpoint("SOURCE TREE AFTER XML", sourceState);
 
     // Version 0 is the legacy unversioned host-state format. Rebuild over the
     // current layout so missing parameters use factory defaults, unknown IDs
@@ -1452,8 +1482,16 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         if (id.isEmpty())
             continue;
 
-        if (auto* parameter = parameters.getParameter(id))
-            destination.setProperty("value", parameter->getDefaultValue(), nullptr);
+        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(parameters.getParameter(id));
+        if (parameter == nullptr)
+            continue;
+
+        // APVTS ValueTree values are denormalised (plain parameter values).
+        const auto& range = parameter->getNormalisableRange();
+        const float defaultValue = range.snapToLegalValue(
+            juce::jlimit(range.start, range.end,
+                         parameter->convertFrom0to1(parameter->getDefaultValue())));
+        destination.setProperty("value", defaultValue, nullptr);
 
         const auto incoming = sourceState.getChildWithProperty("id", id);
         if (!incoming.isValid())
@@ -1465,14 +1503,20 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
             continue;
 
         const double value = static_cast<double>(rawValue);
-        if (!std::isfinite(value))
+        if (!std::isfinite(value)
+            || value > static_cast<double>(std::numeric_limits<float>::max())
+            || value < static_cast<double>(std::numeric_limits<float>::lowest()))
             continue;
 
-        destination.setProperty("value", juce::jlimit(0.0, 1.0, value), nullptr);
+        const float clampedValue = juce::jlimit(
+            range.start, range.end, static_cast<float>(value));
+        const float restoredValue = range.snapToLegalValue(clampedValue);
+        destination.setProperty("value", restoredValue, nullptr);
         loadedAnyParameter = true;
     }
 
-    if (!loadedAnyParameter)
+    const bool hasPresetMetadata = sourceState.hasProperty("presetName");
+    if (!loadedAnyParameter && !hasPresetMetadata)
         return;
 
     restoredState.setProperty("stateVersion", currentStateVersion, nullptr);
@@ -1482,7 +1526,11 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (restoredPresetName.length() > 64)
         restoredPresetName = restoredPresetName.substring(0, 64);
     restoredState.setProperty("presetName", restoredPresetName, nullptr);
+
+    logStateCheckpoint("RESTORED TREE BEFORE REPLACE", restoredState);
+    std::cerr << "[STATE-DIAG] REPLACE_STATE reached" << std::endl;
     parameters.replaceState(restoredState);
+    logStateCheckpoint("APVTS TREE AFTER REPLACE", parameters.state);
 }
 
 juce::AudioProcessorEditor* AJERRYAudioProcessor::createEditor()
