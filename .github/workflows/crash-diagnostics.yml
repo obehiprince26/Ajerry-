@@ -62,7 +62,7 @@ jobs:
           if inferior.pid != 0:
               print("\n=== SIGNAL / PROGRAM STATE ===")
               try:
-                  gdb.execute("p \$_siginfo")
+                  gdb.execute("p $_siginfo")
               except gdb.error as error:
                   print("Signal details unavailable:", error)
               print("\n=== FAULTING THREAD ===")
@@ -90,7 +90,7 @@ jobs:
             -x crash-artifacts/ubuntu/capture.gdb \
             --args ./build-diagnostic/AJERRY_DSP_Tests \
             2>&1 | tee crash-artifacts/ubuntu/gdb.log
-          gdb_status=\${PIPESTATUS[0]}
+          gdb_status=${PIPESTATUS[0]}
           set -e
 
           if grep -Eq "Program received signal SIG(SEGV|ABRT)" crash-artifacts/ubuntu/gdb.log; then
@@ -99,8 +99,8 @@ jobs:
             crashed=false
           fi
 
-          echo "crashed=\${crashed}" >> "\$GITHUB_OUTPUT"
-          echo "gdb_status=\${gdb_status}" >> "\$GITHUB_OUTPUT"
+          echo "crashed=${crashed}" >> "$GITHUB_OUTPUT"
+          echo "gdb_status=${gdb_status}" >> "$GITHUB_OUTPUT"
           exit 0
 
       - name: Upload Ubuntu crash artifacts
@@ -138,19 +138,19 @@ jobs:
       - name: Configure diagnostic build
         shell: pwsh
         run: |
-          cmake -S . -B build-diagnostic \`
-            -A x64 \`
-            -DBUILD_TESTING=ON \`
-            -DCMAKE_CXX_STANDARD=20 \`
-            -DCMAKE_CXX_STANDARD_REQUIRED=ON \`
+          cmake -S . -B build-diagnostic `
+            -A x64 `
+            -DBUILD_TESTING=ON `
+            -DCMAKE_CXX_STANDARD=20 `
+            -DCMAKE_CXX_STANDARD_REQUIRED=ON `
             -DCMAKE_CONFIGURATION_TYPES=RelWithDebInfo
 
       - name: Build DSP tests
         shell: pwsh
         run: |
-          cmake --build build-diagnostic \`
-            --config RelWithDebInfo \`
-            --target AJERRY_DSP_Tests \`
+          cmake --build build-diagnostic `
+            --config RelWithDebInfo `
+            --target AJERRY_DSP_Tests `
             --parallel 2
 
       - name: Run DSP tests and capture minidump
@@ -185,6 +185,6 @@ jobs:
         if: always() && steps.run-tests.outputs.exit_code != '0'
         shell: pwsh
         run: |
-          Write-Host "DSP tests exited with code \${{ steps.run-tests.outputs.exit_code }}."
+          Write-Host "DSP tests exited with code ${{ steps.run-tests.outputs.exit_code }}."
           Write-Host "Inspect the uploaded Windows diagnostic artifact."
           exit 1
