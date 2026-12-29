@@ -23,6 +23,7 @@
 #include <limits>
 #include <vector>
 #include <utility>
+#include <cstdio>
 
 namespace ajerry::dsp
 {
@@ -269,6 +270,36 @@ struct SpotProEngineTestAccess
 
 namespace
 {
+class TestTraceScope
+{
+public:
+    explicit TestTraceScope(const char* testName) noexcept
+        : name(testName)
+    {
+        std::fprintf(stderr, "[AJERRY TEST BEGIN] %s\n", name);
+        std::fflush(stderr);
+    }
+
+    ~TestTraceScope() noexcept
+    {
+        std::fprintf(stderr, "[AJERRY TEST END] %s\n", name);
+        std::fflush(stderr);
+    }
+
+    TestTraceScope(const TestTraceScope&) = delete;
+    TestTraceScope& operator=(const TestTraceScope&) = delete;
+
+private:
+    const char* name;
+};
+
+#define RUN_TEST(...)                              \
+    do                                            \
+    {                                             \
+        TestTraceScope traceScope(#__VA_ARGS__);  \
+        __VA_ARGS__;                              \
+    } while (false)
+
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "CHECK failed: " #condition << " at line " << __LINE__ << "\n"; std::abort(); } } while (false)
 
 constexpr double rate441 = 44100.0;
@@ -5592,151 +5623,151 @@ int main()
 {
     // The production tracker uses a 1536-sample window and 512-sample hop
     // at both supported rates. These tests cover the 45 Hz low-F0 boundary.
-    testTone<rate441>(45.0f); // Required lower tracking boundary at 44.1 kHz.
-    testTone<rate441>(55.0f);
-    testTone<rate441>(65.41f);
-    testTone<rate441>(110.0f);
-    testTone<rate441>(220.0f);
-    testTone<rate441>(440.0f);
-    testTone<rate441>(880.0f);
-    testTone<rate441>(1000.0f);
-    testTone<rate48>(45.0f); // Required low-F0 boundary at 48 kHz.
-    testTone<rate48>(50.0f);
-    testTone<rate48>(55.0f);
-    testTone<rate48>(65.41f);
-    testTone<rate48>(110.0f);
-    testTone<rate48>(220.0f);
-    testTone<rate48>(440.0f);
-    testTone<rate48>(1000.0f);
-    testHarmonicTone<rate441>(82.41f);
-    testHarmonicTone<rate441>(146.83f);
-    testHarmonicTone<rate441>(220.0f);
-    testHarmonicTone<rate48>(196.0f);
-    testHarmonicTone<rate48>(329.63f);
-    testRejectsSilenceDcAndNonFinite();
-    testInvalidFrameResetsMedian();
-    testThreeFrameMedianAndLegitimateOctaveTransitions();
-    testRejectsWrongWindowSize();
-    testSpotScaleQuantization();
-    testSpotGrainValidator();
-    testSpotGrainSupportFractionValidation();
-    testSpotFractionalTapBoundaries();
-    testSpotPoisonedLookaheadIsNeverRead();
-    testSpotPredictiveMappingPhaseAndReadiness();
-    testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch();
-    testSpotGrainSchedulingAcrossInputRingWrap();
-    testSpotScheduleGrainDecisionPropagation();
-    testSpotEnginePreparedStudioLatencyEnvelope();
-    testSpotEightPeriodPredictor();
-    testSpotPredictorRejectsInconsistentLeapCandidates();
-    testSpotPredictiveOutlierRejection();
-    testSpotPendingOlaInvalidatedOnBypass();
-    testSpotPredictiveUnvoicedNoiseKill();
-    testSpotRevoicingRequiresFreshPhaseReacquisition<rate441>();
-    testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>();
-    testSpotWaveformEpochRejectsOverwrittenRingSamples();
-    testSpotWaveformEpochUsesOnlyCausalPartialWindow();
-    testSpotWaveformEpochTracksLateAsymmetricPositiveLobe();
-    testSpotTelemetrySeparatesPendingAndCompletedEpochWindows();
-    testSpotColdAcquisitionWindowAndTracking<rate441>();
-    testSpotColdAcquisitionWindowAndTracking<rate441>(0.37);
-    testSpotColdAcquisitionWindowAndTracking<rate441>(1.13);
-    testSpotColdAcquisitionWindowAndTracking<rate441>(2.71);
-    testSpotColdAcquisitionWindowAndTracking<rate48>();
-    testSpotColdAcquisitionWindowAndTracking<rate48>(0.37);
-    testSpotColdAcquisitionWindowAndTracking<rate48>(1.13);
-    testSpotColdAcquisitionWindowAndTracking<rate48>(2.71);
-    testSpotColdAcquisitionWindowAndTracking<96000.0>();
-    testSpotColdAcquisitionWindowAndTracking<96000.0>(0.37);
-    testSpotColdAcquisitionWindowAndTracking<96000.0>(1.13);
-    testSpotColdAcquisitionWindowAndTracking<96000.0>(2.71);
-    testSpotColdAcquisitionRejectsBelowMinimum();
-    testSpotColdAcquisitionRejectsOctaveEstimate<rate441>();
-    testSpotColdAcquisitionRejectsOctaveEstimate<rate48>();
-    testSpotTelemetrySteadyStateVoicedTone();
-    testSpotSchedulingEventMeasurements<rate441>();
-    testSpotSchedulingEventMeasurements<rate48>();
-    testSpotEmpiricalWetGroupDelay<rate441>();
-    testSpotEmpiricalWetGroupDelay<rate48>();
-    testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>();
-    testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>();
-    testSpotPsolaPitchConvergesToCMajorTargets();
-    testSpotCatchUpSelectsSourceMarkAfterSkipping();
-    testSpotMissedDeadlineForcesFreshPhaseAnchor();
-    testSpotRepeatedMissedDeadlinesStayInReacquisition();
-    testSpotPendingNotReadyRetryDoesNotConsumeEpoch();
-    testSpotProductionSchedulerRetriesTransientNotReady();
-    testSpotProductionNotReadyRetriesReanchorToLatestEpoch();
-    testSpotProductionRetriesThenDeadlineReanchors();
-    testSpotNotReadyThenDeadlineInvalidatesPendingEpoch();
-    testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch();
-    testSpotOlaHoleCrossfade<128>();
-    testSpotPsolaPitchCorrection<64>();
-    testSpotPsolaPitchCorrection<256>();
-    testSpotPsolaPitchCorrection<512>();
-    testSpotPsolaLowF0Boundary<rate441>();
-    testSpotPsolaLowF0Boundary<rate48>();
-    testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate441>();
-    testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate48>();
-    testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth();
-    testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate441>();
-    testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate48>();
-    testSpotLowF0ActualWetPitchShiftAt45Hz<rate441>();
-    testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>();
-    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate441>();
-    testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate48>();
-    testSpotLiveVocalMinimumF0LatencyBound<rate441>();
-    testSpotLiveVocalMinimumF0LatencyBound<rate48>();
-    testSpotLiveVocalColdAcquisitionLatencyProof<rate441>();
-    testSpotLiveVocalColdAcquisitionLatencyProof<rate48>();
-    testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>();
-    testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>();
-    testSpotWetOlaCoverageDuringPitchCorrection<rate441>();
-    testSpotWetOlaCoverageDuringPitchCorrection<rate48>();
-    testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate441>();
-    testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate48>();
-    testSpotWetAndDryShareReportedLatency<rate441>();
-    testSpotWetAndDryShareReportedLatency<rate48>();
-    testSpotWetPeakStaysWithinInputHeadroom<rate441>();
-    testSpotWetPeakStaysWithinInputHeadroom<rate48>();
-    testSpotFixedLatency<rate441, 64>();
-    testSpotFixedLatency<rate441, 128>();
-    testSpotFixedLatency<rate441, 256>();
-    testSpotFixedLatency<rate441, 512>();
-    testSpotFixedLatency<rate48, 64>();
-    testSpotFixedLatency<rate48, 128>();
-    testSpotFixedLatency<rate48, 256>();
-    testSpotFixedLatency<rate48, 512>();
-    testSpotPsolaFormantEnvelope<rate441>();
-    testSpotPsolaFormantEnvelope<rate48>();
-    testSpotPsolaFormantEnvelope<rate441, 105.0>();
-    testSpotPsolaFormantEnvelope<rate48, 105.0>();
-    testSpotTransientPassesThroughWithValidPitchTelemetry();
-    testSpotDryAndBypassRemainFinite();
-    testSpotResetFlushesPreDiscontinuityAudio();
-    testSpotStereoLinkAndInvalidTelemetry();
-    testStereoAnalysisPolaritySelection();
-    testSpotStereoOlaUsesSharedScheduleAndWeight();
-    testSpotStereoOlaGapRecoversWithoutChannelSkew();
-    testSpotStereoAntiPhasePitchCorrection();
-    testFifoFullEmptyAndOrder();
-    testGateListenSampleRateConversionBounds();
-    testGateListenStatistics();
-    testGateListenStatisticsSessionIsolation();
-    testGateListenWorkerEventProtocol();
-    testEqListenWorkerRejectsOverlappingCaptureUntilDrain();
-    testEqListenWorkerUsesMeasuredSpectrum();
-    testEqListenIsNonDestructive();
-    testEqListenReleaseClearsStaleSuggestion();
-    testGateListenReleaseCancelsCapture();
-    testSpotListenReleaseCancelsCapture();
-    testMpmLiveDiscontinuityInvalidation();
-    testMpmInvalidationBeforeWorkerStarts();
-    testMpmWorkerGenerationAndOverflowProtocol();
-    testMpmWorkerCancellationGenerationAndOverflow();
-    testMpmPitchFrameFreshness();
-    testTransportDiscontinuityTracker();
-    testProcessorParameterAutomationAndStateRoundTrip();
+    RUN_TEST(testTone<rate441>(45.0f)); // Required lower tracking boundary at 44.1 kHz.
+    RUN_TEST(testTone<rate441>(55.0f));
+    RUN_TEST(testTone<rate441>(65.41f));
+    RUN_TEST(testTone<rate441>(110.0f));
+    RUN_TEST(testTone<rate441>(220.0f));
+    RUN_TEST(testTone<rate441>(440.0f));
+    RUN_TEST(testTone<rate441>(880.0f));
+    RUN_TEST(testTone<rate441>(1000.0f));
+    RUN_TEST(testTone<rate48>(45.0f)); // Required low-F0 boundary at 48 kHz.
+    RUN_TEST(testTone<rate48>(50.0f));
+    RUN_TEST(testTone<rate48>(55.0f));
+    RUN_TEST(testTone<rate48>(65.41f));
+    RUN_TEST(testTone<rate48>(110.0f));
+    RUN_TEST(testTone<rate48>(220.0f));
+    RUN_TEST(testTone<rate48>(440.0f));
+    RUN_TEST(testTone<rate48>(1000.0f));
+    RUN_TEST(testHarmonicTone<rate441>(82.41f));
+    RUN_TEST(testHarmonicTone<rate441>(146.83f));
+    RUN_TEST(testHarmonicTone<rate441>(220.0f));
+    RUN_TEST(testHarmonicTone<rate48>(196.0f));
+    RUN_TEST(testHarmonicTone<rate48>(329.63f));
+    RUN_TEST(testRejectsSilenceDcAndNonFinite());
+    RUN_TEST(testInvalidFrameResetsMedian());
+    RUN_TEST(testThreeFrameMedianAndLegitimateOctaveTransitions());
+    RUN_TEST(testRejectsWrongWindowSize());
+    RUN_TEST(testSpotScaleQuantization());
+    RUN_TEST(testSpotGrainValidator());
+    RUN_TEST(testSpotGrainSupportFractionValidation());
+    RUN_TEST(testSpotFractionalTapBoundaries());
+    RUN_TEST(testSpotPoisonedLookaheadIsNeverRead());
+    RUN_TEST(testSpotPredictiveMappingPhaseAndReadiness());
+    RUN_TEST(testSpotPredictiveNotReadyDoesNotConsumeSynthesisEpoch());
+    RUN_TEST(testSpotGrainSchedulingAcrossInputRingWrap());
+    RUN_TEST(testSpotScheduleGrainDecisionPropagation());
+    RUN_TEST(testSpotEnginePreparedStudioLatencyEnvelope());
+    RUN_TEST(testSpotEightPeriodPredictor());
+    RUN_TEST(testSpotPredictorRejectsInconsistentLeapCandidates());
+    RUN_TEST(testSpotPredictiveOutlierRejection());
+    RUN_TEST(testSpotPendingOlaInvalidatedOnBypass());
+    RUN_TEST(testSpotPredictiveUnvoicedNoiseKill());
+    RUN_TEST(testSpotRevoicingRequiresFreshPhaseReacquisition<rate441>());
+    RUN_TEST(testSpotRevoicingRequiresFreshPhaseReacquisition<rate48>());
+    RUN_TEST(testSpotWaveformEpochRejectsOverwrittenRingSamples());
+    RUN_TEST(testSpotWaveformEpochUsesOnlyCausalPartialWindow());
+    RUN_TEST(testSpotWaveformEpochTracksLateAsymmetricPositiveLobe());
+    RUN_TEST(testSpotTelemetrySeparatesPendingAndCompletedEpochWindows());
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate441>());
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate441>(0.37));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate441>(1.13));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate441>(2.71));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate48>());
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate48>(0.37));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate48>(1.13));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<rate48>(2.71));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<96000.0>());
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<96000.0>(0.37));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<96000.0>(1.13));
+    RUN_TEST(testSpotColdAcquisitionWindowAndTracking<96000.0>(2.71));
+    RUN_TEST(testSpotColdAcquisitionRejectsBelowMinimum());
+    RUN_TEST(testSpotColdAcquisitionRejectsOctaveEstimate<rate441>());
+    RUN_TEST(testSpotColdAcquisitionRejectsOctaveEstimate<rate48>());
+    RUN_TEST(testSpotTelemetrySteadyStateVoicedTone());
+    RUN_TEST(testSpotSchedulingEventMeasurements<rate441>());
+    RUN_TEST(testSpotSchedulingEventMeasurements<rate48>());
+    RUN_TEST(testSpotEmpiricalWetGroupDelay<rate441>());
+    RUN_TEST(testSpotEmpiricalWetGroupDelay<rate48>());
+    RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>());
+    RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>());
+    RUN_TEST(testSpotPsolaPitchConvergesToCMajorTargets());
+    RUN_TEST(testSpotCatchUpSelectsSourceMarkAfterSkipping());
+    RUN_TEST(testSpotMissedDeadlineForcesFreshPhaseAnchor());
+    RUN_TEST(testSpotRepeatedMissedDeadlinesStayInReacquisition());
+    RUN_TEST(testSpotPendingNotReadyRetryDoesNotConsumeEpoch());
+    RUN_TEST(testSpotProductionSchedulerRetriesTransientNotReady());
+    RUN_TEST(testSpotProductionNotReadyRetriesReanchorToLatestEpoch());
+    RUN_TEST(testSpotProductionRetriesThenDeadlineReanchors());
+    RUN_TEST(testSpotNotReadyThenDeadlineInvalidatesPendingEpoch());
+    RUN_TEST(testSpotNotReadyThenInputExpiryInvalidatesPendingEpoch());
+    RUN_TEST(testSpotOlaHoleCrossfade<128>());
+    RUN_TEST(testSpotPsolaPitchCorrection<64>());
+    RUN_TEST(testSpotPsolaPitchCorrection<256>());
+    RUN_TEST(testSpotPsolaPitchCorrection<512>());
+    RUN_TEST(testSpotPsolaLowF0Boundary<rate441>());
+    RUN_TEST(testSpotPsolaLowF0Boundary<rate48>());
+    RUN_TEST(testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate441>());
+    RUN_TEST(testSpotBatch1LowF0LookbackAndBypassPredictorReset<rate48>());
+    RUN_TEST(testSpotRejectsOctaveDownSubharmonicAndPreservesSawtooth());
+    RUN_TEST(testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate441>());
+    RUN_TEST(testSpotLowF0VariableBlocksAndRapidPeriodChanges<rate48>());
+    RUN_TEST(testSpotLowF0ActualWetPitchShiftAt45Hz<rate441>());
+    RUN_TEST(testSpotLowF0ActualWetPitchShiftAt45Hz<rate48>());
+    RUN_TEST(testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate441>());
+    RUN_TEST(testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage<rate48>());
+    RUN_TEST(testSpotLiveVocalMinimumF0LatencyBound<rate441>());
+    RUN_TEST(testSpotLiveVocalMinimumF0LatencyBound<rate48>());
+    RUN_TEST(testSpotLiveVocalColdAcquisitionLatencyProof<rate441>());
+    RUN_TEST(testSpotLiveVocalColdAcquisitionLatencyProof<rate48>());
+    RUN_TEST(testSpotWetOlaCoverageDuringSteadyVoicedTone<rate441>());
+    RUN_TEST(testSpotWetOlaCoverageDuringSteadyVoicedTone<rate48>());
+    RUN_TEST(testSpotWetOlaCoverageDuringPitchCorrection<rate441>());
+    RUN_TEST(testSpotWetOlaCoverageDuringPitchCorrection<rate48>());
+    RUN_TEST(testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate441>());
+    RUN_TEST(testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions<rate48>());
+    RUN_TEST(testSpotWetAndDryShareReportedLatency<rate441>());
+    RUN_TEST(testSpotWetAndDryShareReportedLatency<rate48>());
+    RUN_TEST(testSpotWetPeakStaysWithinInputHeadroom<rate441>());
+    RUN_TEST(testSpotWetPeakStaysWithinInputHeadroom<rate48>());
+    RUN_TEST(testSpotFixedLatency<rate441, 64>());
+    RUN_TEST(testSpotFixedLatency<rate441, 128>());
+    RUN_TEST(testSpotFixedLatency<rate441, 256>());
+    RUN_TEST(testSpotFixedLatency<rate441, 512>());
+    RUN_TEST(testSpotFixedLatency<rate48, 64>());
+    RUN_TEST(testSpotFixedLatency<rate48, 128>());
+    RUN_TEST(testSpotFixedLatency<rate48, 256>());
+    RUN_TEST(testSpotFixedLatency<rate48, 512>());
+    RUN_TEST(testSpotPsolaFormantEnvelope<rate441>());
+    RUN_TEST(testSpotPsolaFormantEnvelope<rate48>());
+    RUN_TEST(testSpotPsolaFormantEnvelope<rate441, 105.0>());
+    RUN_TEST(testSpotPsolaFormantEnvelope<rate48, 105.0>());
+    RUN_TEST(testSpotTransientPassesThroughWithValidPitchTelemetry());
+    RUN_TEST(testSpotDryAndBypassRemainFinite());
+    RUN_TEST(testSpotResetFlushesPreDiscontinuityAudio());
+    RUN_TEST(testSpotStereoLinkAndInvalidTelemetry());
+    RUN_TEST(testStereoAnalysisPolaritySelection());
+    RUN_TEST(testSpotStereoOlaUsesSharedScheduleAndWeight());
+    RUN_TEST(testSpotStereoOlaGapRecoversWithoutChannelSkew());
+    RUN_TEST(testSpotStereoAntiPhasePitchCorrection());
+    RUN_TEST(testFifoFullEmptyAndOrder());
+    RUN_TEST(testGateListenSampleRateConversionBounds());
+    RUN_TEST(testGateListenStatistics());
+    RUN_TEST(testGateListenStatisticsSessionIsolation());
+    RUN_TEST(testGateListenWorkerEventProtocol());
+    RUN_TEST(testEqListenWorkerRejectsOverlappingCaptureUntilDrain());
+    RUN_TEST(testEqListenWorkerUsesMeasuredSpectrum());
+    RUN_TEST(testEqListenIsNonDestructive());
+    RUN_TEST(testEqListenReleaseClearsStaleSuggestion());
+    RUN_TEST(testGateListenReleaseCancelsCapture());
+    RUN_TEST(testSpotListenReleaseCancelsCapture());
+    RUN_TEST(testMpmLiveDiscontinuityInvalidation());
+    RUN_TEST(testMpmInvalidationBeforeWorkerStarts());
+    RUN_TEST(testMpmWorkerGenerationAndOverflowProtocol());
+    RUN_TEST(testMpmWorkerCancellationGenerationAndOverflow());
+    RUN_TEST(testMpmPitchFrameFreshness());
+    RUN_TEST(testTransportDiscontinuityTracker());
+    RUN_TEST(testProcessorParameterAutomationAndStateRoundTrip());
 
     std::cout << "AJERRY DSP foundation tests passed\n";
     return 0;
