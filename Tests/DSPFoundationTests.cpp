@@ -21,6 +21,7 @@
 #include <iostream>
 #include <iomanip>
 #include <limits>
+#include <memory>
 #include <vector>
 #include <utility>
 #include <cstdio>
@@ -4719,8 +4720,10 @@ void testEqListenWorkerUsesMeasuredSpectrum()
 
 void testEqListenIsNonDestructive()
 {
-    AJERRYAudioProcessor dryProcessor;
-    AJERRYAudioProcessor listeningProcessor;
+    auto dryProcessorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& dryProcessor = *dryProcessorStorage;
+    auto listeningProcessorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& listeningProcessor = *listeningProcessorStorage;
     constexpr int blockSize = 128;
     dryProcessor.prepareToPlay(rate48, blockSize);
     listeningProcessor.prepareToPlay(rate48, blockSize);
@@ -4755,7 +4758,8 @@ void testEqListenIsNonDestructive()
 
 void testEqListenReleaseClearsStaleSuggestion()
 {
-    AJERRYAudioProcessor processor;
+    auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& processor = *processorStorage;
     processor.prepareToPlay(rate48, 128);
 
     // Model a completed EQ capture whose result is still visible when the
@@ -4783,7 +4787,8 @@ void testEqListenReleaseClearsStaleSuggestion()
 
 void testGateListenReleaseCancelsCapture()
 {
-    AJERRYAudioProcessor processor;
+    auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& processor = *processorStorage;
     constexpr int blockSize = 128;
     processor.prepareToPlay(rate48, blockSize);
 
@@ -4812,7 +4817,8 @@ void testGateListenReleaseCancelsCapture()
 
 void testSpotListenReleaseCancelsCapture()
 {
-    AJERRYAudioProcessor processor;
+    auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& processor = *processorStorage;
     constexpr int blockSize = 128;
     processor.prepareToPlay(rate48, blockSize);
 
@@ -4841,7 +4847,8 @@ void testSpotListenReleaseCancelsCapture()
 void testProcessorParameterAutomationAndStateRoundTrip()
 {
     std::cerr << "[CI-TEST] BEGIN testProcessorParameterAutomationAndStateRoundTrip" << std::endl;
-    AJERRYAudioProcessor source;
+    auto sourceStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& source = *sourceStorage;
     const std::array<const char*, 8> bypassIds {
         AjerryParameters::gateBypass, AjerryParameters::spotBypass,
         AjerryParameters::eqBypass, AjerryParameters::compBypass,
@@ -4924,7 +4931,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     source.getStateInformation(state);
     CHECK(state.getSize() > 0);
 
-    AJERRYAudioProcessor restored;
+    auto restoredStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& restored = *restoredStorage;
     std::cerr << "[CI-TEST] BEFORE setStateInformation" << std::endl;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     std::cerr << "[CI-TEST] AFTER setStateInformation preset="
@@ -4981,7 +4989,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     const float defaultCompRatio = source.parameters.getParameter(
         AjerryParameters::compRatio)->getDefaultValue();
     const auto partialBinary = encodeTree(partialTree);
-    AJERRYAudioProcessor partialRestore;
+    auto partialRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& partialRestore = *partialRestoreStorage;
     partialRestore.setStateInformation(partialBinary.getData(),
                                         static_cast<int>(partialBinary.getSize()));
     CHECK(partialRestore.parameters.state.getProperty("presetName").toString() == "---");
@@ -5003,7 +5012,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     futureTree.getChildWithProperty("id", AjerryParameters::spotAmount)
         .setProperty("value", 0.91, nullptr);
     const auto futureBinary = encodeTree(futureTree);
-    AJERRYAudioProcessor futureRestore;
+    auto futureRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& futureRestore = *futureRestoreStorage;
     futureRestore.setStateInformation(futureBinary.getData(),
                                        static_cast<int>(futureBinary.getSize()));
     CHECK(futureRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue() < 0.001f);
@@ -5014,13 +5024,15 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     metadataOnly.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
     metadataOnly.setProperty("presetName", "Metadata Only", nullptr);
     const auto metadataOnlyBinary = encodeTree(metadataOnly);
-    AJERRYAudioProcessor metadataOnlyRestore;
+    auto metadataOnlyRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& metadataOnlyRestore = *metadataOnlyRestoreStorage;
     metadataOnlyRestore.setStateInformation(metadataOnlyBinary.getData(),
                                             static_cast<int>(metadataOnlyBinary.getSize()));
     CHECK(metadataOnlyRestore.parameters.state.getProperty("presetName").toString()
           == "Metadata Only");
 
-    AJERRYAudioProcessor emptyStateRestore;
+    auto emptyStateRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& emptyStateRestore = *emptyStateRestoreStorage;
     emptyStateRestore.parameters.getParameter(AjerryParameters::spotAmount)
         ->setValueNotifyingHost(0.81f);
     juce::ValueTree emptyState("AJERRY_PARAMETERS");
@@ -5053,7 +5065,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
                 .setProperty("value", validCompParameter->convertFrom0to1(0.67f), nullptr);
 
         const auto malformedValueBinary = encodeTree(malformedValueTree);
-        AJERRYAudioProcessor malformedValueRestore;
+        auto malformedValueRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+        auto& malformedValueRestore = *malformedValueRestoreStorage;
         malformedValueRestore.setStateInformation(malformedValueBinary.getData(),
                                                   static_cast<int>(malformedValueBinary.getSize()));
         CHECK(std::abs(malformedValueRestore.parameters.getParameter(AjerryParameters::spotAmount)
@@ -5067,7 +5080,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     }
 
     const char malformedBytes[] = "not-an-ajerry-state";
-    AJERRYAudioProcessor malformedRestore;
+    auto malformedRestoreStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& malformedRestore = *malformedRestoreStorage;
     malformedRestore.setStateInformation(malformedBytes, sizeof(malformedBytes));
     CHECK(malformedRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
           < 0.001f);
