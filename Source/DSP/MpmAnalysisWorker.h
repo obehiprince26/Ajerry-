@@ -492,7 +492,12 @@ private:
         float previousBeatFrameEnergy = 0.0f;
         std::uint32_t activeBpmSession = 0;
 
-        auto activeGeneration = sessionGeneration_.load(std::memory_order_acquire);
+        // No generation is established until this worker consumes a sample.
+        // startThread() may schedule run() after an invalidation has already
+        // advanced sessionGeneration_, so snapshotting it here can skip the
+        // first worker-owned reset publication.
+        std::uint32_t activeGeneration = 0;
+        bool haveActiveGeneration = false;
 
         while (!threadShouldExit())
         {
@@ -514,11 +519,12 @@ private:
                 lastConsumedGeneration_.store(sample.generation, std::memory_order_release);
             }
 
-            if (sample.generation != activeGeneration)
+            if (!haveActiveGeneration || sample.generation != activeGeneration)
             {
                 tracker.reset();
                 filled = 0;
                 activeGeneration = sample.generation;
+                haveActiveGeneration = true;
                 chromaHistogram.fill(0.0);
                 chromaEvidenceFrames = 0;
                 activeKeySession = 0;
