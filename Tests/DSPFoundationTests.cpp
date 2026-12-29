@@ -25,6 +25,19 @@
 #include <utility>
 #include <cstdio>
 
+#if defined(_WIN32)
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+ #include <dbghelp.h>
+ #include <atomic>
+ #include <cstring>
+#endif
+
 namespace ajerry::dsp
 {
 struct SpotProEngineTestAccess
@@ -270,6 +283,92 @@ struct SpotProEngineTestAccess
 
 namespace
 {
+#if defined(_WIN32)
+std::atomic<bool> crashDumpInProgress { false };
+char crashDumpDirectory[MAX_PATH] {};
+
+LONG WINAPI ajerryCrashDumpFilter(EXCEPTION_POINTERS* exceptionInfo)
+{
+    bool expected = false;
+    if (!crashDumpInProgress.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
+        return EXCEPTION_CONTINUE_SEARCH;
+
+    const DWORD exceptionCode =
+        exceptionInfo != nullptr && exceptionInfo->ExceptionRecord != nullptr
+            ? exceptionInfo->ExceptionRecord->ExceptionCode : 0;
+    const void* exceptionAddress =
+        exceptionInfo != nullptr && exceptionInfo->ExceptionRecord != nullptr
+            ? exceptionInfo->ExceptionRecord->ExceptionAddress : nullptr;
+
+    std::fprintf(stderr, "[AJERRY CRASH] exception=0x%08lX address=%p thread=%lu\n",
+        static_cast<unsigned long>(exceptionCode), exceptionAddress,
+        static_cast<unsigned long>(GetCurrentThreadId()));
+    std::fflush(stderr);
+
+    char dumpPath[MAX_PATH] {};
+    const int pathLength = std::snprintf(dumpPath, sizeof(dumpPath),
+        "%s\\AJERRY_DSP_Tests-%lu.dmp", crashDumpDirectory,
+        static_cast<unsigned long>(GetCurrentProcessId()));
+
+    if (pathLength <= 0 || static_cast<std::size_t>(pathLength) >= sizeof(dumpPath))
+    {
+        std::fprintf(stderr, "[AJERRY CRASH] minidump path is too long\n");
+        std::fflush(stderr);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    HANDLE dumpFile = CreateFileA(dumpPath, GENERIC_WRITE, 0, nullptr,
+        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (dumpFile != INVALID_HANDLE_VALUE)
+    {
+        MINIDUMP_EXCEPTION_INFORMATION dumpException {};
+        dumpException.ThreadId = GetCurrentThreadId();
+        dumpException.ExceptionPointers = exceptionInfo;
+        dumpException.ClientPointers = FALSE;
+
+        const auto dumpType = static_cast<MINIDUMP_TYPE>(
+            MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
+            | MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithDataSegs);
+
+        const BOOL written = MiniDumpWriteDump(GetCurrentProcess(),
+            GetCurrentProcessId(), dumpFile, dumpType,
+            exceptionInfo != nullptr ? &dumpException : nullptr, nullptr, nullptr);
+
+        std::fprintf(stderr, "[AJERRY CRASH] minidump=%s written=%s error=%lu\n",
+            dumpPath, written ? "true" : "false",
+            static_cast<unsigned long>(written ? ERROR_SUCCESS : GetLastError()));
+        std::fflush(stderr);
+        CloseHandle(dumpFile);
+    }
+    else
+    {
+        std::fprintf(stderr, "[AJERRY CRASH] could not create minidump %s error=%lu\n",
+            dumpPath, static_cast<unsigned long>(GetLastError()));
+        std::fflush(stderr);
+    }
+
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void installCrashDumpHandler() noexcept
+{
+    const char* directory = std::getenv("AJERRY_CRASH_DUMP_DIR");
+    if (directory == nullptr || directory[0] == '\0')
+        return;
+
+    std::strncpy(crashDumpDirectory, directory, sizeof(crashDumpDirectory) - 1);
+    crashDumpDirectory[sizeof(crashDumpDirectory) - 1] = '\0';
+    CreateDirectoryA(crashDumpDirectory, nullptr);
+    SetUnhandledExceptionFilter(ajerryCrashDumpFilter);
+
+    std::fprintf(stderr, "[AJERRY CRASH] minidump handler installed directory=%s\n",
+        crashDumpDirectory);
+    std::fflush(stderr);
+}
+#else
+void installCrashDumpHandler() noexcept {}
+#endif
+
 class TestTraceScope
 {
 public:
@@ -5621,6 +5720,8 @@ void testSpotGrainSupportFractionValidation()
 
 int main()
 {
+    installCrashDumpHandler();
+
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     // The production tracker uses a 1536-sample window and 512-sample hop
