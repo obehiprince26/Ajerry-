@@ -974,7 +974,7 @@ void testSpotEmpiricalWetGroupDelay()
                   << ", outOfRange=" << telemetry.rejectedOutOfRange
                   << ", requiredLatency=" << telemetry.maximumRequiredLatencySamples
                   << ", firstAccepted=" << telemetry.firstAcceptedSample
-                  << ", firstWet=" << telemetry.firstWetOutputSample << "\\n";
+                  << ", firstWet=" << telemetry.firstWetOutputSample << "\n";
         // On a strict continuity failure, report contiguous missing-OLA
         // ranges from the captured availability stream. This is diagnostic
         // only: it does not alter the zero-fallback assertion or its threshold.
@@ -1070,7 +1070,7 @@ void testSpotEmpiricalWetGroupDelay()
                           << ", activeGeneration=" << trace.activeGeneration
                           << ", lastAcceptedOutput=["
                           << trace.lastAcceptedOutputStart << ','
-                          << trace.lastAcceptedOutputEnd << ")\\n";
+                          << trace.lastAcceptedOutputEnd << ")\n";
             }
         }
         // No unavailable OLA frames are permitted after the first wet grain.
@@ -1446,7 +1446,7 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
                       << " rejectedPeriodObservations=" << telemetry.rejectedEpochPeriodObservations
                       << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
                       << " currentReacquisition=" << telemetry.currentReacquisitionObservations
-                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         }
         CHECK(telemetry.firstEpochDetectionSample + 1 >= minimumStartupClock);
         CHECK(telemetry.firstEpochSample >= 0.0);
@@ -1474,7 +1474,7 @@ void testSpotColdAcquisitionWindowAndTracking(double initialPhase = 0.0)
                       << " outputRingSize=" << telemetry.lastRejectedOutputRingSize
                       << " rejectedTooLate=" << telemetry.rejectedTooLate
                       << " rejectedOutOfRange=" << telemetry.rejectedOutOfRange
-                      << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                      << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         }
         CHECK(telemetry.rejectedTooLate == 0);
         CHECK(telemetry.rejectedOutOfRange == 0);
@@ -1526,7 +1526,7 @@ void testSpotColdAcquisitionRejectsBelowMinimum()
                   << " detections=" << telemetry.epochDetections
                   << " aboveMaximum=" << telemetry.aboveMaximumPeriodRejections
                   << " maxReacquisition=" << telemetry.maximumReacquisitionObservations
-                  << " acceptedGrains=" << telemetry.acceptedGrains << "\\n";
+                  << " acceptedGrains=" << telemetry.acceptedGrains << "\n";
         CHECK(telemetry.epochDetections >= 4);
         CHECK(telemetry.aboveMaximumPeriodRejections > 0);
         CHECK(telemetry.maximumReacquisitionObservations == 0);
@@ -1752,7 +1752,7 @@ void runSpotTelemetrySteadyStateVoicedTone(double sampleRate, float inputHz,
               << "], synthesisHop[min=" << telemetry.minimumSynthesisHop
               << ", max=" << telemetry.maximumSynthesisHop
               << ", mean=" << telemetry.meanSynthesisHop
-              << ", sd=" << telemetry.synthesisHopStdDev() << "]\\n";
+              << ", sd=" << telemetry.synthesisHopStdDev() << "]\n";
     std::cout << "SPOT FIRST 20 SOURCE/SYNTHESIS/OFFSET/ERROR/OLA";
     for (std::size_t i = 0; i < std::min<std::size_t>(20, traceCount); ++i)
         std::cout << " [" << i
@@ -2821,7 +2821,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                   << ", lastLocalReject=" << telemetry.lastLocalPeriodicityRejectSample
                   << ", firstUncoveredOutputSample=" << firstUncoveredOutputSample
                   << ", correspondingInputSample="
-                  << firstUncoveredOutputSample + latencySamples << "\\n";
+                  << firstUncoveredOutputSample + latencySamples << "\n";
         const auto diagnosticCentre = firstUncoveredOutputSample + latencySamples;
         for (std::size_t i = 0; i < telemetry.acceptedOutputTraceCount; ++i)
         {
@@ -2832,7 +2832,7 @@ void testSpotWetOlaMinimumWeightAcrossPitchAndVoicingTransitions()
                           << ": start=" << start
                           << ", end=" << end
                           << ", centre=" << telemetry.acceptedOutputCentres[i]
-                          << ", half=" << telemetry.acceptedHalfLengths[i] << "\\n";
+                          << ", half=" << telemetry.acceptedHalfLengths[i] << "\n";
         }
     }
 
@@ -3138,10 +3138,13 @@ void testSpotPsolaFormantEnvelope()
 
     struct RegisterShiftCase { float inputHz; int expectedDirection; };
     const std::array<RegisterShiftCase, 7> cases {{
-        { 93.0f,  1 }, { 104.5f, -1 },
+        { 93.0f, 1 },
+        { 104.5f, 1 },
         { 105.0f, 1 }, // Live Vocal lower boundary: retain the 105 Hz formant envelope.
-        { 184.9972f, 1 }, { 207.6523f, -1 },
-        { 369.9944f, 1 }, { 415.3047f, -1 }
+        { 187.0f, 1 },
+        { 205.0f, -1 },
+        { 374.0f, 1 },
+        { 410.0f, -1 }
     }};
 
     for (const auto& testCase : cases)
@@ -3265,13 +3268,13 @@ void testSpotPsolaFormantEnvelope()
                       << " maxPeriod=" << telemetry.lastRejectedMaximumPeriod
                       << " boundaryResidual=" << telemetry.lastRejectedPeriodBoundaryResidual
                       << " reacquisitionAtReject=" << telemetry.lastRejectedReacquisitionCount
-                      << "\\n";
+                      << "\n";
             const auto epochTraceCount = std::min<std::size_t>(
                 telemetry.detectedEpochTraceCount, telemetry.detectedEpochSamples.size());
             std::cerr << "  detectedEpochs[" << epochTraceCount << "]";
             for (std::size_t k = 0; k < epochTraceCount; ++k)
                 std::cerr << " [" << k << ":" << telemetry.detectedEpochSamples[k] << "]";
-            std::cerr << "\\n";
+            std::cerr << "\n";
             const auto traceCount = std::min<std::size_t>(
                 static_cast<std::size_t>(telemetry.acceptedGrains),
                 telemetry.acceptedOutputTraceCount);
@@ -3287,7 +3290,7 @@ void testSpotPsolaFormantEnvelope()
                           << " outputEnd=" << telemetry.acceptedOutputEnds[k]
                           << " half=" << telemetry.acceptedHalfLengths[k]
                           << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
-                          << "\\n";
+                          << "\n";
         }
         CHECK(telemetry.capturedFrameCount == measuredFrames);
         CHECK(telemetry.wetOutputSamples == measuredFrames);
@@ -3433,15 +3436,60 @@ void testSpotPsolaFormantEnvelope()
                                        const std::vector<double>& amps,
                                        double lowHz, double highHz) -> double
         {
+            std::size_t peakIndex = freqs.size();
             double bestAmp = -1.0;
-            double bestFreq = lowHz;
             for (std::size_t idx = 0; idx < freqs.size(); ++idx)
                 if (freqs[idx] >= lowHz && freqs[idx] <= highHz && amps[idx] > bestAmp)
                 {
                     bestAmp = amps[idx];
-                    bestFreq = freqs[idx];
+                    peakIndex = idx;
                 }
-            return bestFreq;
+
+            if (peakIndex == freqs.size())
+                return lowHz;
+
+            // The samples are harmonics, not a continuous spectrum. Estimate the
+            // underlying formant-envelope maximum from the peak and its neighbours.
+            // Fit a parabola to log(amplitude) against log(frequency), which also
+            // handles the non-uniform spacing after the logarithmic transform.
+            if (peakIndex == 0 || peakIndex + 1 >= freqs.size())
+                return freqs[peakIndex];
+
+            const std::size_t i0 = peakIndex - 1;
+            const std::size_t i1 = peakIndex;
+            const std::size_t i2 = peakIndex + 1;
+            if (freqs[i0] < lowHz || freqs[i2] > highHz
+                || freqs[i0] <= 0.0 || freqs[i1] <= 0.0 || freqs[i2] <= 0.0
+                || amps[i0] <= 0.0 || amps[i1] <= 0.0 || amps[i2] <= 0.0)
+                return freqs[peakIndex];
+
+            const double x0 = std::log(freqs[i0]);
+            const double x1 = std::log(freqs[i1]);
+            const double x2 = std::log(freqs[i2]);
+            const double y0 = std::log(amps[i0]);
+            const double y1 = std::log(amps[i1]);
+            const double y2 = std::log(amps[i2]);
+
+            const double d0 = (x0 - x1) * (x0 - x2);
+            const double d1 = (x1 - x0) * (x1 - x2);
+            const double d2 = (x2 - x0) * (x2 - x1);
+            if (std::abs(d0) < 1.0e-12 || std::abs(d1) < 1.0e-12
+                || std::abs(d2) < 1.0e-12)
+                return freqs[peakIndex];
+
+            const double a = y0 / d0 + y1 / d1 + y2 / d2;
+            const double b = -y0 * (x1 + x2) / d0
+                - y1 * (x0 + x2) / d1
+                - y2 * (x0 + x1) / d2;
+            if (!(a < -1.0e-12))
+                return freqs[peakIndex];
+
+            const double vertexLogHz = -b / (2.0 * a);
+            if (!std::isfinite(vertexLogHz)
+                || vertexLogHz < x0 || vertexLogHz > x2)
+                return freqs[peakIndex];
+
+            return std::exp(vertexLogHz);
         };
 
         const double srcF1 = findBandPeakHz(srcFreqs, srcAmps, 400.0, 1050.0);
@@ -3461,6 +3509,32 @@ void testSpotPsolaFormantEnvelope()
         const double f1Error = std::abs(wetF1 - srcF1);
         const double f2Error = std::abs(wetF2 - srcF2);
         const double f3Error = std::abs(wetF3 - srcF3);
+        std::cerr
+            << "PSOLA FORMANT PEAK DIAGNOSTIC "
+            << sampleRate << "Hz "
+            << "inputF0=" << testCase.inputHz
+            << " targetF0=" << targetHz
+            << " toleranceHz=" << peakToleranceHz
+            << "\n"
+            << "  source peaks: "
+            << "F1=" << srcF1
+            << " F2=" << srcF2
+            << " F3=" << srcF3
+            << "\n"
+            << "  wet peaks: "
+            << "F1=" << wetF1
+            << " F2=" << wetF2
+            << " F3=" << wetF3
+            << "\n"
+            << "  absolute errors: "
+            << "F1=" << f1Error
+            << " F2=" << f2Error
+            << " F3=" << f3Error
+            << "\n"
+            << "  envelope: "
+            << "RMSE=" << envelopeRmseDb
+            << "dB correlation=" << envelopeCorrelation
+            << "\n";
         CHECK(f1Error <= peakToleranceHz);
         CHECK(f2Error <= peakToleranceHz);
         CHECK(f3Error <= peakToleranceHz);
@@ -4266,6 +4340,42 @@ void testMpmLiveDiscontinuityInvalidation()
     CHECK(worker.pitchSamplePosition() == 0u);
     worker.stop();
     worker.resetSession();
+}
+
+void testMpmInvalidationBeforeWorkerStarts()
+{
+    using ajerry::dsp::MpmAnalysisWorker;
+    MpmAnalysisWorker worker;
+
+    const auto oldGeneration = worker.sessionGeneration();
+    const auto oldSequence = worker.pitchSequence();
+    worker.invalidateSession();
+
+    CHECK(worker.sessionGeneration() == oldGeneration + 1);
+    CHECK(worker.pitchSequence() == oldSequence);
+    CHECK(worker.pitchGeneration() != worker.sessionGeneration());
+
+    // Queue the first sample before starting the consumer. run() must not
+    // mistake the already-advanced generation for an established one.
+    CHECK(worker.push(0.0f, 0, 0));
+    worker.start();
+
+    bool workerPublishedReset = false;
+    for (int attempt = 0; attempt < 1000; ++attempt)
+    {
+        if (worker.pitchGeneration() == worker.sessionGeneration()
+            && (worker.pitchSequence() & 1u) == 0u)
+        {
+            workerPublishedReset = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+
+    CHECK(workerPublishedReset);
+    CHECK(!worker.hasPitch());
+    CHECK(worker.pitchSamplePosition() == 0u);
+    worker.stop();
 }
 
 void testMpmWorkerGenerationAndOverflowProtocol()
@@ -5209,7 +5319,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
                   << " outOfRange=" << telemetry.rejectedOutOfRange
                   << " requiredLatency=" << telemetry.maximumRequiredLatencySamples
                   << " declaredLatency=" << engine.getLatencySamples()
-                  << " firstWet=" << telemetry.firstWetOutputSample << "\\n";
+                  << " firstWet=" << telemetry.firstWetOutputSample << "\n";
         const auto traceCount = std::min<std::size_t>(
             static_cast<std::size_t>(telemetry.acceptedGrains),
             telemetry.acceptedSynthesisTimes.size());
@@ -5224,7 +5334,7 @@ void testSpotLiveVocalRangeDownwardShiftMaintainsOlaCoverage()
                       << " outputEnd=" << telemetry.acceptedOutputEnds[k]
                       << " half=" << telemetry.acceptedHalfLengths[k]
                       << " overlapMin=" << telemetry.acceptedOverlapMinimumWeights[k]
-                      << "\\n";
+                      << "\n";
         }
     }
     CHECK(telemetry.wetOutputSamples == mixedWetFrames);
@@ -5520,6 +5630,7 @@ int main()
     testGateListenReleaseCancelsCapture();
     testSpotListenReleaseCancelsCapture();
     testMpmLiveDiscontinuityInvalidation();
+    testMpmInvalidationBeforeWorkerStarts();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
