@@ -5621,6 +5621,8 @@ void testSpotGrainSupportFractionValidation()
 
 int main()
 {
+    juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
     // The production tracker uses a 1536-sample window and 512-sample hop
     // at both supported rates. These tests cover the 45 Hz low-F0 boundary.
     RUN_TEST(testTone<rate441>(45.0f)); // Required lower tracking boundary at 44.1 kHz.
