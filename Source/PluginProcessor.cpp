@@ -18,11 +18,11 @@ void logStateCheckpoint(const char* label, const juce::ValueTree& tree)
         : (preset.isString() ? "string" : "non-string");
 
     std::cerr << "[STATE-DIAG] " << label
-              << " root=" << tree.getType().toString()
+              << " root=" << tree.getType().toString().toStdString()
               << " presetName.present=" << (hasPreset ? "true" : "false")
               << " presetName.type=" << presetType
-              << " presetName.value=" << (hasPreset ? preset.toString() : "<missing>")
-              << " stateVersion=" << tree.getProperty("stateVersion", -1).toString()
+              << " presetName.value=" << (hasPreset ? preset.toString().toStdString() : "<missing>")
+              << " stateVersion=" << tree.getProperty("stateVersion", -1).toString().toStdString()
               << " children=" << tree.getNumChildren()
               << std::endl;
 }
@@ -1454,9 +1454,9 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
         return;
 
-    std::cerr << "[STATE-DIAG] DECODED XML root=" << xml->getTagName()
+    std::cerr << "[STATE-DIAG] DECODED XML root=" << xml->getTagName().toStdString()
               << " presetName.present=" << (xml->hasAttribute("presetName") ? "true" : "false")
-              << " presetName.value=" << xml->getStringAttribute("presetName", "<missing>")
+              << " presetName.value=" << xml->getStringAttribute("presetName", "<missing>").toStdString()
               << " stateVersion=" << xml->getIntAttribute("stateVersion", -1)
               << " children=" << xml->getNumChildElements()
               << std::endl;

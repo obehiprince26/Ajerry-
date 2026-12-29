@@ -4789,7 +4789,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
                        - sourceReverbParameter->convertFrom0to1(1.0f / 3.0f)) < 0.01f);
 
     std::cerr << "[CI-TEST] SOURCE BEFORE SERIALIZE preset="
-              << source.parameters.state.getProperty("presetName").toString() << std::endl;
+              << source.parameters.state.getProperty("presetName").toString().toStdString() << std::endl;
     juce::MemoryBlock state;
     source.getStateInformation(state);
     CHECK(state.getSize() > 0);
@@ -4798,7 +4798,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     std::cerr << "[CI-TEST] BEFORE setStateInformation" << std::endl;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     std::cerr << "[CI-TEST] AFTER setStateInformation preset="
-              << restored.parameters.state.getProperty("presetName").toString() << std::endl;
+              << restored.parameters.state.getProperty("presetName").toString().toStdString() << std::endl;
     std::cerr << "[CI-TEST] IMMEDIATELY BEFORE PRESET ASSERTION preset="
               << restored.parameters.state.getProperty("presetName").toString() << std::endl;
     CHECK(restored.parameters.state.getProperty("presetName").toString() == "Vocal Clean v1");
@@ -4830,6 +4830,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     // Missing known parameters keep factory defaults; unknown IDs are ignored.
     auto partialTree = source.parameters.copyState();
     partialTree.setProperty("stateVersion", AJERRYAudioProcessor::currentStateVersion, nullptr);
+    partialTree.removeProperty("presetName", nullptr);
     for (int i = partialTree.getNumChildren() - 1; i >= 0; --i)
         if (partialTree.getChild(i).getProperty("id").toString() != AjerryParameters::spotAmount)
             partialTree.removeChild(i, nullptr);
@@ -4854,6 +4855,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     partialRestore.setStateInformation(partialBinary.getData(),
                                         static_cast<int>(partialBinary.getSize()));
     CHECK(partialRestore.parameters.state.getProperty("presetName").toString() == "---");
+    CHECK(!partialRestore.parameters.copyState()
+               .getChildWithProperty("id", "unknown.parameter").isValid());
     CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::spotAmount)->getValue()
                    - 0.42f) < 0.01f);
     CHECK(std::abs(partialRestore.parameters.getParameter(AjerryParameters::compRatio)->getValue()
