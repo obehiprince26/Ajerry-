@@ -3436,15 +3436,60 @@ void testSpotPsolaFormantEnvelope()
                                        const std::vector<double>& amps,
                                        double lowHz, double highHz) -> double
         {
+            std::size_t peakIndex = freqs.size();
             double bestAmp = -1.0;
-            double bestFreq = lowHz;
             for (std::size_t idx = 0; idx < freqs.size(); ++idx)
                 if (freqs[idx] >= lowHz && freqs[idx] <= highHz && amps[idx] > bestAmp)
                 {
                     bestAmp = amps[idx];
-                    bestFreq = freqs[idx];
+                    peakIndex = idx;
                 }
-            return bestFreq;
+
+            if (peakIndex == freqs.size())
+                return lowHz;
+
+            // The samples are harmonics, not a continuous spectrum. Estimate the
+            // underlying formant-envelope maximum from the peak and its neighbours.
+            // Fit a parabola to log(amplitude) against log(frequency), which also
+            // handles the non-uniform spacing after the logarithmic transform.
+            if (peakIndex == 0 || peakIndex + 1 >= freqs.size())
+                return freqs[peakIndex];
+
+            const std::size_t i0 = peakIndex - 1;
+            const std::size_t i1 = peakIndex;
+            const std::size_t i2 = peakIndex + 1;
+            if (freqs[i0] < lowHz || freqs[i2] > highHz
+                || freqs[i0] <= 0.0 || freqs[i1] <= 0.0 || freqs[i2] <= 0.0
+                || amps[i0] <= 0.0 || amps[i1] <= 0.0 || amps[i2] <= 0.0)
+                return freqs[peakIndex];
+
+            const double x0 = std::log(freqs[i0]);
+            const double x1 = std::log(freqs[i1]);
+            const double x2 = std::log(freqs[i2]);
+            const double y0 = std::log(amps[i0]);
+            const double y1 = std::log(amps[i1]);
+            const double y2 = std::log(amps[i2]);
+
+            const double d0 = (x0 - x1) * (x0 - x2);
+            const double d1 = (x1 - x0) * (x1 - x2);
+            const double d2 = (x2 - x0) * (x2 - x1);
+            if (std::abs(d0) < 1.0e-12 || std::abs(d1) < 1.0e-12
+                || std::abs(d2) < 1.0e-12)
+                return freqs[peakIndex];
+
+            const double a = y0 / d0 + y1 / d1 + y2 / d2;
+            const double b = -y0 * (x1 + x2) / d0
+                - y1 * (x0 + x2) / d1
+                - y2 * (x0 + x1) / d2;
+            if (!(a < -1.0e-12))
+                return freqs[peakIndex];
+
+            const double vertexLogHz = -b / (2.0 * a);
+            if (!std::isfinite(vertexLogHz)
+                || vertexLogHz < x0 || vertexLogHz > x2)
+                return freqs[peakIndex];
+
+            return std::exp(vertexLogHz);
         };
 
         const double srcF1 = findBandPeakHz(srcFreqs, srcAmps, 400.0, 1050.0);
