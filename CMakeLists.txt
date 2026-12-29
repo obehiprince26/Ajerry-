@@ -53,6 +53,9 @@ if(BUILD_TESTING)
     target_compile_features(AJERRY_DSP_Tests PRIVATE cxx_std_20)
     add_test(NAME AJERRY_DSP_Foundation COMMAND AJERRY_DSP_Tests)
     target_link_libraries(AJERRY_DSP_Tests PRIVATE AJERRY juce::juce_audio_basics juce::juce_audio_processors)
+    if(WIN32)
+        target_link_libraries(AJERRY_DSP_Tests PRIVATE dbghelp)
+    endif()
 endif()
 
 target_link_libraries(AJERRY
