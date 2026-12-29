@@ -4342,6 +4342,42 @@ void testMpmLiveDiscontinuityInvalidation()
     worker.resetSession();
 }
 
+void testMpmInvalidationBeforeWorkerStarts()
+{
+    using ajerry::dsp::MpmAnalysisWorker;
+    MpmAnalysisWorker worker;
+
+    const auto oldGeneration = worker.sessionGeneration();
+    const auto oldSequence = worker.pitchSequence();
+    worker.invalidateSession();
+
+    CHECK(worker.sessionGeneration() == oldGeneration + 1);
+    CHECK(worker.pitchSequence() == oldSequence);
+    CHECK(worker.pitchGeneration() != worker.sessionGeneration());
+
+    // Queue the first sample before starting the consumer. run() must not
+    // mistake the already-advanced generation for an established one.
+    CHECK(worker.push(0.0f, 0, 0));
+    worker.start();
+
+    bool workerPublishedReset = false;
+    for (int attempt = 0; attempt < 1000; ++attempt)
+    {
+        if (worker.pitchGeneration() == worker.sessionGeneration()
+            && (worker.pitchSequence() & 1u) == 0u)
+        {
+            workerPublishedReset = true;
+            break;
+        }
+        juce::Thread::sleep(1);
+    }
+
+    CHECK(workerPublishedReset);
+    CHECK(!worker.hasPitch());
+    CHECK(worker.pitchSamplePosition() == 0u);
+    worker.stop();
+}
+
 void testMpmWorkerGenerationAndOverflowProtocol()
 {
     using ajerry::dsp::MpmAnalysisWorker;
@@ -5594,6 +5630,7 @@ int main()
     testGateListenReleaseCancelsCapture();
     testSpotListenReleaseCancelsCapture();
     testMpmLiveDiscontinuityInvalidation();
+    testMpmInvalidationBeforeWorkerStarts();
     testMpmWorkerGenerationAndOverflowProtocol();
     testMpmWorkerCancellationGenerationAndOverflow();
     testMpmPitchFrameFreshness();
