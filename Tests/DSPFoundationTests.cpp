@@ -4392,7 +4392,8 @@ void testMpmWorkerCancellationGenerationAndOverflow()
 {
     using ajerry::dsp::MpmAnalysisWorker;
 
-    MpmAnalysisWorker worker;
+    auto workerStorage = std::make_unique<MpmAnalysisWorker>();
+    auto& worker = *workerStorage;
     const auto initialGeneration = worker.sessionGeneration();
 
     // Cancellation marker is accepted in FIFO order. Starting a new key
@@ -4440,7 +4441,8 @@ void testMpmWorkerCancellationGenerationAndOverflow()
 void testMpmLiveDiscontinuityInvalidation()
 {
     using ajerry::dsp::MpmAnalysisWorker;
-    MpmAnalysisWorker worker;
+    auto workerStorage = std::make_unique<MpmAnalysisWorker>();
+    auto& worker = *workerStorage;
     worker.start();
 
     const auto oldGeneration = worker.sessionGeneration();
@@ -4476,7 +4478,8 @@ void testMpmLiveDiscontinuityInvalidation()
 void testMpmInvalidationBeforeWorkerStarts()
 {
     using ajerry::dsp::MpmAnalysisWorker;
-    MpmAnalysisWorker worker;
+    auto workerStorage = std::make_unique<MpmAnalysisWorker>();
+    auto& worker = *workerStorage;
 
     const auto oldGeneration = worker.sessionGeneration();
     const auto oldSequence = worker.pitchSequence();
@@ -4512,7 +4515,8 @@ void testMpmInvalidationBeforeWorkerStarts()
 void testMpmWorkerGenerationAndOverflowProtocol()
 {
     using ajerry::dsp::MpmAnalysisWorker;
-    MpmAnalysisWorker worker;
+    auto workerStorage = std::make_unique<MpmAnalysisWorker>();
+    auto& worker = *workerStorage;
 
     const auto initialGeneration = worker.sessionGeneration();
     worker.beginKeyCapture(71);
@@ -4549,7 +4553,8 @@ void testMpmWorkerGenerationAndOverflowProtocol()
 
     // A fresh worker verifies that a complete end marker is consumed only
     // after all tagged samples, and publishes the matching capture session.
-    MpmAnalysisWorker orderedWorker;
+    auto orderedWorkerStorage = std::make_unique<MpmAnalysisWorker>();
+    auto& orderedWorker = *orderedWorkerStorage;
     orderedWorker.setSampleRate(rate441);
     orderedWorker.start();
     constexpr std::uint32_t completedSession = 81;
@@ -4935,6 +4940,31 @@ void testProcessorParameterAutomationAndStateRoundTrip()
     auto& restored = *restoredStorage;
     std::cerr << "[CI-TEST] BEFORE setStateInformation" << std::endl;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+
+    // Capture the exact serialized plain value and the APVTS value after
+    // replacement. This distinguishes XML decoding/tree restoration from
+    // parameter-adapter publication without changing the assertion.
+    if (const auto xml = juce::AudioProcessor::getXmlFromBinary(
+            state.getData(), static_cast<int>(state.getSize())))
+    {
+        const auto decoded = juce::ValueTree::fromXml(*xml);
+        const auto decodedSpot = decoded.getChildWithProperty("id", AjerryParameters::spotAmount);
+        const auto restoredSpot = restored.parameters.state.getChildWithProperty(
+            "id", AjerryParameters::spotAmount);
+        const auto* restoredSpotParameter = dynamic_cast<const juce::RangedAudioParameter*>(
+            restored.parameters.getParameter(AjerryParameters::spotAmount));
+        std::cerr << "[STATE-SPOT-DIAG] serializedPlain="
+                  << static_cast<double>(decodedSpot.getProperty("value", -999.0))
+                  << " restoredPlain="
+                  << static_cast<double>(restoredSpot.getProperty("value", -999.0))
+                  << " normalized="
+                  << (restoredSpotParameter != nullptr ? restoredSpotParameter->getValue() : -999.0f)
+                  << " rawAtomic="
+                  << (restored.spotAmountParameter != nullptr
+                      ? restored.spotAmountParameter->load(std::memory_order_relaxed) : -999.0f)
+                  << std::endl;
+    }
+
     std::cerr << "[CI-TEST] AFTER setStateInformation preset="
               << restored.parameters.state.getProperty("presetName").toString().toStdString() << std::endl;
     std::cerr << "[CI-TEST] IMMEDIATELY BEFORE PRESET ASSERTION preset="
