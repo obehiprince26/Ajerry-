@@ -35,6 +35,17 @@ public:
         if (!(sampleRate > 0.0))
             return 0;
 
+        // Compare in the input double domain before widening. The largest
+        // representable double below 2^64 / 60 is safely below the uint64
+        // sample-count limit, while the boundary value itself must be rejected.
+        // This avoids an extended-precision product rounding just below 2^64
+        // on platforms where long double has more precision than double.
+        constexpr double uint64Exclusive = 18446744073709551616.0;
+        constexpr double maximumSampleRateExclusive =
+            uint64Exclusive / static_cast<double>(captureSeconds);
+        if (sampleRate >= maximumSampleRateExclusive)
+            return 0;
+
         const long double rounded = static_cast<long double>(sampleRate)
             * static_cast<long double>(captureSeconds) + 0.5L;
         // Compare with the exclusive upper bound. On MSVC, long double
