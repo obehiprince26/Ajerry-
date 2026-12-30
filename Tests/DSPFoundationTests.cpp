@@ -4904,11 +4904,18 @@ void testProcessorParameterAutomationAndStateRoundTrip()
         0.44f, 0.82f, 0.57f, 0.31f, 0.68f, 0.38f, 0.69f,
         0.57f, 0.50f, 0.66f, 0.75f, 0.31f, 0.84f, 0.62f
     };
+    std::array<float, 19> acceptedStageParameterValues {};
     for (std::size_t i = 0; i < stageParameterIds.size(); ++i)
     {
         auto* parameter = source.parameters.getParameter(stageParameterIds[i]);
         CHECK(parameter != nullptr);
+        if (parameter == nullptr)
+            continue;
+
         parameter->setValueNotifyingHost(stageParameterValues[i]);
+        // Stepped parameters may snap the requested normalized value. The
+        // round-trip must compare against the value the parameter accepted.
+        acceptedStageParameterValues[i] = parameter->getValue();
     }
 
     source.parameters.state.setProperty("presetName", "Vocal Clean v1", nullptr);
@@ -4999,7 +5006,8 @@ void testProcessorParameterAutomationAndStateRoundTrip()
             : std::string("<missing>");
 
         std::cerr << "[STATE-STAGE-ROUNDTRIP] id=" << stageParameterIds[i]
-                  << " expectedNormalized=" << stageParameterValues[i]
+                  << " requestedNormalized=" << stageParameterValues[i]
+                  << " acceptedNormalized=" << acceptedStageParameterValues[i]
                   << " restoredNormalized=" << restoredNormalized
                   << " restoredPlainFromParameter=" << restoredPlain
                   << " restoredTreePlain=" << rawRestoredPlain
@@ -5007,7 +5015,7 @@ void testProcessorParameterAutomationAndStateRoundTrip()
                   << std::endl;
 
         CHECK(restoredParameter != nullptr);
-        CHECK(std::abs(restoredNormalized - stageParameterValues[i]) < 0.001f);
+        CHECK(std::abs(restoredNormalized - acceptedStageParameterValues[i]) < 0.001f);
     }
 
     const auto encodeTree = [](juce::ValueTree tree)
