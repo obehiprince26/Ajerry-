@@ -886,6 +886,113 @@ void testSpotAmountAppliesPitchStrengthOnly()
 }
 
 
+
+void testSpotSpeedControlsMeasuredPitchResponse()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr double sampleRate = 48000.0;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr float inputHz = 112.62f;
+    constexpr float amount = 100.0f;
+    constexpr int blockSize = 1;
+    constexpr int earlyStart = static_cast<int>(sampleRate * 0.250);
+    constexpr int earlyEnd = static_cast<int>(sampleRate * 0.350);
+    constexpr int lateStart = static_cast<int>(sampleRate * 1.500);
+    constexpr int lateEnd = static_cast<int>(sampleRate * 1.900);
+
+    struct Response
+    {
+        double earlyHz = 0.0;
+        double lateHz = 0.0;
+        int earlyCrossings = 0;
+        int lateCrossings = 0;
+    };
+
+    const auto measure = [&](const std::vector<float>& signal,
+                             const std::vector<std::uint8_t>& available,
+                             int begin, int end, int& crossings) noexcept
+    {
+        double first = 0.0;
+        double last = 0.0;
+        float previous = 0.0f;
+        crossings = 0;
+        for (int sample = begin; sample < end; ++sample)
+        {
+            if (available[static_cast<std::size_t>(sample)] == 0u)
+                continue;
+            const float current = signal[static_cast<std::size_t>(sample)];
+            if (previous <= 0.0f && current > 0.0f)
+            {
+                const double fraction = -static_cast<double>(previous)
+                    / static_cast<double>(current - previous);
+                const double crossing = static_cast<double>(sample - 1) + fraction;
+                if (crossings == 0)
+                    first = crossing;
+                last = crossing;
+                ++crossings;
+            }
+            previous = current;
+        }
+        return crossings >= 5
+            ? static_cast<double>(crossings - 1) * sampleRate / (last - first)
+            : 0.0;
+    };
+
+    const float targetCents = Engine::computeTargetCents(inputHz, 0, 0);
+    const double targetHz = static_cast<double>(inputHz)
+        * std::pow(2.0, static_cast<double>(targetCents) / 1200.0);
+    std::array<Response, 2> responses {};
+    const std::array<float, 2> speeds {{ 0.0f, 100.0f }};
+
+    for (std::size_t index = 0; index < speeds.size(); ++index)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakage(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWet;
+        telemetry.capturedDryLeakageWeight = &dryLeakage;
+        telemetry.capturedWetAvailable = &wetAvailable;
+        Access::attachTelemetry(engine, &telemetry);
+
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                amount, speeds[index], 0, 0, false);
+        }
+
+        auto& response = responses[index];
+        response.earlyHz = measure(pureWet, wetAvailable, earlyStart, earlyEnd,
+                                   response.earlyCrossings);
+        response.lateHz = measure(pureWet, wetAvailable, lateStart, lateEnd,
+                                  response.lateCrossings);
+        CHECK(response.earlyCrossings >= 5);
+        CHECK(response.lateCrossings >= 5);
+        CHECK(response.earlyHz > 0.0);
+        CHECK(response.lateHz > 0.0);
+        CHECK(std::abs(response.lateHz - targetHz) < 1.0);
+        CHECK(telemetry.capturedFrameCount == static_cast<std::size_t>(totalSamples));
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+    }
+
+    // Fast SPEED must audibly approach the target sooner than slow SPEED.
+    CHECK(std::abs(responses[1].earlyHz - targetHz) + 0.5
+          < std::abs(responses[0].earlyHz - targetHz));
+    std::cout << "SPOT SPEED RESPONSE: slow early=" << responses[0].earlyHz
+              << " Hz, fast early=" << responses[1].earlyHz
+              << " Hz, target=" << targetHz << " Hz\\n";
+}
+
 template <double sampleRate>
 void testSpotSchedulingEventMeasurements()
 {
@@ -5947,6 +6054,7 @@ int main()
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>());
     RUN_TEST(testSpotPsolaPitchConvergesToCMajorTargets());
     RUN_TEST(testSpotAmountAppliesPitchStrengthOnly());
+    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse());
     RUN_TEST(testSpotCatchUpSelectsSourceMarkAfterSkipping());
     RUN_TEST(testSpotMissedDeadlineForcesFreshPhaseAnchor());
     RUN_TEST(testSpotRepeatedMissedDeadlinesStayInReacquisition());
