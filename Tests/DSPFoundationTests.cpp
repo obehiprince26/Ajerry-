@@ -5025,8 +5025,7 @@ void testDetectedSpotKeyAndScaleLockTransfersMinorScale()
     lockParameter->setValueNotifyingHost(0.0f);
 
     // Simulate the completed MPM worker result A Minor (root index 9, scale index 1).
-    processor.spotCandidateKey.store(9, std::memory_order_relaxed);
-    processor.spotCandidateScale.store(1, std::memory_order_relaxed);
+    processor.spotCandidateKeyScale.store(21, std::memory_order_release);
     processor.spotCandidateKeyValid.store(true, std::memory_order_release);
 
     CHECK(processor.applyDetectedSpotKeyAndScale());
@@ -5038,7 +5037,7 @@ void testDetectedSpotKeyAndScaleLockTransfersMinorScale()
     keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(2.0f));
     scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(0.0f));
     lockParameter->setValueNotifyingHost(0.0f);
-    processor.spotCandidateScale.store(2, std::memory_order_relaxed);
+    processor.spotCandidateKeyScale.store(33, std::memory_order_release);
     CHECK(!processor.applyDetectedSpotKeyAndScale());
     CHECK(keyParameter->getIndex() == 2);
     CHECK(scaleParameter->getIndex() == 0);
