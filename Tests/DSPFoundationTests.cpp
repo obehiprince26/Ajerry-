@@ -810,15 +810,14 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
 }
 
 
+template <double sampleRate>
 void testSpotAmountAppliesPitchStrengthOnly()
 {
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
-    constexpr double sampleRate = 48000.0;
     constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
     constexpr int measurementStart = static_cast<int>(sampleRate * 1.0);
     constexpr float inputHz = 112.62f;
-    constexpr float targetHz = 110.0f;
     constexpr int blockSize = 1;
     const std::array<float, 3> amountValues {{ 25.0f, 50.0f, 75.0f }};
 
@@ -887,11 +886,11 @@ void testSpotAmountAppliesPitchStrengthOnly()
 
 
 
+template <double sampleRate>
 void testSpotSpeedControlsMeasuredPitchResponse()
 {
     using Engine = ajerry::dsp::SpotProEngine;
     using Access = ajerry::dsp::SpotProEngineTestAccess;
-    constexpr double sampleRate = 48000.0;
     constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
     constexpr float inputHz = 112.62f;
     constexpr float amount = 100.0f;
@@ -6095,8 +6094,10 @@ int main()
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>());
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>());
     RUN_TEST(testSpotPsolaPitchConvergesToCMajorTargets());
-    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly());
-    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse());
+    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly<rate441>());
+    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly<rate48>());
+    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse<rate441>());
+    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse<rate48>());
     RUN_TEST(testSpotCatchUpSelectsSourceMarkAfterSkipping());
     RUN_TEST(testSpotMissedDeadlineForcesFreshPhaseAnchor());
     RUN_TEST(testSpotRepeatedMissedDeadlinesStayInReacquisition());
