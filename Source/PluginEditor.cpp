@@ -342,31 +342,13 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     spotLockButton.setTooltip("Transfer the detected key and scale into the SPOT KEY and SCALE selections");
     spotLockButton.onClick = [this]
     {
-        if (!audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire))
-            return;
-        const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
-        const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);
-        if (candidateKey < 0 || candidateKey > 11 || candidateScale < 0 || candidateScale > 1)
-            return;
-        auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
-            audioProcessor.parameters.getParameter(AjerryParameters::spotKey));
-        auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
-            audioProcessor.parameters.getParameter(AjerryParameters::spotScale));
-        auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock);
-        if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
-            return;
-
-        // Publish both musical constraints before setting the lock flag. The
-        // audio thread therefore cannot observe a newly locked root with the
-        // previous scale. Keep the manual-edit callbacks suppressed throughout.
+        // The processor owns the validated transfer so it can be regression-tested
+        // independently of the visual editor. Keep manual-edit callbacks suppressed.
         isProgrammaticSpotKeyUpdate_ = true;
-        keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(
-            static_cast<float>(candidateKey)));
-        scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(
-            static_cast<float>(candidateScale)));
-        lockParameter->setValueNotifyingHost(1.0f);
+        const bool applied = audioProcessor.applyDetectedSpotKeyAndScale();
         isProgrammaticSpotKeyUpdate_ = false;
-        spotLockButton.setToggleState(true, juce::dontSendNotification);
+        if (applied)
+            spotLockButton.setToggleState(true, juce::dontSendNotification);
     };
     addAndMakeVisible(spotLockButton);
     spotLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
