@@ -219,7 +219,7 @@ public:
         candidateKeyScale_.store(-1, std::memory_order_release);
         keyConfidence_.store(0.0f, std::memory_order_relaxed);
         hasKeyCandidate_.store(false, std::memory_order_release);
-        candidateCaptureSession_.store(0, std::memory_order_relaxed);
+        candidateCaptureSession_.store(0, std::memory_order_release);
         candidateGeneration_.store(0, std::memory_order_release);
     }
 
@@ -467,7 +467,7 @@ private:
         candidateKeyScale_.store(candidate.valid ? candidate.key + 12 * candidate.scale : -1,
                                   std::memory_order_release);
         keyConfidence_.store(candidate.confidence, std::memory_order_relaxed);
-        candidateCaptureSession_.store(frameSession, std::memory_order_relaxed);
+        candidateCaptureSession_.store(frameSession, std::memory_order_release);
         candidateGeneration_.store(frameGeneration, std::memory_order_release);
         hasKeyCandidate_.store(candidate.valid, std::memory_order_release);
     }
