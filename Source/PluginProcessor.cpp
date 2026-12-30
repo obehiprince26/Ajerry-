@@ -79,6 +79,32 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
         }
 }
 
+bool AJERRYAudioProcessor::applyDetectedSpotKeyAndScale()
+{
+    if (!spotCandidateKeyValid.load(std::memory_order_acquire))
+        return false;
+
+    const int candidateKey = spotCandidateKey.load(std::memory_order_relaxed);
+    const int candidateScale = spotCandidateScale.load(std::memory_order_relaxed);
+    if (candidateKey < 0 || candidateKey > 11 || candidateScale < 0 || candidateScale > 1)
+        return false;
+
+    auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        parameters.getParameter(AjerryParameters::spotKey));
+    auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        parameters.getParameter(AjerryParameters::spotScale));
+    auto* lockParameter = parameters.getParameter(AjerryParameters::spotLock);
+    if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
+        return false;
+
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(
+        static_cast<float>(candidateKey)));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(
+        static_cast<float>(candidateScale)));
+    lockParameter->setValueNotifyingHost(1.0f);
+    return true;
+}
+
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
