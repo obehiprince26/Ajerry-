@@ -843,9 +843,11 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // The worker owns chroma scoring. Accept a candidate only if its capture
     // session and generation still match the current LISTEN epoch.
     const auto candidateGenerationBefore = mpmWorker.sessionGeneration();
-    const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
+    // Read the capture session first: its acquire pairs with the worker's
+    // release publication after the packed root/scale value is written.
     const auto candidateSession = mpmWorker.candidateCaptureSession();
     const int candidateKeyScale = mpmWorker.candidateKeyScale();
+    const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
     const float candidateConfidence = mpmWorker.keyConfidence();
     const bool workerHasCandidate = mpmWorker.hasKeyCandidate();
     const auto candidateGenerationAfter = mpmWorker.sessionGeneration();
