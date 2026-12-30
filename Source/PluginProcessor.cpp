@@ -366,8 +366,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCaptureInProgress = false;
         spotCaptureSubmitted = false;
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
 
@@ -718,8 +717,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         if (spotCaptureSession == 0)
             ++spotCaptureSession;
         mpmWorker.beginKeyCapture(spotCaptureSession);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotSamplesCaptured = 0;
@@ -744,8 +742,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         mpmWorker.finishCapture(spotCaptureSession, false);
         spotCaptureInProgress = false;
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
@@ -792,8 +789,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCaptureInProgress = false;
         spotCaptureSubmitted = false;
         spotListenEnabled.store(false, std::memory_order_release);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
@@ -808,8 +804,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             {
                 spotCaptureInProgress = false;
                 spotListenEnabled.store(false, std::memory_order_release);
-                spotCandidateKey.store(-1, std::memory_order_relaxed);
-                spotCandidateScale.store(0, std::memory_order_relaxed);
+                spotCandidateKeyScale.store(-1, std::memory_order_release);
                 spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
                 spotCandidateKeyValid.store(false, std::memory_order_release);
                 spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
