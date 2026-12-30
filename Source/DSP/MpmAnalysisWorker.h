@@ -187,8 +187,8 @@ public:
     }
     void setSampleRate(double rate) noexcept { sampleRate_.store(rate, std::memory_order_relaxed); }
 
-    int candidateKey() const noexcept { return candidateKey_.load(std::memory_order_relaxed); }
-    int candidateScale() const noexcept { return candidateScale_.load(std::memory_order_relaxed); }
+    // Publish root and scale together so readers cannot combine different worker updates.
+    int candidateKeyScale() const noexcept { return candidateKeyScale_.load(std::memory_order_acquire); }
     float keyConfidence() const noexcept { return keyConfidence_.load(std::memory_order_relaxed); }
     bool hasKeyCandidate() const noexcept { return hasKeyCandidate_.load(std::memory_order_acquire); }
     std::uint32_t candidateCaptureSession() const noexcept
@@ -216,8 +216,7 @@ public:
 
     void clearKeyCandidate() noexcept
     {
-        candidateKey_.store(-1, std::memory_order_relaxed);
-        candidateScale_.store(0, std::memory_order_relaxed);
+        candidateKeyScale_.store(-1, std::memory_order_release);
         keyConfidence_.store(0.0f, std::memory_order_relaxed);
         hasKeyCandidate_.store(false, std::memory_order_release);
         candidateCaptureSession_.store(0, std::memory_order_relaxed);
@@ -465,8 +464,8 @@ private:
         if (activeCaptureSession_.load(std::memory_order_acquire) != frameSession
             || sessionGeneration_.load(std::memory_order_acquire) != frameGeneration)
             return;
-        candidateKey_.store(candidate.key, std::memory_order_relaxed);
-        candidateScale_.store(candidate.scale, std::memory_order_relaxed);
+        candidateKeyScale_.store(candidate.valid ? candidate.key + 12 * candidate.scale : -1,
+                                  std::memory_order_release);
         keyConfidence_.store(candidate.confidence, std::memory_order_relaxed);
         candidateCaptureSession_.store(frameSession, std::memory_order_relaxed);
         candidateGeneration_.store(frameGeneration, std::memory_order_release);
@@ -674,8 +673,7 @@ private:
     std::atomic<std::uint64_t> maximumQueueLagSamples_ { 0 };
     std::atomic<std::uint32_t> pitchGeneration_ { 0 };
     std::atomic<std::uint64_t> pitchSequence_ { 0 };
-    std::atomic<int> candidateKey_ { -1 };
-    std::atomic<int> candidateScale_ { 0 };
+    std::atomic<int> candidateKeyScale_ { -1 };
     std::atomic<float> keyConfidence_ { 0.0f };
     std::atomic<bool> hasKeyCandidate_ { false };
     std::atomic<std::uint32_t> candidateCaptureSession_ { 0 };
