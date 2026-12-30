@@ -58,11 +58,13 @@ jobs:
             '+    // dontSendNotification path; the explicit guard protects our own key transfer.'
             '+    spotChoices[0]->onChange = [this] { clearSpotLockOnManualEdit(); };'
             '+    spotChoices[1]->onChange = [this] { clearSpotLockOnManualEdit(); };'
+            '+'
             '+                    audioProcessor.parameters.state.setProperty("presetName", currentPresetName, nullptr);'
             '+void AJERRYAudioProcessorEditor::clearSpotLockOnManualEdit()'
             '+{'
             '+    if (isProgrammaticSpotKeyUpdate_)'
             '+        return;'
+            '+'
             '+    if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))'
             '+    {'
             '+        if (lockParameter->getValue() >= 0.5f)'
@@ -73,6 +75,7 @@ jobs:
             '+        }'
             '+    }'
             '+}'
+            '+'
             '+    // Preset state can also change through host state restoration or automation.'
             '+    // Update the existing footer label only when its stored name actually changes.'
             '+    const juce::String latestPresetName = audioProcessor.parameters.state'
@@ -82,6 +85,7 @@ jobs:
             '+        currentPresetName = latestPresetName;'
             '+        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");'
             '+    }'
+            '+'
           )
           if ($editorChanged.Count -ne $expectedEditor.Count) {
             throw "PluginEditor.cpp contains an unapproved change outside the behavior-only allowlist."
