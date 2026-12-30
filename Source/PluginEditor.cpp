@@ -339,24 +339,34 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     spotLockButton.setColour(juce::TextButton::buttonOnColourId, blue);
     spotLockButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     spotLockButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    spotLockButton.setTooltip("Transfer the valid detected key into the SPOT KEY selection");
+    spotLockButton.setTooltip("Transfer the detected key and scale into the SPOT KEY and SCALE selections");
     spotLockButton.onClick = [this]
     {
         if (!audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire))
             return;
         const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
-        if (candidateKey < 0 || candidateKey > 11)
+        const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);
+        if (candidateKey < 0 || candidateKey > 11 || candidateScale < 0 || candidateScale > 1)
             return;
-        if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
-                audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
-        {
-            isProgrammaticSpotKeyUpdate_ = true;
-            keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(static_cast<float>(candidateKey)));
-            if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
-                lockParameter->setValueNotifyingHost(1.0f);
-            isProgrammaticSpotKeyUpdate_ = false;
-            spotLockButton.setToggleState(true, juce::dontSendNotification);
-        }
+        auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::spotKey));
+        auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
+            audioProcessor.parameters.getParameter(AjerryParameters::spotScale));
+        auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock);
+        if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
+            return;
+
+        // Publish both musical constraints before setting the lock flag. The
+        // audio thread therefore cannot observe a newly locked root with the
+        // previous scale. Keep the manual-edit callbacks suppressed throughout.
+        isProgrammaticSpotKeyUpdate_ = true;
+        keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(
+            static_cast<float>(candidateKey)));
+        scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(
+            static_cast<float>(candidateScale)));
+        lockParameter->setValueNotifyingHost(1.0f);
+        isProgrammaticSpotKeyUpdate_ = false;
+        spotLockButton.setToggleState(true, juce::dontSendNotification);
     };
     addAndMakeVisible(spotLockButton);
     spotLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
