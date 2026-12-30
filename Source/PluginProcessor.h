@@ -39,6 +39,10 @@ public:
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
+    // Apply a validated MPM key-and-scale candidate from the message thread.
+    // Returns false without changing parameters when the candidate is invalid.
+    bool applyDetectedSpotKeyAndScale();
+
     void getStateInformation(juce::MemoryBlock& destinationData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
