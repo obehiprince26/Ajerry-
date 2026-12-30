@@ -97,6 +97,9 @@ bool AJERRYAudioProcessor::applyDetectedSpotKeyAndScale()
     if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
         return false;
 
+    // Drop the lock before changing either constraint. This also makes a
+    // repeated transfer safe when a previous key was already locked.
+    lockParameter->setValueNotifyingHost(0.0f);
     keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(
         static_cast<float>(candidateKey)));
     scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(
