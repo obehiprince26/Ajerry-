@@ -810,6 +810,82 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
 }
 
 
+void testSpotAmountAppliesPitchStrengthOnly()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr double sampleRate = 48000.0;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr int measurementStart = static_cast<int>(sampleRate * 1.0);
+    constexpr float inputHz = 112.62f;
+    constexpr float targetHz = 110.0f;
+    constexpr int blockSize = 1;
+    const std::array<float, 3> amountValues {{ 25.0f, 50.0f, 75.0f }};
+
+    const float fullCorrectionCents = Engine::computeTargetCents(inputHz, 0, 0);
+    for (const float amount : amountValues)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakage(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWet;
+        telemetry.capturedDryLeakageWeight = &dryLeakage;
+        telemetry.capturedWetAvailable = &wetAvailable;
+        Access::attachTelemetry(engine, &telemetry);
+
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        float previous = 0.0f;
+        double firstCrossing = 0.0;
+        double lastCrossing = 0.0;
+        int crossings = 0;
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            const float input = 0.5f * std::sin(static_cast<float>(phase));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            block.setSample(0, 0, input);
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                amount, 100.0f, 0, 0, false);
+
+            if (sample >= measurementStart && wetAvailable[static_cast<std::size_t>(sample)] != 0u)
+            {
+                // AMOUNT must control pitch displacement, not leave a second
+                // dry fundamental mixed into an otherwise corrected wet signal.
+                CHECK(dryLeakage[static_cast<std::size_t>(sample)] < 0.001f);
+                const float wet = pureWet[static_cast<std::size_t>(sample)];
+                if (previous <= 0.0f && wet > 0.0f)
+                {
+                    const double fraction = -static_cast<double>(previous)
+                        / static_cast<double>(wet - previous);
+                    const double crossing = static_cast<double>(sample - 1) + fraction;
+                    if (crossings == 0)
+                        firstCrossing = crossing;
+                    lastCrossing = crossing;
+                    ++crossings;
+                }
+                previous = wet;
+            }
+        }
+
+        const double measuredHz = crossings >= 11
+            ? static_cast<double>(crossings - 1) * sampleRate / (lastCrossing - firstCrossing)
+            : 0.0;
+        const double expectedHz = static_cast<double>(inputHz)
+            * std::pow(2.0, static_cast<double>(fullCorrectionCents * (amount * 0.01f)) / 1200.0);
+        CHECK(crossings >= 11);
+        CHECK(std::abs(measuredHz - expectedHz) < 1.0);
+        CHECK(telemetry.capturedFrameCount == static_cast<std::size_t>(totalSamples));
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+    }
+}
+
+
 template <double sampleRate>
 void testSpotSchedulingEventMeasurements()
 {
@@ -5870,6 +5946,7 @@ int main()
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>());
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>());
     RUN_TEST(testSpotPsolaPitchConvergesToCMajorTargets());
+    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly());
     RUN_TEST(testSpotCatchUpSelectsSourceMarkAfterSkipping());
     RUN_TEST(testSpotMissedDeadlineForcesFreshPhaseAnchor());
     RUN_TEST(testSpotRepeatedMissedDeadlinesStayInReacquisition());
