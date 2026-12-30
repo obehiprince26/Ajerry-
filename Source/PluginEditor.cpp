@@ -744,7 +744,9 @@ void AJERRYAudioProcessorEditor::timerCallback()
     // candidate for the current capture generation. Keep the visible control
     // state synchronized with asynchronous analysis and session cancellation.
     const bool validKeyCandidate = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);
+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale % 12 : -1;
     spotLockButton.setEnabled(validKeyCandidate && candidateKey >= 0 && candidateKey < 12);
 
     // The master reference keeps the LISTEN label and red circular control unchanged.
