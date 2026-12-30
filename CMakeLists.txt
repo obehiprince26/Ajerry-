@@ -15,6 +15,10 @@ if(AJERRY_BUILD_AAX)
 endif()
 
 # JUCE is expected as a sibling directory at the repository root.
+if(AJERRY_BUILD_AAX)
+    include(cmake/AjerryJuceAaxCompatibility.cmake)
+endif()
+
 add_subdirectory(JUCE)
 
 juce_add_plugin(AJERRY
@@ -25,6 +29,7 @@ juce_add_plugin(AJERRY
     FORMATS ${AJERRY_PLUGIN_FORMATS}
     PRODUCT_NAME "AJERRY Channel Strip"
     DESCRIPTION "AJERRY eight-stage vocal channel strip"
+    AAX_CATEGORY EQ Dynamics PitchShift Reverb Delay
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
