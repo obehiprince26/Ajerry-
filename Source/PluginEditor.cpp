@@ -1253,8 +1253,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     // Display only a key candidate derived from valid MPM pitch-class evidence.
     static const juce::String keyNames[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     const bool keyValid = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
-    const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);
+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);
+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale % 12 : -1;
+    const int candidateScale = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale / 12 : 0;
     const juce::String keyText = keyValid && candidateKey >= 0 && candidateKey < 12
         ? "KEY: " + keyNames[candidateKey] + (candidateScale == 1 ? " Minor" : " Major")
         : "KEY: --";
