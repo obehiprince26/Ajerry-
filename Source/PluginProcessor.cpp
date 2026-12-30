@@ -4,7 +4,9 @@
 #include "DSP/StereoAnalysis.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 
@@ -1516,11 +1518,37 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
             continue;
 
         const auto rawValue = incoming.getProperty("value");
-        const bool numeric = rawValue.isInt() || rawValue.isInt64() || rawValue.isDouble();
+
+        double value = 0.0;
+        bool numeric = false;
+
+        if (rawValue.isInt() || rawValue.isInt64() || rawValue.isDouble())
+        {
+            value = static_cast<double>(rawValue);
+            numeric = true;
+        }
+        else if (rawValue.isString())
+        {
+            const auto text = rawValue.toString().trim();
+
+            if (text.isNotEmpty())
+            {
+                const auto* begin = text.toRawUTF8();
+                char* end = nullptr;
+
+                errno = 0;
+                value = std::strtod(begin, &end);
+
+                numeric = end != begin
+                    && end != nullptr
+                    && *end == '\0'
+                    && errno != ERANGE
+                    && std::isfinite(value);
+            }
+        }
+
         if (!numeric)
             continue;
-
-        const double value = static_cast<double>(rawValue);
         if (!std::isfinite(value)
             || value > static_cast<double>(std::numeric_limits<float>::max())
             || value < static_cast<double>(std::numeric_limits<float>::lowest()))
