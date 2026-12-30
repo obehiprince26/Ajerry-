@@ -5003,6 +5003,48 @@ void testGateListenReleaseCancelsCapture()
     CHECK(std::abs(processor.gateNoiseFloorDb.load(std::memory_order_acquire) + 120.0f) < 0.001f);
 }
 
+void testDetectedSpotKeyAndScaleLockTransfersMinorScale()
+{
+    auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& processor = *processorStorage;
+
+    auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        processor.parameters.getParameter(AjerryParameters::spotKey));
+    auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        processor.parameters.getParameter(AjerryParameters::spotScale));
+    auto* lockParameter = processor.parameters.getParameter(AjerryParameters::spotLock);
+    CHECK(keyParameter != nullptr);
+    CHECK(scaleParameter != nullptr);
+    CHECK(lockParameter != nullptr);
+    if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
+        return;
+
+    // Begin with a deliberately different manual selection: C Major.
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(0.0f));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(0.0f));
+    lockParameter->setValueNotifyingHost(0.0f);
+
+    // Simulate the completed MPM worker result A Minor (root index 9, scale index 1).
+    processor.spotCandidateKey.store(9, std::memory_order_relaxed);
+    processor.spotCandidateScale.store(1, std::memory_order_relaxed);
+    processor.spotCandidateKeyValid.store(true, std::memory_order_release);
+
+    CHECK(processor.applyDetectedSpotKeyAndScale());
+    CHECK(keyParameter->getIndex() == 9);
+    CHECK(scaleParameter->getIndex() == 1);
+    CHECK(lockParameter->getValue() > 0.5f);
+
+    // Invalid candidates must not partially change either choice or set the lock.
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(2.0f));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(0.0f));
+    lockParameter->setValueNotifyingHost(0.0f);
+    processor.spotCandidateScale.store(2, std::memory_order_relaxed);
+    CHECK(!processor.applyDetectedSpotKeyAndScale());
+    CHECK(keyParameter->getIndex() == 2);
+    CHECK(scaleParameter->getIndex() == 0);
+    CHECK(lockParameter->getValue() < 0.5f);
+}
+
 void testSpotListenReleaseCancelsCapture()
 {
     auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
@@ -6010,6 +6052,7 @@ int main()
     RUN_TEST(testThreeFrameMedianAndLegitimateOctaveTransitions());
     RUN_TEST(testRejectsWrongWindowSize());
     RUN_TEST(testSpotScaleQuantization());
+    RUN_TEST(testDetectedSpotKeyAndScaleLockTransfersMinorScale());
     RUN_TEST(testSpotGrainValidator());
     RUN_TEST(testSpotGrainSupportFractionValidation());
     RUN_TEST(testSpotFractionalTapBoundaries());
