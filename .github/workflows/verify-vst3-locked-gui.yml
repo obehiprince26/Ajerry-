@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/spot-autotune-quality-audit-20261230
   workflow_dispatch:
 
 permissions:
