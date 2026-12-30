@@ -84,10 +84,11 @@ bool AJERRYAudioProcessor::applyDetectedSpotKeyAndScale()
     if (!spotCandidateKeyValid.load(std::memory_order_acquire))
         return false;
 
-    const int candidateKey = spotCandidateKey.load(std::memory_order_relaxed);
-    const int candidateScale = spotCandidateScale.load(std::memory_order_relaxed);
-    if (candidateKey < 0 || candidateKey > 11 || candidateScale < 0 || candidateScale > 1)
+    const int candidateKeyScale = spotCandidateKeyScale.load(std::memory_order_acquire);
+    if (candidateKeyScale < 0 || candidateKeyScale >= 24)
         return false;
+    const int candidateKey = candidateKeyScale % 12;
+    const int candidateScale = candidateKeyScale / 12;
 
     auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
         parameters.getParameter(AjerryParameters::spotKey));
@@ -247,8 +248,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     spotCaptureSubmitted = false;
     hasCompletedSpotAnalysis = false;
     mpmWorker.clearKeyCandidate();
-    spotCandidateKey.store(-1, std::memory_order_relaxed);
-    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotCandidateKeyScale.store(-1, std::memory_order_release);
     spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(false, std::memory_order_relaxed);
 }
@@ -270,8 +270,7 @@ void AJERRYAudioProcessor::releaseResources()
     beatConfidence.store(0.0f, std::memory_order_release);
     spotPitchHz.store(0.0f, std::memory_order_release);
     spotPitchClarity.store(0.0f, std::memory_order_release);
-    spotCandidateKey.store(-1, std::memory_order_relaxed);
-    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotCandidateKeyScale.store(-1, std::memory_order_release);
     spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(false, std::memory_order_release);
     gateWorker.stop();
@@ -846,18 +845,17 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const auto candidateGenerationBefore = mpmWorker.sessionGeneration();
     const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
     const auto candidateSession = mpmWorker.candidateCaptureSession();
-    const int candidateKey = mpmWorker.candidateKey();
-    const int candidateScale = mpmWorker.candidateScale();
+    const int candidateKeyScale = mpmWorker.candidateKeyScale();
     const float candidateConfidence = mpmWorker.keyConfidence();
     const bool workerHasCandidate = mpmWorker.hasKeyCandidate();
     const auto candidateGenerationAfter = mpmWorker.sessionGeneration();
     const bool candidateEpochCurrent = ajerry::dsp::isAnalysisGenerationCurrent(
         candidateGenerationBefore, publishedCandidateGeneration, candidateGenerationAfter);
     const bool candidateBelongsToCapture = candidateSession == spotCaptureSession;
-    spotCandidateKey.store(candidateEpochCurrent && candidateBelongsToCapture
-                                ? candidateKey : -1, std::memory_order_relaxed);
-    spotCandidateScale.store(candidateEpochCurrent && candidateBelongsToCapture
-                                  ? candidateScale : 0, std::memory_order_relaxed);
+    const bool candidateSnapshotValid = candidateEpochCurrent && candidateBelongsToCapture
+        && candidateKeyScale >= 0 && candidateKeyScale < 24;
+    spotCandidateKeyScale.store(candidateSnapshotValid ? candidateKeyScale : -1,
+                                 std::memory_order_release);
     spotKeyConfidence.store(candidateEpochCurrent && candidateBelongsToCapture
                                 ? candidateConfidence : 0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(candidateEpochCurrent && candidateBelongsToCapture
