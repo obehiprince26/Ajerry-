@@ -15,6 +15,7 @@ if(AJERRY_BUILD_AAX)
 endif()
 
 # JUCE is expected as a sibling directory at the repository root.
+# Patch only the pinned JUCE AAX wrapper; VST3/Standalone builds remain untouched.
 if(AJERRY_BUILD_AAX)
     include(cmake/AjerryJuceAaxCompatibility.cmake)
 endif()
