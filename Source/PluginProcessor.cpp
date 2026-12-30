@@ -1487,11 +1487,18 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         {
             const auto incomingDiagnostic = sourceState.getChildWithProperty("id", id);
             const auto rawDiagnostic = incomingDiagnostic.getProperty("value");
+            const char* sourceValueType =
+                rawDiagnostic.isInt() ? "int" :
+                rawDiagnostic.isInt64() ? "int64" :
+                rawDiagnostic.isDouble() ? "double" :
+                rawDiagnostic.isString() ? "string" :
+                "other";
+
             std::cerr << "[STATE-SPOT-LOOP] destinationId=" << id.toStdString()
                       << " parameterFound=" << (parameter != nullptr ? "true" : "false")
                       << " sourceChildFound=" << (incomingDiagnostic.isValid() ? "true" : "false")
-                      << " sourceValueType=" << rawDiagnostic.getType()
-                      << " sourceValue=" << static_cast<double>(rawDiagnostic)
+                      << " sourceValueType=" << sourceValueType
+                      << " sourceValue=" << rawDiagnostic.toString().toStdString()
                       << std::endl;
         }
         if (parameter == nullptr)
