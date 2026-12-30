@@ -1028,10 +1028,12 @@ private:
         }
 
         // Epochs are positive-going zero crossings, not waveform crests.
-        // Search directly in the predicted epoch window so asymmetric glottal
-        // pulses do not depend on a guessed crest phase. Rank crossings by the
-        // energy of their following positive lobe, with timing preference when
-        // tracking has an established phase anchor.
+        // Score only the positive lobe that begins at each crossing. Looking
+        // ahead across 0.85 periods lets an early, weak harmonic crossing claim
+        // the peak of a later, stronger lobe; that moves the selected phase
+        // between different sub-cycle crossings and breaks the F0 interval lock
+        // on harmonic-rich vocal spectra. Stop at the first non-positive sample
+        // so every crossing is judged by its own lobe, never a later one.
         const auto maxLobeLookahead = static_cast<std::int64_t>(
             std::ceil(0.85 * boundedPeriod));
         const double invTwoSigmaSq = 0.5 / (trackingSigma * trackingSigma);
@@ -1051,17 +1053,18 @@ private:
             const double candidate = static_cast<double>(index - 1)
                 + std::clamp(-previous / denominator, 0.0, 1.0);
             const auto lobeEnd = std::min(causalRightLimit, index + maxLobeLookahead);
-            double lobePeak = current;
-            for (auto scan = index + 1; scan <= lobeEnd; ++scan)
+            double lobeEnergy = 0.0;
+            for (auto scan = index; scan <= lobeEnd; ++scan)
             {
                 const double value = static_cast<double>(readMonoAt(scan));
-                if (std::isfinite(value))
-                    lobePeak = std::max(lobePeak, value);
+                if (!std::isfinite(value) || value <= 0.0)
+                    break;
+                lobeEnergy += value * value;
             }
-            if (!(lobePeak > 1.0e-5))
+            if (!(lobeEnergy > 1.0e-10))
                 continue;
 
-            double score = lobePeak * lobePeak;
+            double score = lobeEnergy;
             if (useTimingWeight)
             {
                 const double delta = candidate - expected;
