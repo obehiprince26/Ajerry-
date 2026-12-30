@@ -39,6 +39,10 @@ public:
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
+    // Apply a validated MPM key-and-scale candidate from the message thread.
+    // Returns false without changing parameters when the candidate is invalid.
+    bool applyDetectedSpotKeyAndScale();
+
     void getStateInformation(juce::MemoryBlock& destinationData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
@@ -105,8 +109,8 @@ public:
     std::atomic<bool> spotAnalysisLocked { false };
     std::atomic<float> spotPitchHz { 0.0f };
     std::atomic<float> spotPitchClarity { 0.0f };
-    std::atomic<int> spotCandidateKey { -1 };
-    std::atomic<int> spotCandidateScale { 0 }; // 0=Major, 1=Minor
+    // Packed as key index + 12 * scale index; -1 means no valid candidate.
+    std::atomic<int> spotCandidateKeyScale { -1 };
     std::atomic<float> spotKeyConfidence { 0.0f };
     std::atomic<bool> spotCandidateKeyValid { false };
     std::uint64_t spotSamplesCaptured = 0;

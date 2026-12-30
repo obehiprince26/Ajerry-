@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/spot-autotune-quality-audit-20261230
   workflow_dispatch:
 
 permissions:
@@ -32,8 +33,26 @@ jobs:
           })
           $expectedEditor = @(
             '+    currentPresetName = audioProcessor.parameters.state.getProperty("presetName", "---").toString();'
-            '+            isProgrammaticSpotKeyUpdate_ = true;'
-            '+            isProgrammaticSpotKeyUpdate_ = false;'
+            '-    spotLockButton.setTooltip("Transfer the valid detected key into the SPOT KEY selection");'
+            '+    spotLockButton.setTooltip("Transfer the detected key and scale into the SPOT KEY and SCALE selections");'
+            '-        if (!audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire))'
+            '-            return;'
+            '-        const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);'
+            '-        if (candidateKey < 0 || candidateKey > 11)'
+            '-            return;'
+            '-        if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>('
+            '-                audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))'
+            '-        {'
+            '-            keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(static_cast<float>(candidateKey)));'
+            '-            if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))'
+            '-                lockParameter->setValueNotifyingHost(1.0f);'
+            '+        // The processor owns the validated transfer so it can be regression-tested'
+            '+        // independently of the visual editor. Keep manual-edit callbacks suppressed.'
+            '+        isProgrammaticSpotKeyUpdate_ = true;'
+            '+        const bool applied = audioProcessor.applyDetectedSpotKeyAndScale();'
+            '+        isProgrammaticSpotKeyUpdate_ = false;'
+            '+        if (applied)'
+            '-        }'
             '+    // User edits to either musical constraint invalidate the previously locked key.'
             '+    // Attachment-driven/programmatic synchronization is suppressed by JUCE''s'
             '+    // dontSendNotification path; the explicit guard protects our own key transfer.'
@@ -57,6 +76,10 @@ jobs:
             '+    }'
             '+}'
             '+'
+            '-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);'
+            '+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);'
+            '+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24'
+            '+        ? candidateKeyScale % 12 : -1;'
             '+    // Preset state can also change through host state restoration or automation.'
             '+    // Update the existing footer label only when its stored name actually changes.'
             '+    const juce::String latestPresetName = audioProcessor.parameters.state'
@@ -67,6 +90,13 @@ jobs:
             '+        presetSelectButton.setButtonText("[PRESET 1: " + currentPresetName + "]");'
             '+    }'
             '+'
+            '-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);'
+            '-    const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);'
+            '+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);'
+            '+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24'
+            '+        ? candidateKeyScale % 12 : -1;'
+            '+    const int candidateScale = candidateKeyScale >= 0 && candidateKeyScale < 24'
+            '+        ? candidateKeyScale / 12 : 0;'
           )
           if ($editorChanged.Count -ne $expectedEditor.Count) {
             throw "PluginEditor.cpp contains an unapproved change outside the behavior-only allowlist."

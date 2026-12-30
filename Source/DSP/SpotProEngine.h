@@ -630,7 +630,11 @@ public:
 
                 if (ch < channels)
                 {
-                    const float mix = amount * active * voicedMix * wetAvailability;
+                    // AMOUNT scales the requested pitch displacement above. Once a
+                    // corrected wet signal is available, blend it at full level;
+                    // applying AMOUNT here as well would double-attenuate the
+                    // correction and mix two competing fundamentals.
+                    const float mix = active * voicedMix * wetAvailability;
                     if (ch == 0 && telemetry_ != nullptr)
                     {
                         if (hasWet && mix > 0.001f)

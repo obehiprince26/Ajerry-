@@ -339,24 +339,16 @@ AJERRYAudioProcessorEditor::AJERRYAudioProcessorEditor(AJERRYAudioProcessor& pro
     spotLockButton.setColour(juce::TextButton::buttonOnColourId, blue);
     spotLockButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     spotLockButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    spotLockButton.setTooltip("Transfer the valid detected key into the SPOT KEY selection");
+    spotLockButton.setTooltip("Transfer the detected key and scale into the SPOT KEY and SCALE selections");
     spotLockButton.onClick = [this]
     {
-        if (!audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire))
-            return;
-        const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
-        if (candidateKey < 0 || candidateKey > 11)
-            return;
-        if (auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
-                audioProcessor.parameters.getParameter(AjerryParameters::spotKey)))
-        {
-            isProgrammaticSpotKeyUpdate_ = true;
-            keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(static_cast<float>(candidateKey)));
-            if (auto* lockParameter = audioProcessor.parameters.getParameter(AjerryParameters::spotLock))
-                lockParameter->setValueNotifyingHost(1.0f);
-            isProgrammaticSpotKeyUpdate_ = false;
+        // The processor owns the validated transfer so it can be regression-tested
+        // independently of the visual editor. Keep manual-edit callbacks suppressed.
+        isProgrammaticSpotKeyUpdate_ = true;
+        const bool applied = audioProcessor.applyDetectedSpotKeyAndScale();
+        isProgrammaticSpotKeyUpdate_ = false;
+        if (applied)
             spotLockButton.setToggleState(true, juce::dontSendNotification);
-        }
     };
     addAndMakeVisible(spotLockButton);
     spotLockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
@@ -752,7 +744,9 @@ void AJERRYAudioProcessorEditor::timerCallback()
     // candidate for the current capture generation. Keep the visible control
     // state synchronized with asynchronous analysis and session cancellation.
     const bool validKeyCandidate = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);
+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale % 12 : -1;
     spotLockButton.setEnabled(validKeyCandidate && candidateKey >= 0 && candidateKey < 12);
 
     // The master reference keeps the LISTEN label and red circular control unchanged.
@@ -1261,8 +1255,11 @@ void AJERRYAudioProcessorEditor::drawSpot(juce::Graphics& g)
     // Display only a key candidate derived from valid MPM pitch-class evidence.
     static const juce::String keyNames[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     const bool keyValid = audioProcessor.spotCandidateKeyValid.load(std::memory_order_acquire);
-    const int candidateKey = audioProcessor.spotCandidateKey.load(std::memory_order_relaxed);
-    const int candidateScale = audioProcessor.spotCandidateScale.load(std::memory_order_relaxed);
+    const int candidateKeyScale = audioProcessor.spotCandidateKeyScale.load(std::memory_order_acquire);
+    const int candidateKey = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale % 12 : -1;
+    const int candidateScale = candidateKeyScale >= 0 && candidateKeyScale < 24
+        ? candidateKeyScale / 12 : 0;
     const juce::String keyText = keyValid && candidateKey >= 0 && candidateKey < 12
         ? "KEY: " + keyNames[candidateKey] + (candidateScale == 1 ? " Minor" : " Major")
         : "KEY: --";

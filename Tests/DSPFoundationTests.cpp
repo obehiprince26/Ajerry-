@@ -811,6 +811,188 @@ void testSpotPsolaPitchConvergesToCMajorTargets()
 
 
 template <double sampleRate>
+void testSpotAmountAppliesPitchStrengthOnly()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr int measurementStart = static_cast<int>(sampleRate * 1.0);
+    constexpr float inputHz = 112.62f;
+    constexpr int blockSize = 1;
+    const std::array<float, 3> amountValues {{ 25.0f, 50.0f, 75.0f }};
+
+    const float fullCorrectionCents = Engine::computeTargetCents(inputHz, 0, 0);
+    for (const float amount : amountValues)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakage(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWet;
+        telemetry.capturedDryLeakageWeight = &dryLeakage;
+        telemetry.capturedWetAvailable = &wetAvailable;
+        Access::attachTelemetry(engine, &telemetry);
+
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        float previous = 0.0f;
+        double firstCrossing = 0.0;
+        double lastCrossing = 0.0;
+        int crossings = 0;
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            const float input = 0.5f * std::sin(static_cast<float>(phase));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            block.setSample(0, 0, input);
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                amount, 100.0f, 0, 0, false);
+
+            if (sample >= measurementStart && wetAvailable[static_cast<std::size_t>(sample)] != 0u)
+            {
+                // AMOUNT must control pitch displacement, not leave a second
+                // dry fundamental mixed into an otherwise corrected wet signal.
+                CHECK(dryLeakage[static_cast<std::size_t>(sample)] < 0.001f);
+                const float wet = pureWet[static_cast<std::size_t>(sample)];
+                if (previous <= 0.0f && wet > 0.0f)
+                {
+                    const double fraction = -static_cast<double>(previous)
+                        / static_cast<double>(wet - previous);
+                    const double crossing = static_cast<double>(sample - 1) + fraction;
+                    if (crossings == 0)
+                        firstCrossing = crossing;
+                    lastCrossing = crossing;
+                    ++crossings;
+                }
+                previous = wet;
+            }
+        }
+
+        const double measuredHz = crossings >= 11
+            ? static_cast<double>(crossings - 1) * sampleRate / (lastCrossing - firstCrossing)
+            : 0.0;
+        const double expectedHz = static_cast<double>(inputHz)
+            * std::pow(2.0, static_cast<double>(fullCorrectionCents * (amount * 0.01f)) / 1200.0);
+        CHECK(crossings >= 11);
+        CHECK(std::abs(measuredHz - expectedHz) < 1.0);
+        CHECK(telemetry.capturedFrameCount == static_cast<std::size_t>(totalSamples));
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+    }
+}
+
+
+
+template <double sampleRate>
+void testSpotSpeedControlsMeasuredPitchResponse()
+{
+    using Engine = ajerry::dsp::SpotProEngine;
+    using Access = ajerry::dsp::SpotProEngineTestAccess;
+    constexpr int totalSamples = static_cast<int>(sampleRate * 2.0);
+    constexpr float inputHz = 112.62f;
+    constexpr float amount = 100.0f;
+    constexpr int blockSize = 1;
+    constexpr int earlyStart = static_cast<int>(sampleRate * 0.250);
+    constexpr int earlyEnd = static_cast<int>(sampleRate * 0.350);
+    constexpr int lateStart = static_cast<int>(sampleRate * 1.500);
+    constexpr int lateEnd = static_cast<int>(sampleRate * 1.900);
+
+    struct Response
+    {
+        double earlyHz = 0.0;
+        double lateHz = 0.0;
+        int earlyCrossings = 0;
+        int lateCrossings = 0;
+    };
+
+    const auto measure = [&](const std::vector<float>& signal,
+                             const std::vector<std::uint8_t>& available,
+                             int begin, int end, int& crossings) noexcept
+    {
+        double first = 0.0;
+        double last = 0.0;
+        float previous = 0.0f;
+        crossings = 0;
+        for (int sample = begin; sample < end; ++sample)
+        {
+            if (available[static_cast<std::size_t>(sample)] == 0u)
+                continue;
+            const float current = signal[static_cast<std::size_t>(sample)];
+            if (previous <= 0.0f && current > 0.0f)
+            {
+                const double fraction = -static_cast<double>(previous)
+                    / static_cast<double>(current - previous);
+                const double crossing = static_cast<double>(sample - 1) + fraction;
+                if (crossings == 0)
+                    first = crossing;
+                last = crossing;
+                ++crossings;
+            }
+            previous = current;
+        }
+        return crossings >= 5
+            ? static_cast<double>(crossings - 1) * sampleRate / (last - first)
+            : 0.0;
+    };
+
+    const float targetCents = Engine::computeTargetCents(inputHz, 0, 0);
+    const double targetHz = static_cast<double>(inputHz)
+        * std::pow(2.0, static_cast<double>(targetCents) / 1200.0);
+    std::array<Response, 2> responses {};
+    const std::array<float, 2> speeds {{ 0.0f, 100.0f }};
+
+    for (std::size_t index = 0; index < speeds.size(); ++index)
+    {
+        Engine engine;
+        engine.prepare(sampleRate, blockSize);
+        Engine::TestTelemetry telemetry;
+        std::vector<float> pureWet(static_cast<std::size_t>(totalSamples), 0.0f);
+        std::vector<float> dryLeakage(static_cast<std::size_t>(totalSamples), 1.0f);
+        std::vector<std::uint8_t> wetAvailable(static_cast<std::size_t>(totalSamples), 0u);
+        telemetry.capturedPureWet = &pureWet;
+        telemetry.capturedDryLeakageWeight = &dryLeakage;
+        telemetry.capturedWetAvailable = &wetAvailable;
+        Access::attachTelemetry(engine, &telemetry);
+
+        juce::AudioBuffer<float> block(1, blockSize);
+        double phase = 0.0;
+        for (int sample = 0; sample < totalSamples; ++sample)
+        {
+            block.setSample(0, 0, 0.5f * std::sin(static_cast<float>(phase)));
+            phase += 2.0 * 3.14159265358979323846 * inputHz / sampleRate;
+            if (phase >= 2.0 * 3.14159265358979323846)
+                phase -= 2.0 * 3.14159265358979323846;
+            engine.processBlock(block, inputHz, 0.99f, true,
+                                amount, speeds[index], 0, 0, false);
+        }
+
+        auto& response = responses[index];
+        response.earlyHz = measure(pureWet, wetAvailable, earlyStart, earlyEnd,
+                                   response.earlyCrossings);
+        response.lateHz = measure(pureWet, wetAvailable, lateStart, lateEnd,
+                                  response.lateCrossings);
+        CHECK(response.earlyCrossings >= 5);
+        CHECK(response.lateCrossings >= 5);
+        CHECK(response.earlyHz > 0.0);
+        CHECK(response.lateHz > 0.0);
+        CHECK(std::abs(response.lateHz - targetHz) < 1.0);
+        CHECK(telemetry.capturedFrameCount == static_cast<std::size_t>(totalSamples));
+        CHECK(!telemetry.captureOverflow);
+        CHECK(telemetry.voicedDryFallbacks == 0);
+    }
+
+    // Fast SPEED must audibly approach the target sooner than slow SPEED.
+    CHECK(std::abs(responses[1].earlyHz - targetHz) + 0.5
+          < std::abs(responses[0].earlyHz - targetHz));
+    std::cout << "SPOT SPEED RESPONSE: slow early=" << responses[0].earlyHz
+              << " Hz, fast early=" << responses[1].earlyHz
+              << " Hz, target=" << targetHz << " Hz\\n";
+}
+
+template <double sampleRate>
 void testSpotSchedulingEventMeasurements()
 {
     using Engine = ajerry::dsp::SpotProEngine;
@@ -4820,6 +5002,47 @@ void testGateListenReleaseCancelsCapture()
     CHECK(std::abs(processor.gateNoiseFloorDb.load(std::memory_order_acquire) + 120.0f) < 0.001f);
 }
 
+void testDetectedSpotKeyAndScaleLockTransfersMinorScale()
+{
+    auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
+    auto& processor = *processorStorage;
+
+    auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        processor.parameters.getParameter(AjerryParameters::spotKey));
+    auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        processor.parameters.getParameter(AjerryParameters::spotScale));
+    auto* lockParameter = processor.parameters.getParameter(AjerryParameters::spotLock);
+    CHECK(keyParameter != nullptr);
+    CHECK(scaleParameter != nullptr);
+    CHECK(lockParameter != nullptr);
+    if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
+        return;
+
+    // Begin with a deliberately different manual selection: C Major.
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(0.0f));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(0.0f));
+    lockParameter->setValueNotifyingHost(0.0f);
+
+    // Simulate the completed MPM worker result A Minor (root index 9, scale index 1).
+    processor.spotCandidateKeyScale.store(21, std::memory_order_release);
+    processor.spotCandidateKeyValid.store(true, std::memory_order_release);
+
+    CHECK(processor.applyDetectedSpotKeyAndScale());
+    CHECK(keyParameter->getIndex() == 9);
+    CHECK(scaleParameter->getIndex() == 1);
+    CHECK(lockParameter->getValue() > 0.5f);
+
+    // Invalid candidates must not partially change either choice or set the lock.
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(2.0f));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(0.0f));
+    lockParameter->setValueNotifyingHost(0.0f);
+    processor.spotCandidateKeyScale.store(33, std::memory_order_release);
+    CHECK(!processor.applyDetectedSpotKeyAndScale());
+    CHECK(keyParameter->getIndex() == 2);
+    CHECK(scaleParameter->getIndex() == 0);
+    CHECK(lockParameter->getValue() < 0.5f);
+}
+
 void testSpotListenReleaseCancelsCapture()
 {
     auto processorStorage = std::make_unique<AJERRYAudioProcessor>();
@@ -5827,6 +6050,7 @@ int main()
     RUN_TEST(testThreeFrameMedianAndLegitimateOctaveTransitions());
     RUN_TEST(testRejectsWrongWindowSize());
     RUN_TEST(testSpotScaleQuantization());
+    RUN_TEST(testDetectedSpotKeyAndScaleLockTransfersMinorScale());
     RUN_TEST(testSpotGrainValidator());
     RUN_TEST(testSpotGrainSupportFractionValidation());
     RUN_TEST(testSpotFractionalTapBoundaries());
@@ -5870,6 +6094,10 @@ int main()
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate441>());
     RUN_TEST(testSpotContinuityAcrossGlideVibratoAndTransitions<rate48>());
     RUN_TEST(testSpotPsolaPitchConvergesToCMajorTargets());
+    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly<rate441>());
+    RUN_TEST(testSpotAmountAppliesPitchStrengthOnly<rate48>());
+    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse<rate441>());
+    RUN_TEST(testSpotSpeedControlsMeasuredPitchResponse<rate48>());
     RUN_TEST(testSpotCatchUpSelectsSourceMarkAfterSkipping());
     RUN_TEST(testSpotMissedDeadlineForcesFreshPhaseAnchor());
     RUN_TEST(testSpotRepeatedMissedDeadlinesStayInReacquisition());

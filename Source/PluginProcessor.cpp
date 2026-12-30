@@ -79,6 +79,36 @@ AJERRYAudioProcessor::AJERRYAudioProcessor()
         }
 }
 
+bool AJERRYAudioProcessor::applyDetectedSpotKeyAndScale()
+{
+    if (!spotCandidateKeyValid.load(std::memory_order_acquire))
+        return false;
+
+    const int candidateKeyScale = spotCandidateKeyScale.load(std::memory_order_acquire);
+    if (candidateKeyScale < 0 || candidateKeyScale >= 24)
+        return false;
+    const int candidateKey = candidateKeyScale % 12;
+    const int candidateScale = candidateKeyScale / 12;
+
+    auto* keyParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        parameters.getParameter(AjerryParameters::spotKey));
+    auto* scaleParameter = dynamic_cast<juce::AudioParameterChoice*>(
+        parameters.getParameter(AjerryParameters::spotScale));
+    auto* lockParameter = parameters.getParameter(AjerryParameters::spotLock);
+    if (keyParameter == nullptr || scaleParameter == nullptr || lockParameter == nullptr)
+        return false;
+
+    // Drop the lock before changing either constraint. This also makes a
+    // repeated transfer safe when a previous key was already locked.
+    lockParameter->setValueNotifyingHost(0.0f);
+    keyParameter->setValueNotifyingHost(keyParameter->getNormalisableRange().convertTo0to1(
+        static_cast<float>(candidateKey)));
+    scaleParameter->setValueNotifyingHost(scaleParameter->getNormalisableRange().convertTo0to1(
+        static_cast<float>(candidateScale)));
+    lockParameter->setValueNotifyingHost(1.0f);
+    return true;
+}
+
 void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     activeSampleRate = juce::jmax(1.0, sampleRate);
@@ -218,8 +248,7 @@ void AJERRYAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     spotCaptureSubmitted = false;
     hasCompletedSpotAnalysis = false;
     mpmWorker.clearKeyCandidate();
-    spotCandidateKey.store(-1, std::memory_order_relaxed);
-    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotCandidateKeyScale.store(-1, std::memory_order_release);
     spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(false, std::memory_order_relaxed);
 }
@@ -241,8 +270,7 @@ void AJERRYAudioProcessor::releaseResources()
     beatConfidence.store(0.0f, std::memory_order_release);
     spotPitchHz.store(0.0f, std::memory_order_release);
     spotPitchClarity.store(0.0f, std::memory_order_release);
-    spotCandidateKey.store(-1, std::memory_order_relaxed);
-    spotCandidateScale.store(0, std::memory_order_relaxed);
+    spotCandidateKeyScale.store(-1, std::memory_order_release);
     spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(false, std::memory_order_release);
     gateWorker.stop();
@@ -338,8 +366,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCaptureInProgress = false;
         spotCaptureSubmitted = false;
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
 
@@ -690,8 +717,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         if (spotCaptureSession == 0)
             ++spotCaptureSession;
         mpmWorker.beginKeyCapture(spotCaptureSession);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotSamplesCaptured = 0;
@@ -716,8 +742,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     {
         mpmWorker.finishCapture(spotCaptureSession, false);
         spotCaptureInProgress = false;
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
@@ -764,8 +789,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         spotCaptureInProgress = false;
         spotCaptureSubmitted = false;
         spotListenEnabled.store(false, std::memory_order_release);
-        spotCandidateKey.store(-1, std::memory_order_relaxed);
-        spotCandidateScale.store(0, std::memory_order_relaxed);
+        spotCandidateKeyScale.store(-1, std::memory_order_release);
         spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
         spotCandidateKeyValid.store(false, std::memory_order_release);
         spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
@@ -780,8 +804,7 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             {
                 spotCaptureInProgress = false;
                 spotListenEnabled.store(false, std::memory_order_release);
-                spotCandidateKey.store(-1, std::memory_order_relaxed);
-                spotCandidateScale.store(0, std::memory_order_relaxed);
+                spotCandidateKeyScale.store(-1, std::memory_order_release);
                 spotKeyConfidence.store(0.0f, std::memory_order_relaxed);
                 spotCandidateKeyValid.store(false, std::memory_order_release);
                 spotAnalysisLocked.store(hasCompletedSpotAnalysis, std::memory_order_release);
@@ -815,20 +838,21 @@ void AJERRYAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // The worker owns chroma scoring. Accept a candidate only if its capture
     // session and generation still match the current LISTEN epoch.
     const auto candidateGenerationBefore = mpmWorker.sessionGeneration();
-    const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
+    // Read the capture session first: its acquire pairs with the worker's
+    // release publication after the packed root/scale value is written.
     const auto candidateSession = mpmWorker.candidateCaptureSession();
-    const int candidateKey = mpmWorker.candidateKey();
-    const int candidateScale = mpmWorker.candidateScale();
+    const int candidateKeyScale = mpmWorker.candidateKeyScale();
+    const auto publishedCandidateGeneration = mpmWorker.candidateGeneration();
     const float candidateConfidence = mpmWorker.keyConfidence();
     const bool workerHasCandidate = mpmWorker.hasKeyCandidate();
     const auto candidateGenerationAfter = mpmWorker.sessionGeneration();
     const bool candidateEpochCurrent = ajerry::dsp::isAnalysisGenerationCurrent(
         candidateGenerationBefore, publishedCandidateGeneration, candidateGenerationAfter);
     const bool candidateBelongsToCapture = candidateSession == spotCaptureSession;
-    spotCandidateKey.store(candidateEpochCurrent && candidateBelongsToCapture
-                                ? candidateKey : -1, std::memory_order_relaxed);
-    spotCandidateScale.store(candidateEpochCurrent && candidateBelongsToCapture
-                                  ? candidateScale : 0, std::memory_order_relaxed);
+    const bool candidateSnapshotValid = candidateEpochCurrent && candidateBelongsToCapture
+        && candidateKeyScale >= 0 && candidateKeyScale < 24;
+    spotCandidateKeyScale.store(candidateSnapshotValid ? candidateKeyScale : -1,
+                                 std::memory_order_release);
     spotKeyConfidence.store(candidateEpochCurrent && candidateBelongsToCapture
                                 ? candidateConfidence : 0.0f, std::memory_order_relaxed);
     spotCandidateKeyValid.store(candidateEpochCurrent && candidateBelongsToCapture
