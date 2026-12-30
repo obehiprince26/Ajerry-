@@ -1483,6 +1483,17 @@ void AJERRYAudioProcessor::setStateInformation(const void* data, int sizeInBytes
             continue;
 
         auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(parameters.getParameter(id));
+        if (id == AjerryParameters::spotAmount)
+        {
+            const auto incomingDiagnostic = sourceState.getChildWithProperty("id", id);
+            const auto rawDiagnostic = incomingDiagnostic.getProperty("value");
+            std::cerr << "[STATE-SPOT-LOOP] destinationId=" << id.toStdString()
+                      << " parameterFound=" << (parameter != nullptr ? "true" : "false")
+                      << " sourceChildFound=" << (incomingDiagnostic.isValid() ? "true" : "false")
+                      << " sourceValueType=" << rawDiagnostic.getType()
+                      << " sourceValue=" << static_cast<double>(rawDiagnostic)
+                      << std::endl;
+        }
         if (parameter == nullptr)
             continue;
 
