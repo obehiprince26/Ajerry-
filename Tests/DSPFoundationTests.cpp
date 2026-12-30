@@ -4984,8 +4984,31 @@ void testProcessorParameterAutomationAndStateRoundTrip()
         CHECK(std::abs(restored.parameters.getParameter(bypassIds[i])->getValue()
                        - expectedBypass[i]) < 0.001f);
     for (std::size_t i = 0; i < stageParameterIds.size(); ++i)
-        CHECK(std::abs(restored.parameters.getParameter(stageParameterIds[i])->getValue()
-                       - stageParameterValues[i]) < 0.001f);
+    {
+        const auto* restoredParameter = restored.parameters.getParameter(stageParameterIds[i]);
+        const auto restoredNormalized = restoredParameter != nullptr
+            ? restoredParameter->getValue() : -999.0f;
+        const auto* restoredRanged = dynamic_cast<const juce::RangedAudioParameter*>(
+            restoredParameter);
+        const auto restoredPlain = restoredRanged != nullptr
+            ? restoredRanged->convertFrom0to1(restoredNormalized) : -999.0f;
+        const auto restoredTreeChild = restored.parameters.state.getChildWithProperty(
+            "id", stageParameterIds[i]);
+        const auto rawRestoredPlain = restoredTreeChild.isValid()
+            ? restoredTreeChild.getProperty("value").toString().toStdString()
+            : std::string("<missing>");
+
+        std::cerr << "[STATE-STAGE-ROUNDTRIP] id=" << stageParameterIds[i]
+                  << " expectedNormalized=" << stageParameterValues[i]
+                  << " restoredNormalized=" << restoredNormalized
+                  << " restoredPlainFromParameter=" << restoredPlain
+                  << " restoredTreePlain=" << rawRestoredPlain
+                  << " parameterFound=" << (restoredParameter != nullptr ? "true" : "false")
+                  << std::endl;
+
+        CHECK(restoredParameter != nullptr);
+        CHECK(std::abs(restoredNormalized - stageParameterValues[i]) < 0.001f);
+    }
 
     const auto encodeTree = [](juce::ValueTree tree)
     {
