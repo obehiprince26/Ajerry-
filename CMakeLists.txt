@@ -26,6 +26,7 @@ juce_add_plugin(AJERRY
     PRODUCT_NAME "AJERRY Channel Strip"
     DESCRIPTION "AJERRY eight-stage vocal channel strip"
     IS_SYNTH FALSE
+    AAX_CATEGORY EQ Dynamics PitchShift Reverb Delay
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
