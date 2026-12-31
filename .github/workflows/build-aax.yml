@@ -9,7 +9,14 @@ on:
       - "CMakeLists.txt"
       - "Source/**"
       - "JUCE/**"
-
+      - "cmake/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-aax.yml"
+      - "CMakeLists.txt"
+      - "Source/**"
+      - "cmake/**"
 permissions:
   contents: write
 
@@ -17,10 +24,10 @@ jobs:
   build-aax:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Set up Visual Studio 2022
-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
 
       - name: Obtain private AAX SDK release asset
         shell: pwsh
@@ -80,7 +87,7 @@ jobs:
           }
 
       - name: Fetch JUCE 8.0.8
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: juce-framework/JUCE
           ref: 8.0.8
@@ -166,7 +173,7 @@ jobs:
 
       - name: Upload DigiShell test log
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: AJERRY-DigiShell-test-log
           path: ${{ runner.temp }}/ajerry-digshell-validator.log
@@ -174,14 +181,14 @@ jobs:
 
       - name: Upload AAX
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: AJERRY-AAX
           path: build/AJERRY_artefacts/Release/AAX/
           if-no-files-found: error
 
       - name: Publish validated AAX as GitHub Release asset
-        if: success()
+        if: success() && github.event_name != 'pull_request'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
